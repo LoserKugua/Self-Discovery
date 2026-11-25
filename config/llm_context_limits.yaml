@@ -1,0 +1,96 @@
+# Per-model context budget.
+#
+# max_model_len MUST be large enough to hold (prompt + max_generation_tokens),
+# otherwise evaluation refuses to run and vLLM allocates a KV cache it cannot fit.
+#
+# vLLM sizes its KV cache for at least one full ``max_model_len`` sequence, so the
+# numbers below are a VRAM budget, not a capability statement. Raising them to the
+# model's native window (262144) needs roughly 36-80 GiB of KV cache and will make a
+# 2 x 96 GiB node fail at startup.
+#
+# Tuned for 2 x RTX PRO 6000 (96 GiB each, PCIe, no NVLink):
+#   9B   bf16 @ 65536 : ~9 GiB weights/GPU + ~9 GiB KV/GPU
+#   122B FP8  @ 32768 : ~61 GiB weights/GPU + ~7 GiB KV/GPU
+#
+# Note: merged checkpoints are named e.g. "checkpoint-375-merged" and therefore fall
+# back to ``defaults``. Keep ``defaults`` generous enough for evaluation.
+
+defaults:
+  max_model_len: 65536
+  max_generation_tokens: 16000
+
+models:
+  Qwen3-Embedding-4B:
+    max_model_len: 32768
+  Qwen3-Embedding-8B:
+    max_model_len: 32768
+  Qwen3-Embedding-0.6B:
+    max_model_len: 32768
+
+  # Evidence-consistency validator (preprocessing). Output is a small JSON blob.
+  Qwen3.5-122B-A10B-FP8:
+    max_model_len: 32768
+    max_generation_tokens: 1024
+  Mistral-Small-4-119B-2603-NVFP4:
+    max_model_len: 32768
+    max_generation_tokens: 4096
+  DeepSeek-V3.2:
+    max_model_len: 32768
+    max_generation_tokens: 4096
+  Llama-3.3-70B-Instruct:
+    max_model_len: 32768
+    max_generation_tokens: 8192
+
+  # Generation / SFT base models.
+  Qwen3.5-9B:
+    max_model_len: 65536
+    max_generation_tokens: 16000
+  Qwen3.5-27B:
+    max_model_len: 65536
+    max_generation_tokens: 16000
+  Qwen3.5-27B-FP8:
+    max_model_len: 65536
+    max_generation_tokens: 16000
+  Qwen3.5-35B-A3B:
+    max_model_len: 65536
+    max_generation_tokens: 16000
+  Qwen3.5-4B:
+    max_model_len: 65536
+    max_generation_tokens: 16000
+  Qwen3-30B-A3B-Instruct-2507:
+    max_model_len: 65536
+    max_generation_tokens: 16000
+
+  # Legacy 8B/14B models (32k native window).
+  Qwen3-8B:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+  Qwen3-8B-merged-sft-aiops2021_train:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+  Qwen3-8B-merged-sft-nezha_train:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+  Qwen3-8B-merged-sft-nezha_train_textonly:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+  Qwen3-8B-merged-sft-aiops2021_train_textonly:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+  Qwen3-14B:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+  Qwen2.5-32B-Instruct:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+  Qwen2.5-14B-Instruct:
+    max_model_len: 32768
+    max_generation_tokens: 12000
+
+  # Mistral family.
+  Mistral-Small-4-119B-2603:
+    max_model_len: 32768
+    max_generation_tokens: 8192
+  Ministral-3-14B-Reasoning-2512:
+    max_model_len: 65536
+    max_generation_tokens: 16000

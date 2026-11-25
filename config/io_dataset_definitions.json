@@ -1,0 +1,646 @@
+{
+  "COMMON": {
+    "SERVICE_KPI_METRIC_NAMES": [
+      "cnt",
+      "mrt",
+      "rr",
+      "sr"
+    ],
+    "KPI_DISPLAY_NAMES": {
+      "rr": "Request rate",
+      "sr": "Request success rate",
+      "cnt": "Request count",
+      "mrt": "Mean response time"
+    },
+    "SERVICE_KPI_ALIASES": {
+      "count": "cnt"
+    }
+  },
+  "NEZHA": {
+    "NEZHA_ALWAYS_DROP_METRIC_NAMES": [
+      "MemoryUsage(Mi)",
+      "MemoryUsageRate(%)",
+      "NetworkReceiveBytes",
+      "NetworkTransmitBytes",
+      "NodeCpuUsageRate(%)",
+      "NodeMemoryUsageRate(%)",
+      "NodeNetworkReceiveBytes",
+      "PodSuccessRate(%)",
+      "PodWorkload(Ops)",
+      "SyscallRead",
+      "SyscallWrite"
+    ],
+    "NEZHA_FRONTEND_LATENCY_METRIC_NAMES": [
+      "LatencyP90(s)",
+      "LatencyP95(s)",
+      "LatencyP99(s)"
+    ],
+    "NEZHA_FRONTEND_POD_SERVER_LATENCY_METRIC_NAMES": [
+      "PodServerLatencyP90(s)",
+      "PodServerLatencyP95(s)",
+      "PodServerLatencyP99(s)"
+    ],
+    "NEZHA_DROP_IF_LOW_VARIATION_METRIC_NAMES": [
+      "PodClientLatencyP90(s)",
+      "PodClientLatencyP95(s)",
+      "PodClientLatencyP99(s)",
+      "PodServerLatencyP90(s)",
+      "PodServerLatencyP95(s)",
+      "PodServerLatencyP99(s)",
+      "PodWorkload(Ops)",
+      "SyscallRead",
+      "SyscallWrite"
+    ],
+    "NEZHA_LOW_VARIATION_RELATIVE_RANGE": 0.001,
+    "NEZHA_RATE_METRIC_NAMES": [
+      "SuccessRate(%)"
+    ],
+    "NEZHA_METRIC_FOLD_DEFINITIONS": {
+      "CpuUsage(m)": [
+        "CPU",
+        "CpuUsage(m)",
+        0
+      ],
+      "CpuUsageRate(%)": [
+        "CPU",
+        "CpuUsageRate(%)",
+        1
+      ],
+      "NodeCpuUsageRate(%)": [
+        "CPU",
+        "NodeCpuUsageRate(%)",
+        2
+      ],
+      "MemoryUsage(Mi)": [
+        "Memory",
+        "MemoryUsage(Mi)",
+        0
+      ],
+      "MemoryUsageRate(%)": [
+        "Memory",
+        "MemoryUsageRate(%)",
+        1
+      ],
+      "NodeMemoryUsageRate(%)": [
+        "Memory",
+        "NodeMemoryUsageRate(%)",
+        2
+      ],
+      "NetworkReceiveBytes": [
+        "Network",
+        "NetworkReceiveBytes",
+        0
+      ],
+      "NetworkTransmitBytes": [
+        "Network",
+        "NetworkTransmitBytes",
+        1
+      ],
+      "NodeNetworkReceiveBytes": [
+        "Network",
+        "NodeNetworkReceiveBytes",
+        2
+      ],
+      "PodClientLatencyP90(s)": [
+        "PodClientLatency",
+        "P90",
+        0
+      ],
+      "PodClientLatencyP95(s)": [
+        "PodClientLatency",
+        "P95",
+        1
+      ],
+      "PodClientLatencyP99(s)": [
+        "PodClientLatency",
+        "P99",
+        2
+      ],
+      "PodServerLatencyP90(s)": [
+        "PodServerLatency",
+        "P90",
+        0
+      ],
+      "PodServerLatencyP95(s)": [
+        "PodServerLatency",
+        "P95",
+        1
+      ],
+      "PodServerLatencyP99(s)": [
+        "PodServerLatency",
+        "P99",
+        2
+      ],
+      "LatencyP50(s)": [
+        "FrontendLatency",
+        "P50",
+        0
+      ],
+      "LatencyP90(s)": [
+        "FrontendLatency",
+        "P90",
+        1
+      ],
+      "LatencyP95(s)": [
+        "FrontendLatency",
+        "P95",
+        2
+      ],
+      "LatencyP99(s)": [
+        "FrontendLatency",
+        "P99",
+        3
+      ],
+      "SyscallRead": [
+        "Syscall",
+        "Read",
+        0
+      ],
+      "SyscallWrite": [
+        "Syscall",
+        "Write",
+        1
+      ],
+      "source_50": [
+        "EdgeLatency",
+        "source_50",
+        0
+      ],
+      "destination_50": [
+        "EdgeLatency",
+        "destination_50",
+        1
+      ]
+    },
+    "NEZHA_FAULT_TYPE_METADATA": {
+      "cpu_contention": [
+        "CPU",
+        "cpu contention"
+      ],
+      "cpu_consumed": [
+        "CPU",
+        "high CPU consumption"
+      ],
+      "exception": [
+        "CODE_ERROR",
+        "application exception"
+      ],
+      "network_delay": [
+        "NETWORK",
+        "network delay"
+      ],
+      "return": [
+        "CODE_ERROR",
+        "abnormal return behavior"
+      ]
+    }
+  },
+  "AIOPS2021": {
+    "FAILURE_TYPE_TRANSLATIONS": {
+      "CPU使用率高": "High CPU usage",
+      "JVM CPU负载高": "High JVM CPU load",
+      "JVM OOM Heap": "JVM heap out of memory",
+      "内存使用率过高": "High memory usage",
+      "磁盘IO读使用率过高": "High disk read I/O usage",
+      "磁盘空间使用率过高": "High disk space usage",
+      "网络丢包": "Network packet loss",
+      "网络延迟": "Network latency"
+    },
+    "STATIC_CONFIG_METRIC_REGEXES": [
+      "heapmemorymax",
+      "jvmmaxmemory",
+      "fscapacity",
+      "maxthreadsthreadinfo",
+      "check-defaultroute",
+      "jvmtotalmemory"
+    ],
+    "LOW_SIGNAL_METRIC_REGEXES": [
+      "zabbix_agentd\\.log_filesizemb$",
+      "zabbix_host_uptime$",
+      "zabbix_procppcount$",
+      "procnozombies$",
+      "noheapmemoryused$",
+      "cachemem$",
+      "usermem$"
+    ],
+    "ZERO_ONLY_LOW_SIGNAL_METRIC_REGEXES": [
+      "tcp-",
+      "netinerr",
+      "netouterr",
+      "netbandwidthutil$",
+      "swap_swap_si$",
+      "swap_swap_so$",
+      "swptotswapusedpercent$",
+      "localdisk-.+_(dskrtps|dsktps|dskbps)$",
+      "tomcat-sessions_.+_session(activecounter|keepalivecounter|rejectedsessions)$",
+      "procppmemperc$",
+      "network(rx|tx)bytes$"
+    ]
+  },
+  "AIOPS2022": {
+    "SERVICE_LEVEL_METRIC_SCOPES": [
+      "service"
+    ],
+    "STATIC_CONFIG_METRIC_REGEXES": [
+      "^container_spec_",
+      "^container_(last_seen|threads_max|ulimits_soft\\.max_open_files)$",
+      "^container_fs_limit_MB\\."
+    ],
+    "DUPLICATE_METRIC_REGEXES": [
+      "^container_memory_failures\\.hierarchy\\.(pgfault|pgmajfault)$"
+    ],
+    "STATIC_OR_IDENTITY_METRIC_REGEXES": [
+      "^container_(sockets|start_time_seconds|threads|file_descriptors)$",
+      "^container_memory_(cache|mapped_file|max_usage_MB)$"
+    ],
+    "ZERO_ONLY_LOW_SIGNAL_METRIC_REGEXES": [
+      "^container_cpu_(load_average_10s|cfs_throttled_periods|cfs_throttled_seconds)$",
+      "^container_fs_(reads_MB|writes_MB|reads|writes|read_seconds|write_seconds|io_time_seconds|io_current|io_time_weighted_seconds|reads_merged|writes_merged|sector_reads|sector_writes|inodes|inodes_free)\\.",
+      "^container_memory_(cache|mapped_file|failcnt|swap|failures\\..+\\.(pgfault|pgmajfault))$",
+      "^container_network_(receive|transmit)_(errors|packets_dropped)\\.",
+      "^container_tasks_state\\."
+    ],
+    "ALWAYS_DROP_METRIC_REGEXES": [
+      "^istio_(request|response)_messages$",
+      "^java_lang_GarbageCollector_LastGcInfo_",
+      "^java_lang_ClassLoading_(LoadedClassCount|TotalLoadedClassCount|UnloadedClassCount|Verbose)$",
+      "^java_lang_Compilation_CompilationTimeMonitoringSupported$",
+      "^java_lang_Runtime_(StartTime|Uptime)$",
+      "^java_lang_.*_(Valid|Verbose)(\\.|$)",
+      "^java_lang_MemoryPool_(CollectionUsageThreshold|CollectionUsageThresholdCount|CollectionUsageThresholdExceeded|CollectionUsageThresholdSupported|UsageThreshold|UsageThresholdCount|UsageThresholdExceeded|UsageThresholdSupported)\\.",
+      "^jvm_info\\.",
+      "^jvm_memory(_pool)?_MB_(init|max)\\.",
+      "^jvm_memory_pool_allocated_MB_created\\.",
+      "^jvm_threads_(daemon|deadlocked|deadlocked_monitor|started)$",
+      "^jvm_threads_state\\.(NEW|TERMINATED)$",
+      "^system\\.(swap|process\\.zombie\\.num)",
+      "^system\\.os\\.nofile\\.max$"
+    ],
+    "LOW_VARIATION_METRIC_REGEXES": [
+      "^java_lang_",
+      "^jvm_",
+      "^system\\.(disk\\.(free|total)|os\\.nofile\\.current|tcp\\.retrans_pct)$",
+      "^container_(threads|file_descriptors|start_time_seconds)$",
+      "^container_fs_usage_MB\\."
+    ],
+    "PROMPT_BUDGET_DROP_METRIC_REGEXES": [
+      "^system\\.fs\\.inodes\\.(free|in_use|total|used)$",
+      "^system\\.os\\.nofile\\.",
+      "^system\\.udp\\.connect\\.num$",
+      "^system\\.mem\\.total$",
+      "^system\\.mem\\.real\\.pct_useage$",
+      "^system\\.cpu\\.(user|system)$",
+      "^container_(sockets|threads|file_descriptors|start_time_seconds)$",
+      "^container_cpu_(user_seconds|system_seconds|cfs_periods)$",
+      "^container_memory_rss$",
+      "^container_network_(receive|transmit)_packets\\.",
+      "^istio_(request|response)_bytes\\."
+    ],
+    "CONTAINER_METRIC_FOLD_KIND_ORDER": {
+      "ContainerCPU": [
+        "usage_seconds",
+        "user_seconds",
+        "system_seconds",
+        "cfs_periods",
+        "cfs_throttled_periods",
+        "cfs_throttled_seconds",
+        "load_average_10s"
+      ],
+      "ContainerMemory": [
+        "usage_mb",
+        "working_set_mb",
+        "rss",
+        "cache",
+        "mapped_file",
+        "failcnt",
+        "failures.container.pgfault",
+        "swap",
+        "failures.container.pgmajfault"
+      ],
+      "ContainerNetwork": [
+        "receive_mb",
+        "transmit_mb",
+        "receive_packets",
+        "transmit_packets",
+        "receive_errors",
+        "transmit_errors",
+        "receive_packets_dropped",
+        "transmit_packets_dropped"
+      ],
+      "ContainerFS": [
+        "usage_mb",
+        "reads_mb",
+        "writes_mb",
+        "reads",
+        "writes",
+        "read_seconds",
+        "write_seconds",
+        "io_current",
+        "io_time_weighted_seconds",
+        "reads_merged",
+        "writes_merged",
+        "sector_reads",
+        "sector_writes"
+      ],
+      "ContainerProcess": [
+        "threads",
+        "file_descriptors",
+        "start_time_seconds"
+      ]
+    },
+    "SYSTEM_METRIC_FOLD_KIND_ORDER": {
+      "SystemCPU": [
+        "pct_usage",
+        "user",
+        "system",
+        "iowait"
+      ],
+      "SystemDisk": [
+        "pct_usage",
+        "used",
+        "free",
+        "total"
+      ],
+      "SystemIO": [
+        "util",
+        "avg_q_sz",
+        "await",
+        "r_await",
+        "w_await",
+        "svctm",
+        "r_s",
+        "w_s",
+        "rkb_s",
+        "wkb_s"
+      ],
+      "SystemLoad": [
+        "1",
+        "5",
+        "15"
+      ],
+      "SystemMemory": [
+        "pct_usage",
+        "used",
+        "real.pct_useage",
+        "total"
+      ],
+      "SystemNetwork": [
+        "bytes_rcvd",
+        "bytes_sent",
+        "packets_in.count",
+        "packets_out.count",
+        "tcp.in_segs",
+        "tcp.out_segs",
+        "tcp.retrans_segs",
+        "udp.in_datagrams",
+        "udp.out_datagrams"
+      ]
+    },
+    "NODE_PROMPT_METRIC_ALLOWLIST": [
+      "system.cpu.iowait",
+      "system.cpu.pct_usage",
+      "system.disk.pct_usage",
+      "system.disk.used",
+      "system.io.avg_q_sz",
+      "system.io.await",
+      "system.io.util",
+      "system.io.w_await",
+      "system.load.1",
+      "system.load.5",
+      "system.mem.pct_usage",
+      "system.mem.used",
+      "system.net.bytes_rcvd",
+      "system.net.bytes_sent",
+      "system.net.tcp.retrans_segs"
+    ],
+    "JVM_RUNTIME_METRIC_FOLD_KIND_ORDER": [
+      "Memory.HeapMemoryUsage_used",
+      "OperatingSystem.SystemLoadAverage",
+      "Threading.CurrentThreadUserTime",
+      "BufferPool.direct.Count",
+      "BufferPool.direct.MemoryUsed",
+      "BufferPool.direct.TotalCapacity",
+      "Memory.used.heap",
+      "MemoryPool.used.Eden_Space",
+      "MemoryPool.used.Survivor_Space"
+    ],
+    "PROTOCOL_METRIC_PROTOCOLS": [
+      "grpc",
+      "http",
+      "tcp"
+    ],
+    "TRACE_PROTOCOLS_BY_SPAN_TYPE": {
+      "rpc": [
+        "grpc"
+      ],
+      "http": [
+        "http"
+      ],
+      "db": [
+        "tcp"
+      ]
+    },
+    "RUNTIME_CONTEXT_SPAN_TYPES": [
+      "db",
+      "http",
+      "rpc"
+    ]
+  },
+  "AIOPS202203": {
+    "FAILURE_TYPE_ALIASES": {
+      "k8s容器cpu负载": [
+        "CPU",
+        "Kubernetes Container CPU Load"
+      ],
+      "k8s容器内存负载": [
+        "MEMORY",
+        "Kubernetes Container Memory Load"
+      ],
+      "k8s容器网络延迟": [
+        "NETWORK",
+        "Kubernetes Container Network Latency"
+      ],
+      "k8s容器网络丢包": [
+        "NETWORK",
+        "Kubernetes Container Network Packet Loss"
+      ],
+      "k8s容器网络资源包损坏": [
+        "NETWORK",
+        "Kubernetes Container Network Resource Packet Corruption"
+      ],
+      "k8s容器网络资源包重复发送": [
+        "NETWORK",
+        "Kubernetes Container Network Resource Packet Duplication"
+      ],
+      "k8s容器读io负载": [
+        "DISK",
+        "Kubernetes Container Read I/O Load"
+      ],
+      "k8s容器写io负载": [
+        "DISK",
+        "Kubernetes Container Write I/O Load"
+      ],
+      "k8s容器进程中止": [
+        "POD_FAILURE",
+        "Kubernetes Container Process Termination"
+      ],
+      "node节点cpu故障": [
+        "CPU",
+        "Node CPU Failure"
+      ],
+      "node节点cpu爬升": [
+        "CPU",
+        "Node CPU Spiking"
+      ],
+      "node内存消耗": [
+        "MEMORY",
+        "Node Memory Consumption"
+      ],
+      "node磁盘读io消耗": [
+        "DISK",
+        "Node Disk Read I/O Consumption"
+      ],
+      "node磁盘写io消耗": [
+        "DISK",
+        "Node Disk Write I/O Consumption"
+      ],
+      "node磁盘空间消耗": [
+        "DISK",
+        "Node Disk Space Consumption"
+      ]
+    }
+  },
+  "AIOPS2025": {
+    "SERVICE_KPI_METRIC_NAMES": [
+      "cnt",
+      "mrt",
+      "rr",
+      "sr",
+      "client_error",
+      "client_error_ratio",
+      "error",
+      "error_ratio",
+      "request",
+      "response",
+      "rrt",
+      "rrt_max",
+      "server_error",
+      "server_error_ratio"
+    ],
+    "KPI_DISPLAY_NAMES": {
+      "rr": "Request rate",
+      "sr": "Request success rate",
+      "cnt": "Request count",
+      "mrt": "Mean response time",
+      "rrt": "Request response time",
+      "rrt_max": "Max request response time"
+    },
+    "PARQUET_ENTITY_LABEL_FIELDS": [
+      "object_id",
+      "instance",
+      "service",
+      "pod",
+      "k8_pod",
+      "kubernetes_node",
+      "k8_node_name",
+      "k8_namespace",
+      "namespace",
+      "object_type",
+      "agent_name",
+      "source",
+      "destination"
+    ],
+    "METRIC_QUALIFIER_FIELDS": [
+      "device",
+      "mountpoint",
+      "instance",
+      "cf",
+      "sql_type",
+      "type"
+    ],
+    "TRACE_ID_COLUMNS": [
+      "traceID",
+      "traceId",
+      "trace_id",
+      "traceid"
+    ],
+    "SPAN_ID_COLUMNS": [
+      "spanID",
+      "spanId",
+      "span_id",
+      "spanid"
+    ],
+    "PARENT_SPAN_ID_COLUMNS": [
+      "parentSpanID",
+      "parentSpanId",
+      "parent_span_id",
+      "parent_span",
+      "parentID",
+      "parentId"
+    ],
+    "TRACE_START_COLUMNS": [
+      "startTimeMillis",
+      "startTime",
+      "timestamp",
+      "@timestamp"
+    ],
+    "TRACE_OPERATION_COLUMNS": [
+      "operationName",
+      "operation_name",
+      "name"
+    ],
+    "TRACE_DURATION_COLUMNS": [
+      "duration",
+      "duration_us",
+      "duration_ms"
+    ],
+    "TRACE_PROCESS_COLUMNS": [
+      "process",
+      "processes"
+    ],
+    "TRACE_REFERENCE_COLUMNS": [
+      "references",
+      "reference"
+    ],
+    "TRACE_TAG_COLUMNS": [
+      "tags",
+      "tag"
+    ],
+    "REMOTE_SERVICE_TAG_KEYS": [
+      "net.peer.ip",
+      "net.peer.name",
+      "peer.service",
+      "rpc.service",
+      "server.address"
+    ],
+    "STATIC_LOW_SIGNAL_METRIC_REGEXES": [
+      "(^|_)info$",
+      "(^|_)created$",
+      "(^|_)start_time_seconds$",
+      "(^|_)server_is_up$"
+    ],
+    "ZERO_ONLY_LOW_SIGNAL_METRIC_REGEXES": [
+      "(^|_)(error|errors|timeout|timeouts|fail|failed|failure)s?(_|$)"
+    ],
+    "LOW_VARIATION_METRIC_REGEXES": [
+      "(^|_)(capacity|size|count|total|available|region|store|leader|learner|witness)(_|$)",
+      "(^|_)(memory|cpu|disk|filesystem|network|io|qps|latency|duration|rrt|request|response|error|timeout)"
+    ],
+    "LOG_IMPORTANCE_KEYWORDS": [
+      "error",
+      "exception",
+      "fail",
+      "failed",
+      "fatal",
+      "timeout",
+      "oom",
+      "refused",
+      "reset",
+      "kill",
+      "killed",
+      "crash",
+      "unavailable",
+      "warn"
+    ]
+  }
+}
