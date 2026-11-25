@@ -261,3 +261,128 @@ MODE=free bash scripts/pipeline/aiops2022_pipeline.sh
 GPU_IDS=0 bash scripts/run_eval.sh aiops2022 free
 bash scripts/archive_and_shrink.sh --apply --strip-optimizer
 ```
+
+### Pipeline stages
+
+Every pipeline runs the same seven stages and skips the ones whose outputs already exist.
+
+| Stage | What it does | Resources | Skipped when |
+|---|---|---|---|
+| 1 | Full context evidence extraction | CPU only, 2-8 h | `dataset/data/context_evidence/<tag>_sampled/<variant>/` exists |
+| 2 | Consistency validation and sampling | GPU, 4-8 h | same as above |
+| 3 | Data synthesis (`MODE` selects the builder) | GPU, 1-6 h | `*_no_train.jsonl` and `*_no_test.jsonl` exist |
+| 4 | Rationalization assembly | CPU, minutes | `*_messages_text.jsonl` exists |
+| 5 | Zero-shot baseline evaluation | GPU, 1-3 h per model | `SKIP_ZEROSHOT=1` (default) |
+| 6 | LoRA SFT and merge | GPU, ~2 h | `SKIP_SFT=1` |
+| 7 | Evaluate the merged model | GPU, ~12 min | `SKIP_EVAL=1` |
+
+```bash
+bash scripts/pipeline/aiops2021_pipeline.sh                    # MODE defaults to self_disc
+MODE=free bash scripts/pipeline/aiops2022_pipeline.sh          # ablation
+SKIP_SFT=1 bash scripts/pipeline/aiops2022_pipeline.sh         # re-evaluate only
+FORCE_BUILD=1 bash scripts/pipeline/aiops2022_pipeline.sh      # rebuild the dataset
+```
+
+### Pipeline parameters
+
+| Variable | Default | Notes |
+|---|---|---|
+| `GPU_IDS` | `0,1` | Physical GPU ids used by every GPU stage |
+| `MODE` | per pipeline (`self_disc` / `free` / `full`) | Selects builder, dataset filename and checkpoint directory |
+| `TEST_POSITIVE` / `TEST_NEGATIVE` | `1` / `6` | Test split ratio, also forms `VARIANT=pos1_neg6` |
+| `SFT_NAME` | `<tag>_ad_ati_<MODE>` | Checkpoint directory name |
+| `SFT_CHECKPOINT` | `checkpoint-375` | Which checkpoint to merge and evaluate |
+| `SKIP_FULL` `SKIP_SAMPLED` `SKIP_BUILD` `SKIP_SFT` `SKIP_EVAL` | `0` | Set to `1` to skip a stage |
+| `SKIP_ZEROSHOT` | `1` | Stage 5 is off by default |
+| `FORCE_EXTRACT` / `FORCE_BUILD` | `0` | Re-run stages 1-2 / stage 3 even when outputs exist |
+| `MINDLOG_ENV` / `SWIFT_ENV` / `CONDA_SH` | `/root/autodl-tmp/conda/...` | Conda env prefixes and `conda.sh` path |
+
+### LoRA training parameters
+
+`scripts/lora/Qwen3.5-9B-swift-<dataset>.sh [VARIANT] [SFT_NAME]`
+
+| Variable | Default | Notes |
+|---|---|---|
+| `MODE` | per script | Selects `<tag>_<mode>_llm_..._messages_text.jsonl` |
+| `SFT_NAME` | `<tag>_ad_ati_<MODE>` | Precedence: `$2` > env `SFT_NAME` > derived |
+| `MODEL_PATH` | `LLMs/Qwen3.5-9B` | Base checkpoint |
+| `PER_DEVICE_BS` / `GRAD_ACCUM` | `4` / `2` | Global batch is `PER_DEVICE_BS x 2 GPUs x GRAD_ACCUM`, keep it at 16 |
+| `MAX_LENGTH` | `32768` | Must cover prompt plus target, otherwise samples are dropped |
+| `NUM_TRAIN_EPOCHS` | `3` | 2000 samples at global batch 16 gives 375 steps |
+| `ATTN_IMPL` | auto (`flash_attn` if importable, else `sdpa`) | `sdpa` is roughly 5-15% slower, same result |
+| `LIGER` | `true` | Fused cross-entropy, saves tens of GB of VRAM |
+| `GROUP_BY_LENGTH` / `PACKING` | `false` | `PACKING` requires flash-attn |
+| `MAX_STEPS` | unset | Smoke test, e.g. `MAX_STEPS=5` |
+| `RESUME_FROM` | unset | e.g. `checkpoint-125`; needs optimizer and scheduler state |
+
+### Discovery-stage parameters
+
+Only used by `MODE=self_disc`, read by `models/build_ad_llm_self_discovery_dataset.py`.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DISCOVERY_MAX_NEW_TOKENS` | `16384` | 8192 truncates long reasoning before `</think>` and looks like a format error |
+| `FINAL_RATIONALE_MAX_NEW_TOKENS` | `8192` | Stage 6 output budget |
+| `PATTERN_MINING_MAX_NEW_TOKENS` | `4096` | Stage 5 output budget |
+| `DISCOVERY_GENERATION_BATCH_SIZE` | `48` | Prompts per vLLM call; with `n=4` this is 192 sequences |
+| `MAX_GENERATION_ATTEMPTS` | `10` | Retry cap per stage |
+| `DISCOVERY_ON_FAIL` | `auto` | `auto` / `abort` / `partial` |
+| `DISCOVERY_MAX_FAILED_RATIO` | `0.02` | With `auto`, continue while failing samples stay under this share of the whole dataset |
+| `DISCOVERY_COT_MAX_WORDS` | `8` | CoT Path words per step; entity names in some datasets need `12` |
+
+### Evaluation parameters
+
+```bash
+GPU_IDS=0 bash scripts/run_eval.sh <tag> <mode> [evaluate_qwen_models flags...]
+```
+
+| Variable / flag | Default | Notes |
+|---|---|---|
+| `MODEL` | merged checkpoint | `LLMs/Qwen3.5-9B` evaluates the base model |
+| `SFT_CHECKPOINT` | `checkpoint-375` | Compare intermediate steps |
+| `EXP` | auto | Output directory name under `results/zero-shot/` |
+| `--thinking-mode` | `on` | Keep it consistent with the SFT target format |
+| `--batch-size` | `128` | Also sets `max_num_seqs` |
+| `--max-model-len` / `--max-tokens` | from `config/llm_context_limits.yaml` | Merged checkpoints fall back to `defaults` |
+| `--gpu-memory-utilization` | `0.92` | Lower it when another process shares the GPU |
+| `--max-rounds` | `6` | Regeneration rounds before an invalid format is reported |
+
+The input limit is `max_model_len - max_tokens` (65536 - 16000 = 49536 by default). Oversized
+prompts raise instead of being truncated, so measure them first with `scripts/measure_prompt_tokens.py`.
+
+### Choosing the batch size
+
+Padding dominates when prompt lengths vary, so the best setting depends on the length distribution.
+
+| Distribution | Measured on | Recommended |
+|---|---|---|
+| Wide, p99/p50 > 2 | aiops2021 (8847 / 26763) | `PER_DEVICE_BS=1 GRAD_ACCUM=8`, removes padding: 19 s/it |
+| Narrow, p99/p50 ~ 1 | aiops2022 (11404 / 12602) | `PER_DEVICE_BS=4 GRAD_ACCUM=2`, default: larger matmuls |
+
+`scripts/measure_prompt_tokens.py --dataset <tag> --source evidence` prints the percentiles and the
+implied `max_model_len` and `MAX_LENGTH` before any GPU time is spent.
+
+### Typical workflows
+
+```bash
+# smoke test, then a full run
+bash scripts/smoke_test.sh
+PER_DEVICE_BS=1 GRAD_ACCUM=8 bash scripts/pipeline/aiops2021_pipeline.sh
+
+# ablation on an existing dataset
+MODE=free bash scripts/pipeline/aiops2021_pipeline.sh
+MODE=free SFT_NAME=aiops2021_free_seed2 bash scripts/pipeline/aiops2021_pipeline.sh
+
+# resume SFT after an interruption (checkpoint-125 must keep optimizer state)
+RESUME_FROM=checkpoint-125 bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh
+
+# evaluate the base model, then the trained model, on a single GPU
+MODEL=LLMs/Qwen3.5-9B GPU_IDS=0 bash scripts/run_eval.sh aiops2022 free
+GPU_IDS=0 bash scripts/run_eval.sh aiops2022 free
+
+# archive non-regenerable artifacts and drop optimizer state
+bash scripts/archive_and_shrink.sh --apply --strip-optimizer
+```
+
+Exit codes are non-zero on failure, so the stages can be chained with `&&`. Every script prints the
+command it would run (`run_eval.sh --dry-run`) or the reason it stopped.
