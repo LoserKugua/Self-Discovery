@@ -971,6 +971,46 @@ Use exactly these three sections and do not add other sections.
 - Keep every step within 8 words.
 """
 
+
+COT_PATTERN_MINING_PROMPT_MULTI_CLUSTER_SELF_DISC = """You are an expert in AIOps anomaly reasoning. Analyze the following representative CoT paths, selected from multiple high-quality clusters, and abstract a single improved reasoning path for anomaly detection and anomaly type identification.
+
+### Cluster selection
+- Clustering: K={selected_k}; {num_clusters} clusters kept after posterior/LCB filtering.
+- Global score distribution (0.0 / 0.5 / 1.0): {global_prior}
+- Quota: sqrt(eligible) * exp(beta * posterior_mean), beta={quota_beta}; total paths={top_n}.
+- Posterior: Dirichlet prior from the global score distribution; LCB is the one-sided 95% lower bound.
+- Filters: posterior_mean >= {min_posterior}; LCB >= {min_lcb}; LCB >= max_LCB - {lcb_margin}.
+- MMR: lambda={mmr_lambda}; relevance = {mmr_score_weight} * candidate_score + (1 - {mmr_score_weight}) * centroid_similarity.
+
+### Selected clusters
+{cluster_summary}
+
+### Representative CoT Paths
+Each line is tagged with cluster ID, candidate score (1.0/0.5), centroid similarity, and MMR rank.
+{representative_cot_paths}
+
+### Analysis & Output
+Use exactly these three sections and do not add other sections.
+
+#### 1. Pattern Summary
+- Core Logic: [One sentence describing the common reasoning approach across the representative paths.]
+- Key Steps: [The most important recurring steps in the representative paths.]
+
+#### 2. Performance Assessment
+- Why it works: [What makes this pattern achieve its current score.]
+- Limitations: [Main weaknesses preventing higher task performance, including disagreements across clusters.]
+
+#### 3. Optimized Path
+- Best Path (each step ≤8 words): [Step 1 -> Step 2 -> ... -> Step k]
+- Improvement Logic: [How the optimized path addresses the identified limitations and should improve anomaly reasoning.]
+
+### Requirements
+- Output exactly one Best Path.
+- Preserve distinct reasoning operations as separate steps.
+- Do not include the final anomaly decision or type as a path step.
+- Keep every step within 8 words.
+"""
+
 INPUT_PROMPT_OPTIMIZED_SELF_DISC = """You are an AIOps anomaly judge for a {situation} system. The input contains a time window and candidate evidence from traces, metrics, and logs. Your job is to determine whether the current window contains a directly supported anomaly and, if so, identify its anomaly type from the allowed categories {allowed_anomaly_types}.
 
 ### Anomaly Type Guidance

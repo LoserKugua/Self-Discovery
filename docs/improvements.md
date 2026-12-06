@@ -32,13 +32,13 @@
 
 | 编号 | 名称 | 状态 | 作用域 |
 |---|---|---|---|
-| IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | approved | Step 4 → Step 5 的 CoT 代表路径选择 |
+| IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | implemented | Step 4 → Step 5 的 CoT 代表路径选择 |
 
 ---
 
 ## IMP-001：多簇贝叶斯选择 + 配额 + MMR
 
-- **状态**：approved（实现与验证结果回填到 §6）
+- **状态**：implemented（离线与单次 pattern mining 已验证，端到端训练未做）
 - **作用域**：`models/build_ad_llm_self_discovery_dataset.py` 的 Step 4（`analyze_discovery_rationales`
   / `select_best_cluster_paths`）与 Step 5（`build_pattern_mining_prompt`）；
   `helper/prompt.py` 的 pattern-mining prompt；`scripts/checks/check_cluster_selection.py`。
@@ -253,32 +253,78 @@ posterior mean/LCB 在 `clusters[*]` 中。
 
 | 位置 | 内容 |
 |---|---|
-| `models/build_ad_llm_self_discovery_dataset.py` | `ClusterSelectionConfig`、`ClusterStat`、后验/过滤/配额/MMR、`select_cluster_paths`、prompt 分支、schema、CLI |
+| `models/build_ad_llm_self_discovery_dataset.py` | `ClusterSelectionConfig`、`ClusterStat`、后验/过滤/配额/MMR、`select_cluster_paths`、`cluster_cot_path_embeddings(fixed_k=)`、prompt 分支、schema v2、CLI |
 | `helper/prompt.py` | `COT_PATTERN_MINING_PROMPT_MULTI_CLUSTER_SELF_DISC` |
 | `scripts/checks/check_cluster_selection.py` | 纯 CPU 单元测试 |
+| `scripts/pipeline/aiops2022_4class_pipeline.sh` | `CLUSTER_SELECTION_MODE` / `CLUSTER_TOTAL_PATHS` / `CLUSTER_QUOTA_BETA` 透传 |
 | `docs/method.md` | Step 4/5 与常量表更新 |
 
 ### 6. 验证证据
 
-> 实现后回填。必须区分：单元测试 / 离线选择 / 端到端 pattern mining / 端到端训练评测。
+数据：`.aiops2022_self_disc_llm_Qwen3.5-9B_1800_no_discovery_work.jsonl.tmp`（1800 样本、7200 候选、
+dedup 后 4477）。KMeans 与 legacy 选择在两次独立运行中逐位一致（Legacy 的
+`top_cosine_similarities` 与磁盘上旧 `*_cluster_selection.json` 完全相符），说明改动没有扰动 Step 3/4 上游。
 
-- 单元测试：后验、过滤、配额总和、MMR 去重、确定性、legacy 逐字一致。
-- 离线选择：在无信号 `.tmp` 上跑 `analyze_discovery_rationales(mode="multi")`，
-  预期 K=2、保留 2 簇、配额 13/7、selected score ≥0.5、pairwise cosine 低于旧 Top-10。
-- 端到端：Step 5 单次 pattern mining 可解析；完整数据重建/训练仅在单独实验中进行。
+#### 6.1 单元测试（离线，纯 CPU）
+
+`python scripts/checks/check_cluster_selection.py` → **all IMP-001 checks passed**。覆盖：
+
+- 后验：大簇被先验收缩、弱簇被拉高、LCB < 后验均值、大簇 LCB 更紧、固定 seed 可复现；
+- 过滤：绝对阈值、相对 margin、全过滤回退 top-1、`max_selected_clusters` 截断、无 eligible 返回空；
+- 配额：总和 = `total_paths`、每簇 ≥1、不超 eligible、大/好簇更多、`T < 簇数` 时仍守预算、小簇被 cap；
+- MMR：等分时多样性胜出（第二条选到正交路径）、`λ=0.7` 质量优先（0.5 分不挤掉 1.0 近似路径）、
+  `λ=0.5` 时多样路径胜出、`λ=1` 退化为纯相关性、结果确定、`mmr_min_score` 正确排除 0.5；
+- legacy：仍选最高均分簇、返回 `top_n`、`selection_mode=legacy`、`clusters` 为空、按余弦降序、仍用旧 prompt；
+- `fixed_k`：固定 K 生效且产生恰好 K 个簇。
+
+#### 6.2 离线选择（真实数据，纯 CPU + embedding）
+
+| 指标 | legacy（旧） | multi（IMP-001） |
+|---|---|---|
+| 选中路径数 | 10 | **20** |
+| 覆盖簇数 | 1（C0） | **2（C0+C1）** |
+| C0 / C1 配额 | 10 / 0 | **13 / 7** |
+| 选中候选的 score 集合 | {1.0} | {1.0} |
+| 选中路径平均 pairwise cosine | **0.9484** | **0.6406** |
+
+簇后验（`m=20`，4000 采样）：
+
+| cluster | n | eligible | counts(0/0.5/1) | raw mean | posterior mean | LCB | quota |
+|---|---:|---:|---|---:|---:|---:|---:|
+| C0 | 3078 | 2301 | 777/21/2280 | 0.7442 | 0.7438 | 0.7308 | 13 |
+| C1 | 1399 | 972 | 427/154/818 | 0.6397 | 0.6406 | 0.6208 | 7 |
+
+`lcb_margin=0.15` 时两簇均通过；`0.10` 时 C1 会被过滤（0.6208 < 0.6308），退化为单簇。
+这说明默认 0.15 是本次改动生效的必要条件，不是随意取值。
+
+#### 6.3 端到端 pattern mining（1 次 GPU 调用）
+
+| | legacy pattern（文件中已有） | multi pattern（本次 mined） |
+|---|---|---|
+| 步数 | 9 | 6 |
+| 内容 | trace→latency→node CPU→container CPU→memory→disk→network→logs→synthesize | trace→node/pod CPU→memory+disk I/O→logs→baseline→network |
+| 解析 | OK | OK（`parse_optimized_pattern` 通过，每步 ≤8 词） |
+
+新的 mined path 可解析、无语义退化（仍覆盖 trace/CPU/memory/disk/log/network 六类证据），
+但更短，且把 memory 与 disk I/O 合并成一步。**这只是单次采样，不能据此判断优劣**；
+端到端训练/评测尚未进行。
 
 ### 7. 已知限制与未决问题
 
-- **K=2 限制**：当前 silhouette 强烈选 K=2，过滤逻辑发挥空间有限；若要让多簇方法充分生效，
-  需要另做固定 K（如 8/12）的对照实验（`--cluster-k` 仅诊断）。
+- **K=2 限制**：当前 silhouette 强烈选 K=2，过滤逻辑发挥空间有限。若要让多簇方法充分生效，
+  需要另做固定 K（`--cluster-k 8/12`）的对照实验；本次未做。
+- **MMR 会带出特化路径**：多样性压力使选中集合包含带具体时间戳/实体/指标 ID 的路径
+  （C1 的 7 条里 6 条含 `node-5` / `16:11` / `M04` 等）。这些路径对“抽象出通用骨架”是噪声，
+  但本次 mined pattern 未受影响（6 步全部抽象）。若后续 pattern 出现过度特化，
+  可在 `_mmr_select` 前加通用性过滤（例如丢弃含具体时间戳的路径），
+  或提高 `mmr_lambda` / 降低 `max_selected`。
 - **候选级先验**：全局先验按 dedup 后的候选计数，不按样本加权；保留候选多的样本权重更高。
   与旧 mean 口径一致，暂不改。
 - **LCB 的解释**：Bayesian credible bound，不是跨数据集频率保证。
-- **MMR 相关性**：`0.7*score + 0.3*centrality` 是设计选择；若过度偏好中心路径，可把
-  `mmr_relevance_score_weight` 调到 0.8–1.0。
-- **pattern prompt 敏感性**：多簇摘要会改变 Step 5 的输入分布；需对比 mined pattern，
-  不能仅凭选中路径判断。
+- **pattern prompt 敏感性**：多簇摘要把 Step 5 输入从 10 条同簇路径变成 20 条跨簇路径 + 簇统计；
+  单次结果正常，但需要多次采样或下游训练才能判断。
 
 ### 8. 修订记录
 
-- （待实现后追加）
+- 2026-12-06 实现并验证：`ClusterSelectionConfig` / `ClusterStat` / 后验 / 过滤 / 配额 / MMR /
+  `select_cluster_paths` / 多簇 prompt / schema v2 / CLI / 单元测试 / 真实数据 dry run / 单次 pattern mining。

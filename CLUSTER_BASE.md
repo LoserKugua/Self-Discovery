@@ -40,23 +40,12 @@ FORCE_BUILD=1 bash scripts/pipeline/aiops2022_4class_pipeline.sh
 
 重建后检查：新 prompt 中不应出现 `Type Signal Summary`，`TRAIN_DATA` 行数应为 1800、`TEST_DATA` 为 972。
 
-## IMP-001 实施暂存（完成后删除本节）
+## IMP-001
 
-> 目标：Step 4 多簇贝叶斯选择 + 配额 + MMR。技术细节见 `docs/improvements.md` IMP-001。
-> 批准默认值：mode=multi, T=20, β=2.0, m=20, margin=0.15, min_post=min_lcb=0.55,
-> max_selected=8, λ=0.7, mmr_min_score=0.5, rel=0.7*score+0.3*centrality, seed=42。
+Step 4 多簇选择（后验/LCB 过滤 + 配额 + 每簇 MMR）已实现并验证，
+技术细节、默认值、验证证据与已知限制见 [`docs/improvements.md`](docs/improvements.md) IMP-001。
 
-- [ ] `ClusterSelectionConfig` / `ClusterStat` / `CotClusterSelection` 扩展
-- [ ] 后验：Dirichlet 先验 + 后验均值 + 5% LCB（4000 采样，固定 seed）
-- [ ] 过滤：绝对 posterior/LCB + 相对 max_LCB margin；空集 fallback
-- [ ] 配额：sqrt(eligible)*exp(β*q)，整数最大余数，min 1，cap eligible
-- [ ] MMR：rel=0.7*score+0.3*centrality；sim=max cosine；λ=0.7；只选 score≥0.5
-- [ ] `select_cluster_paths()`；`analyze_discovery_rationales(config=...)`；legacy 路径保留
-- [ ] `build_pattern_mining_prompt()` 多簇分支 + 新 prompt 模板
-- [ ] `save_cluster_selection()` schema v2（保留旧字段）
-- [ ] CLI 参数 + `--cluster-k` 诊断开关
-- [ ] `scripts/checks/check_cluster_selection.py` 单元测试
-- [ ] 真实 `.tmp` dry run：K=2、两簇保留、配额 13/7、selected score≥0.5、MMR 多样性
-- [ ] legacy dry run：Top-N 与旧 `cluster_selection.json` 逐字一致
-- [ ] 回填 `docs/improvements.md` §6；删除本节
-- [ ] commit on `cluster`
+```bash
+python scripts/checks/check_cluster_selection.py    # 纯 CPU 单元测试
+git diff signal cluster                              # 相对信号实验分支的全部改动
+```

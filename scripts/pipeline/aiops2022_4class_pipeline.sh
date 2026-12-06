@@ -74,6 +74,12 @@ EXP_TAG="${EXP_TAG:-aiops2022_self_disc_4class}"
 
 RAT_MODE="free"
 
+# Stage 3/4 CoT representative-path selection (IMP-001, docs/improvements.md).
+# "legacy" reproduces the single-best-cluster selection from before IMP-001.
+export CLUSTER_SELECTION_MODE="${CLUSTER_SELECTION_MODE:-multi}"
+export CLUSTER_TOTAL_PATHS="${CLUSTER_TOTAL_PATHS:-20}"
+export CLUSTER_QUOTA_BETA="${CLUSTER_QUOTA_BETA:-2.0}"
+
 CONDA_SH="${CONDA_SH:-/root/miniconda3/etc/profile.d/conda.sh}"
 MINDLOG_ENV="${MINDLOG_ENV:-/root/autodl-tmp/conda/mindlog}"
 SWIFT_ENV="${SWIFT_ENV:-/root/autodl-tmp/conda/swift}"
@@ -324,7 +330,10 @@ if [ "$SKIP_BUILD" = "0" ]; then
     fi
     export CUDA_VISIBLE_DEVICES="$GPU_IDS"
     python -m models.build_ad_llm_self_discovery_dataset --dataset aiops2022 \
-        --test-positive "$TEST_POSITIVE" --test-negative "$TEST_NEGATIVE"
+        --test-positive "$TEST_POSITIVE" --test-negative "$TEST_NEGATIVE" \
+        --cluster-selection-mode "$CLUSTER_SELECTION_MODE" \
+        --cluster-total-paths "$CLUSTER_TOTAL_PATHS" \
+        --cluster-quota-beta "$CLUSTER_QUOTA_BETA"
 else
     echo "== [3/7] skipped =="
 fi
