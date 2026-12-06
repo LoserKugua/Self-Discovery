@@ -7,12 +7,12 @@ The dataset builder names its output after the actual row count
 Training on the wrong one silently produces a model that still knows the removed
 class, or a test set with labels the model cannot emit.
 
-    python scripts/pick_dataset_file.py \
+    python scripts/data/pick_dataset_file.py \
         --glob "dataset/data/aiops_align/aiops2022/pos1_neg6/*_no_train.jsonl" \
         --types CPU,MEMORY,NETWORK,DISK
 
     # print the chosen path only (for shell consumption)
-    python scripts/pick_dataset_file.py --glob ... --types ... --quiet
+    python scripts/data/pick_dataset_file.py --glob ... --types ... --quiet
 
 Exit codes:
     0  found and printed on stdout

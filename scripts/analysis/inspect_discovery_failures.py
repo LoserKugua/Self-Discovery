@@ -4,10 +4,10 @@
 Source: `discovery_failures_*.jsonl`, written by
 `models/build_ad_llm_self_discovery_dataset.py` when retries are exhausted.
 
-    python scripts/inspect_discovery_failures.py                 # newest file
-    python scripts/inspect_discovery_failures.py --dataset aiops2022
-    python scripts/inspect_discovery_failures.py --path some.jsonl
-    python scripts/inspect_discovery_failures.py --chars 600
+    python scripts/analysis/inspect_discovery_failures.py                 # newest file
+    python scripts/analysis/inspect_discovery_failures.py --dataset aiops2022
+    python scripts/analysis/inspect_discovery_failures.py --path some.jsonl
+    python scripts/analysis/inspect_discovery_failures.py --chars 600
 
 What it reports:
   1. failure reason histogram

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Check whether Qwen3.5 / Qwen3-Next GDN layers take the fast path.
 
-    python scripts/check_fast_path.py
+    python scripts/checks/check_fast_path.py
 
 `transformers` implements GDN twice:
     fast : fla Triton kernels (chunk_gated_delta_rule) + causal_conv1d
@@ -91,7 +91,7 @@ def main() -> int:
         print("  install: pip install -U fla-core")
     if not conv_ok:
         print("  install: pip install causal-conv1d")
-        print("  (if the build fails, see the fallback in AUTODL.md)")
+        print("  (if the build fails, see the fallback in docs/setup.md)")
     if fla_ok and conv_ok:
         print("  both installed but the gate is still False: version mismatch.")
         print("  run: python -c \"import fla, causal_conv1d\" to see the import error")

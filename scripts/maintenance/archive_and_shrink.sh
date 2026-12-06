@@ -2,9 +2,9 @@
 # =============================================================================
 # Archive / shrink helper.
 #
-#   bash scripts/archive_and_shrink.sh                 # report only, deletes nothing
-#   bash scripts/archive_and_shrink.sh --apply         # pack + optional cleanup
-#   bash scripts/archive_and_shrink.sh --apply --purge-merged --strip-optimizer
+#   bash scripts/maintenance/archive_and_shrink.sh                 # report only, deletes nothing
+#   bash scripts/maintenance/archive_and_shrink.sh --apply         # pack + optional cleanup
+#   bash scripts/maintenance/archive_and_shrink.sh --apply --purge-merged --strip-optimizer
 #
 # Options:
 #   --apply             actually pack and delete (default is dry report)
@@ -18,7 +18,7 @@
 # =============================================================================
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 DATA_ROOT="${DATA_ROOT:-/root/autodl-tmp}"
@@ -118,15 +118,15 @@ if [ "$APPLY" = "0" ]; then
 Pick one of these:
 
   # conservative: only drop merged weights
-  bash scripts/archive_and_shrink.sh --apply --purge-merged
+  bash scripts/maintenance/archive_and_shrink.sh --apply --purge-merged
 
   # usual cleanup: also drop the full evidence
-  bash scripts/archive_and_shrink.sh --apply --purge-merged --purge-full-evidence
+  bash scripts/maintenance/archive_and_shrink.sh --apply --purge-merged --purge-full-evidence
 
   # long idle (>2 weeks): drop models too, shrink to the free 50G
-  bash scripts/archive_and_shrink.sh --apply --purge-merged --purge-full-evidence --purge-models
+  bash scripts/maintenance/archive_and_shrink.sh --apply --purge-merged --purge-full-evidence --purge-models
 
-See AUTODL_CLEANUP.md for the decision table and billing rules.
+See docs/operations.md for the decision table and billing rules.
 EOF
     exit 0
 fi
@@ -137,7 +137,7 @@ mkdir -p "$KEEP_DIR"
 KEEP_TAR="$KEEP_DIR/selfdiscovery_keep_$(date +%Y%m%d_%H%M%S).tar.gz"
 
 echo "== generating RESTORE.md =="
-RESTORE_MD="$REPO_ROOT/RESTORE.md"
+RESTORE_MD="$REPO_ROOT/docs/RESTORE.md"
 cat > "$RESTORE_MD" <<EOF
 # Restore notes (generated $(date '+%Y-%m-%d %H:%M:%S'))
 
@@ -159,9 +159,9 @@ args.json  logging.jsonl                                training hyper-parameter
 1) Install
    \`\`\`bash
    tar -xzf <archive> -C /path/to/Self-Discovery
-   bash scripts/autodl_setup.sh
-   conda activate /root/autodl-tmp/conda/mindlog && bash scripts/install_deps.sh
-   bash scripts/install_swift_env.sh
+   bash scripts/setup/autodl_setup.sh
+   conda activate /root/autodl-tmp/conda/mindlog && bash scripts/setup/install_deps.sh
+   bash scripts/setup/install_swift_env.sh
    \`\`\`
 
 2) Re-download the base model (merged is rebuildable, do not download it)
@@ -283,7 +283,7 @@ Notes:
     download $KEEP_TAR, or save an image / copy the data disk beforehand
 
 To resume work later:
-  bash scripts/autodl_setup.sh
+  bash scripts/setup/autodl_setup.sh
   source scripts/env.sh
   # re-download models (no-GPU mode is enough)
   # restore caches:

@@ -4,15 +4,15 @@
 Read-only. Writes nothing except an optional report. Safe to run on production data.
 
     # on the sampled split (fast, always available once stage 2 ran)
-    python scripts/dryrun_pod_failure_evidence.py \
+    python scripts/data/dryrun_pod_failure_evidence.py \
         --glob "temp/aiops2022_trace_evidence_sample_*.jsonl"
 
     # on the full evidence pool (the number that actually decides whether to filter)
-    python scripts/dryrun_pod_failure_evidence.py \
+    python scripts/data/dryrun_pod_failure_evidence.py \
         --glob "dataset/data/context_evidence/aiops2022/*.jsonl"
 
     # explicit files
-    python scripts/dryrun_pod_failure_evidence.py \
+    python scripts/data/dryrun_pod_failure_evidence.py \
         --files temp/a_train.jsonl temp/a_test.jsonl
 
 Background

@@ -44,7 +44,7 @@ ALLOWED_TYPES="${ALLOWED_TYPES:-CPU,MEMORY,NETWORK,DISK}"
 # 1) which dataset file is the 4-class one? (label-aware)
 TRAIN_DATA="${TRAIN_DATA:-}"
 if [ -z "$TRAIN_DATA" ]; then
-    TRAIN_DATA=$(python "$REPO_ROOT/scripts/pick_dataset_file.py" \
+    TRAIN_DATA=$(python "$REPO_ROOT/scripts/data/pick_dataset_file.py" \
         --glob "$DATA_DIR/aiops2022_${MODE}_llm_*_no_train.jsonl" \
         --types "$ALLOWED_TYPES" --quiet) || {
         echo "[lora] ERROR: no 4-class training set under $DATA_DIR" >&2
@@ -133,7 +133,7 @@ fi
 if [ "${PACKING}" = "true" ]; then
     if [ "${ATTN_IMPL}" != "flash_attn" ]; then
         echo "[lora] ERROR: PACKING=true requires flash-attn, ATTN_IMPL=${ATTN_IMPL}" >&2
-        echo "        install: WITH_FLASH_ATTN=1 bash scripts/install_swift_env.sh" >&2
+        echo "        install: WITH_FLASH_ATTN=1 bash scripts/setup/install_swift_env.sh" >&2
         echo "        or use PER_DEVICE_BS=1 GRAD_ACCUM=8 instead" >&2
         exit 1
     fi

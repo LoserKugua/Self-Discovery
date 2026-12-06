@@ -2,29 +2,29 @@
 # =============================================================================
 # Smoke test. Run before the real pipeline; every step reports the actual cause.
 #
-#   bash scripts/smoke_test.sh
-#   GPU_IDS=0,1 bash scripts/smoke_test.sh
-#   WITH_SFT=1 bash scripts/smoke_test.sh        # also run 5 SFT steps
+#   bash scripts/checks/smoke_test.sh
+#   GPU_IDS=0,1 bash scripts/checks/smoke_test.sh
+#   WITH_SFT=1 bash scripts/checks/smoke_test.sh        # also run 5 SFT steps
 #
 # Every step can also be run manually:
-#   python scripts/check_llm.py --all --gpus 0,1
-#   python scripts/check_dataset.py --dataset aiops2021
+#   python scripts/checks/check_llm.py --all --gpus 0,1
+#   python scripts/checks/check_dataset.py --dataset aiops2021
 #   MAX_STEPS=5 bash scripts/lora/Qwen3.5-9B-swift-aiops21.sh
 # =============================================================================
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 GPU_IDS="${GPU_IDS:-0,1}"
 export GPU_IDS
 
 echo "############ 1/3  model self-check (torch / context budget / vLLM / embedding) ############"
-python scripts/check_llm.py --all --gpus "$GPU_IDS"
+python scripts/checks/check_llm.py --all --gpus "$GPU_IDS"
 
 echo
 echo "############ 2/3  dataset layout check (missing data is not fatal) ############"
-python scripts/check_dataset.py --dataset "${DATASET_TAG:-aiops2021}" || \
+python scripts/checks/check_dataset.py --dataset "${DATASET_TAG:-aiops2021}" || \
     echo ">>> dataset not ready yet, follow the hints above before --mode full"
 
 if [ "${WITH_SFT:-0}" = "1" ]; then

@@ -4,8 +4,8 @@
 Consumes `generated_answer.json` written by evaluation/evaluate_qwen_models.py and
 answers: "why are anomalies / anomaly types not identified?" in three layers.
 
-    python scripts/diagnose_self_disc_eval.py --run results/zero-shot/<exp>
-    python scripts/diagnose_self_disc_eval.py --run temp --out analysis/aiops2022_self_disc
+    python scripts/analysis/diagnose_self_disc_eval.py --run results/zero-shot/<exp>
+    python scripts/analysis/diagnose_self_disc_eval.py --run temp --out analysis/aiops2022_self_disc
 
 Layers
 ------
@@ -465,7 +465,8 @@ def format_confusion(cases: Sequence[Dict[str, Any]]) -> List[str]:
     pred_types = sorted(
         {str(c["pred_type"]) for c in cases if c["pred_has_anomaly"] and c["pred_type"]}
     )
-    header = f'{"gt \\ pred":>14s}' + "".join(f"{p[:12]:>14s}" for p in pred_types) + f'{"none/B":>10s}'
+    corner = "gt \\ pred"
+    header = f"{corner:>14s}" + "".join(f"{p[:12]:>14s}" for p in pred_types) + f'{"none/B":>10s}'
     lines = [header]
     for gt in gt_types:
         row_counts: Counter = Counter()

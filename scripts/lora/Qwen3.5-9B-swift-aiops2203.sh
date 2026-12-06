@@ -76,7 +76,7 @@ fi
 if [ "${PACKING}" = "true" ]; then
     if [ "${ATTN_IMPL}" != "flash_attn" ]; then
         echo "[lora] ERROR: PACKING=true requires flash-attn, ATTN_IMPL=${ATTN_IMPL}" >&2
-        echo "        install: WITH_FLASH_ATTN=1 bash scripts/install_swift_env.sh" >&2
+        echo "        install: WITH_FLASH_ATTN=1 bash scripts/setup/install_swift_env.sh" >&2
         echo "        or use PER_DEVICE_BS=1 GRAD_ACCUM=8 instead" >&2
         exit 1
     fi

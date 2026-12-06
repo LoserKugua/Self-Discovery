@@ -2,14 +2,14 @@
 # =============================================================================
 # Generic evaluation entry point: maps (tag, mode) to dataset and model paths.
 #
-#   bash scripts/run_eval.sh <tag> <mode> [extra evaluate_qwen_models args...]
+#   bash scripts/eval/run_eval.sh <tag> <mode> [extra evaluate_qwen_models args...]
 #
 # Examples:
-#   bash scripts/run_eval.sh aiops2022 free                  # evaluate the merged model
-#   bash scripts/run_eval.sh aiops2021 self_disc
-#   MODEL=LLMs/Qwen3.5-9B bash scripts/run_eval.sh aiops2022 free   # base model (zero-shot)
-#   bash scripts/run_eval.sh aiops2022 free --temperature 0.6 --batch-size 64
-#   bash scripts/run_eval.sh aiops2022 free --dry-run        # print only
+#   bash scripts/eval/run_eval.sh aiops2022 free                  # evaluate the merged model
+#   bash scripts/eval/run_eval.sh aiops2021 self_disc
+#   MODEL=LLMs/Qwen3.5-9B bash scripts/eval/run_eval.sh aiops2022 free   # base model (zero-shot)
+#   bash scripts/eval/run_eval.sh aiops2022 free --temperature 0.6 --batch-size 64
+#   bash scripts/eval/run_eval.sh aiops2022 free --dry-run        # print only
 #
 # Environment overrides:
 #   TAG / MODE          also accepted as positional arguments
@@ -22,7 +22,7 @@
 # =============================================================================
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 usage() { sed -n '2,26p' "$0"; }
@@ -76,7 +76,7 @@ fi
 FATAL=0
 if [ ! -f "$TEST_DATA" ]; then
     echo "[X] test set not found: $TEST_DATA" >&2
-    echo "    check it with: python scripts/check_prepared.py --dataset $TAG --mode $MODE" >&2
+    echo "    check it with: python scripts/checks/check_prepared.py --dataset $TAG --mode $MODE" >&2
     FATAL=1
 fi
 if [ ! -d "$MODEL" ]; then

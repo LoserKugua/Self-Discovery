@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Check that prepared intermediate artifacts are laid out correctly, and which stage to start from.
 
-    python scripts/check_prepared.py --dataset aiops2021
-    python scripts/check_prepared.py --dataset nezha
-    python scripts/check_prepared.py --dataset aiops2021 --variant pos1_neg6
+    python scripts/checks/check_prepared.py --dataset aiops2021
+    python scripts/checks/check_prepared.py --dataset nezha
+    python scripts/checks/check_prepared.py --dataset aiops2021 --variant pos1_neg6
 
 Three layers live under `dataset/data/`:
 
@@ -186,11 +186,27 @@ def main() -> int:
         else:
             print(f"  optional: {consistency.name} absent (only needed to re-sample)")
 
-    base = f"{tag}_{mode}_llm_Qwen3.5-9B_2000_no_train"
-    no_train = align_dir / f"{base}.jsonl"
+    # The builder names files after the actual row count. After dropping POD_FAILURE
+    # (aiops2022 4-class) the files are ..._1800_no_train / ..._972_no_test, so do not
+    # hard-code 2000/1000 here. Prefer the standard name, otherwise use the newest
+    # matching file.
+    def newest(pattern: str) -> pathlib.Path:
+        matches = sorted(align_dir.glob(pattern), key=lambda p: p.stat().st_mtime)
+        return matches[-1] if matches else align_dir / pattern.replace("*", "2000", 1)
+
+    preferred_train = align_dir / f"{tag}_{mode}_llm_Qwen3.5-9B_2000_no_train.jsonl"
+    if preferred_train.is_file():
+        no_train = preferred_train
+    else:
+        no_train = newest(f"{tag}_{mode}_llm_Qwen3.5-9B_*_no_train.jsonl")
+    base = no_train.stem if no_train.is_file() else f"{tag}_{mode}_llm_Qwen3.5-9B_2000_no_train"
     messages = align_dir / f"{base}_messages.jsonl"
     messages_text = align_dir / f"{base}_messages_text.jsonl"
-    test_set = align_dir / f"{tag}_{mode}_llm_Qwen3.5-9B_1000_no_test.jsonl"
+    preferred_test = align_dir / f"{tag}_{mode}_llm_Qwen3.5-9B_1000_no_test.jsonl"
+    if preferred_test.is_file():
+        test_set = preferred_test
+    else:
+        test_set = newest(f"{tag}_{mode}_llm_Qwen3.5-9B_*_no_test.jsonl")
 
     print(f"\n--- (3) SFT data triple (mode={mode}) ---")
     for path in (no_train, messages, messages_text, test_set):
@@ -199,9 +215,8 @@ def main() -> int:
         else:
             print(f"  missing: {path.name}")
     if align_dir.is_dir():
-        others = sorted(
-            p.name for p in align_dir.glob("*.jsonl") if p.name != test_set.name
-        )
+        shown = {no_train.name, messages.name, messages_text.name, test_set.name}
+        others = sorted(p.name for p in align_dir.glob("*.jsonl") if p.name not in shown)
         if others:
             print("  other files in this directory (not for the current mode):")
             for name in others:

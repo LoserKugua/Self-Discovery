@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Verify flash-attn actually executes on this GPU (not just imports).
 
-    python scripts/check_flash_attn.py
+    python scripts/checks/check_flash_attn.py
 
 `import flash_attn` succeeds even when the sm_120 kernels were not compiled; the
 failure only appears on the first forward pass:
@@ -29,7 +29,7 @@ def main() -> int:
         import flash_attn_2_cuda  # noqa: F401  compiled extension
     except ImportError as exc:
         print(f"\n[FAIL] import failed: {exc}")
-        print("  install: WITH_FLASH_ATTN=1 bash scripts/install_swift_env.sh")
+        print("  install: WITH_FLASH_ATTN=1 bash scripts/setup/install_swift_env.sh")
         return 1
 
     print(f"flash_attn {flash_attn.__version__}")

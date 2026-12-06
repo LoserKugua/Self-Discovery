@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Pipeline preflight: required packages, torch/CUDA/GPU capability, key directories.
 
-    python scripts/check_env.py
+    python scripts/checks/check_env.py
 
 Exits non-zero with an actionable hint on failure.
 """
@@ -27,7 +27,7 @@ def main() -> int:
     missing = [name for name in REQUIRED if importlib.util.find_spec(name) is None]
     if missing:
         print(f"missing python packages: {missing}")
-        print("  fix: bash scripts/install_deps.sh")
+        print("  fix: bash scripts/setup/install_deps.sh")
         return 1
 
     for name, reason in OPTIONAL.items():
@@ -57,7 +57,7 @@ def main() -> int:
     missing_paths = [rel for rel in REQUIRED_PATHS if not pathlib.Path(rel).exists()]
     if missing_paths:
         print(f"missing paths: {missing_paths} (must exist under {os.getcwd()})")
-        print("  fix: bash scripts/autodl_setup.sh")
+        print("  fix: bash scripts/setup/autodl_setup.sh")
         return 1
     return 0
 

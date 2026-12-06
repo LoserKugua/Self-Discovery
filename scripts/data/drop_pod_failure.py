@@ -5,19 +5,19 @@ Use this when the sampled splits are the only artifacts available (stage 1 full
 evidence and the stage 2 sampler already ran elsewhere). It rewrites the train/test
 jsonl in place after taking a .bak copy, then verifies the resulting distribution.
 
-    python scripts/drop_pod_failure.py \
+    python scripts/data/drop_pod_failure.py \
         --train dataset/data/context_evidence/aiops2022_sampled/pos1_neg6/aiops2022_trace_evidence_sample_2000_train.jsonl \
         --test  dataset/data/context_evidence/aiops2022_sampled/pos1_neg6/aiops2022_trace_evidence_sample_1000_test.jsonl
 
     # preview only
-    python scripts/drop_pod_failure.py --train ... --test ... --dry-run
+    python scripts/data/drop_pod_failure.py --train ... --test ... --dry-run
 
     # put the result somewhere else instead of in place
-    python scripts/drop_pod_failure.py --train ... --test ... --out-dir /tmp/4class
+    python scripts/data/drop_pod_failure.py --train ... --test ... --out-dir /tmp/4class
 
 Why the class is dropped (measured, not assumed)
 -----------------------------------------------
-`scripts/dryrun_pod_failure_evidence.py` on the shipped splits reports, for the 2022
+`scripts/data/dryrun_pod_failure_evidence.py` on the shipped splits reports, for the 2022
 POD_FAILURE class:
 
   * 167/200 training windows carry a service-level label and no metric row names that

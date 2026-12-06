@@ -5,7 +5,7 @@
 #   pip install --only-binary=:all: -r requirements.txt
 #
 # `--only-binary=:all:` makes pip fail fast instead of silently starting a
-# 40-minute source build. Use it (or scripts/install_deps.sh) rather than a
+# 40-minute source build. Use it (or scripts/setup/install_deps.sh) rather than a
 # bare `pip install -r requirements.txt`.
 # ---------------------------------------------------------------------------
 torch>=2.7
@@ -38,5 +38,5 @@ modelscope
 #   cut_cross_entropy    axolotl-only path, unused here.
 #   ring_flash_attn      unused here (no sequence parallelism).
 #
-# See scripts/install_deps.sh for the correct order.
+# See scripts/setup/install_deps.sh for the correct order.
 # ---------------------------------------------------------------------------

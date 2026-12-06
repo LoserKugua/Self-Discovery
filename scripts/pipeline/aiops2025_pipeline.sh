@@ -114,14 +114,14 @@ echo "[pipeline] sft_name=$SFT_NAME rat_mode=$RAT_MODE"
 
 # ----------------------------------------------------------------- preflight ---
 echo "== [0/7] preflight =="
-timeout 180 python scripts/check_prepared.py --dataset aiops2025 --variant "$VARIANT" --mode "$MODE" || true
-if [ -f scripts/check_env.py ]; then
-    python scripts/check_env.py || {
-        echo "environment check failed; run: bash scripts/install_deps.sh" >&2
+timeout 180 python scripts/checks/check_prepared.py --dataset aiops2025 --variant "$VARIANT" --mode "$MODE" || true
+if [ -f scripts/checks/check_env.py ]; then
+    python scripts/checks/check_env.py || {
+        echo "environment check failed; run: bash scripts/setup/install_deps.sh" >&2
         exit 1
     }
 else
-    echo "[pipeline] warning: scripts/check_env.py missing, env check skipped"
+    echo "[pipeline] warning: scripts/checks/check_env.py missing, env check skipped"
 fi
 
 # ------------------------------------------------ 1. full context evidence ---

@@ -3,11 +3,11 @@
 
 Usage:
 
-        python scripts/check_llm.py                       # only dataset_llm_path from config
-    python scripts/check_llm.py --model LLMs/Qwen3.5-9B
-        python scripts/check_llm.py --all                 # 9B + 122B + Embedding; missing ones are SKIPped
-    python scripts/check_llm.py --all --gpus 0,1
-    python scripts/check_llm.py --model LLMs/Qwen3.5-122B-A10B-FP8 --timeout 3600
+        python scripts/checks/check_llm.py                       # only dataset_llm_path from config
+    python scripts/checks/check_llm.py --model LLMs/Qwen3.5-9B
+        python scripts/checks/check_llm.py --all                 # 9B + 122B + Embedding; missing ones are SKIPped
+    python scripts/checks/check_llm.py --all --gpus 0,1
+    python scripts/checks/check_llm.py --model LLMs/Qwen3.5-122B-A10B-FP8 --timeout 3600
 
 Verifies:
     1. torch / CUDA / GPU capability (Blackwell needs sm_120 + CUDA >= 12.8)
@@ -27,7 +27,7 @@ import pathlib
 import sys
 import time
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.chdir(REPO_ROOT)
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -107,7 +107,7 @@ def check_torch() -> bool:
     try:
         import torch
     except ImportError:
-        print("  [FAIL] no torch in this env; run: bash scripts/install_deps.sh")
+        print("  [FAIL] no torch in this env; run: bash scripts/setup/install_deps.sh")
         return False
 
     print(

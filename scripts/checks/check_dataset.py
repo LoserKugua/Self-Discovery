@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Validate the raw dataset layout before wasting hours on extraction.
 
-    python scripts/check_dataset.py --dataset aiops2021
-    python scripts/check_dataset.py --dataset nezha
+    python scripts/checks/check_dataset.py --dataset aiops2021
+    python scripts/checks/check_dataset.py --dataset nezha
 
 The extraction stages fail late and loudly (or, worse, silently produce zero
 rows when the date-folder names do not match the groundtruth dates). This
@@ -246,7 +246,7 @@ def report_missing(root: pathlib.Path, dataset: str) -> None:
         print(f"    cd {root.parent} && unzip -q <downloaded zip>")
         print("    # if the archive adds an extra level, move it or symlink it:")
         print(f"    ln -sfn /abs/path/extracted_dir {root}")
-        print("  then re-run:  python scripts/check_dataset.py --dataset %s" % dataset)
+        print("  then re-run:  python scripts/checks/check_dataset.py --dataset %s" % dataset)
         return
 
     print("  candidates found (closest first):")

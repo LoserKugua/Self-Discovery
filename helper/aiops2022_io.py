@@ -27,7 +27,7 @@ TRACE_LOG_TIMESTAMP_DIGITS = 10
 AIOPS2022_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 
 # POD_FAILURE ("Kubernetes Container Process Termination") is excluded from the 2022
-# task. Evidence, measured on the shipped sample split (scripts/dryrun_pod_failure_evidence.py):
+# task. Evidence, measured on the shipped sample split (scripts/data/dryrun_pod_failure_evidence.py):
 #   * 167/200 training windows carry a SERVICE-level label, and no metric row in those
 #     windows names that service - up to 15 sibling replicas are shown instead, so the
 #     failing pod cannot be attributed to any series.

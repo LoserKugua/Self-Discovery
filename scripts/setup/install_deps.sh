@@ -2,9 +2,9 @@
 # =============================================================================
 # Install the inference-side dependencies into the mindlog env, in the right order.
 #
-#   bash scripts/install_deps.sh
-#   SKIP_FLASH_ATTN=1 bash scripts/install_deps.sh
-#   FORCE_TORCH=1 bash scripts/install_deps.sh
+#   bash scripts/setup/install_deps.sh
+#   SKIP_FLASH_ATTN=1 bash scripts/setup/install_deps.sh
+#   FORCE_TORCH=1 bash scripts/setup/install_deps.sh
 #
 # Why a script: flash-attn / cut_cross_entropy / ring_flash_attn run `import torch`
 # inside setup.py while pip builds their metadata, and pip uses an *isolated* build
@@ -15,7 +15,7 @@
 # =============================================================================
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 if [ -f scripts/env.sh ]; then
@@ -96,4 +96,4 @@ fi
 
 echo
 echo "== done; run the smoke test =="
-echo "  bash scripts/smoke_test.sh"
+echo "  bash scripts/checks/smoke_test.sh"

@@ -7,8 +7,8 @@ Inputs are the stage-2 artifacts written by preprocessing/<dataset>_extract_cont
         aiops2022_trace_evidence_sample_2000_train.jsonl
         aiops2022_trace_evidence_sample_1000_test.jsonl
 
-    python scripts/analyze_dataset_distribution.py --dataset aiops2022
-    python scripts/analyze_dataset_distribution.py \
+    python scripts/data/analyze_dataset_distribution.py --dataset aiops2022
+    python scripts/data/analyze_dataset_distribution.py \
         --train temp/aiops2022_trace_evidence_sample_2000_train.jsonl \
         --test  temp/aiops2022_trace_evidence_sample_1000_test.jsonl
 

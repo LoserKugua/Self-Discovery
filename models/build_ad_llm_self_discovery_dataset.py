@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import yaml
+import numpy as np
 from tqdm import tqdm
 
 from helper.trace_rendering import format_prompt_with_traces
@@ -36,11 +37,11 @@ from helper.prompt import (
     NEZHA_LABEL_BLOCK,
     NEZHA_WINDOW_BLOCK,
     COT_PATTERN_MINING_PROMPT_SELF_DISC,
+    COT_PATTERN_MINING_PROMPT_MULTI_CLUSTER_SELF_DISC,
     INPUT_PROMPT_CANDIDATE_SELF_DISC,
     INPUT_PROMPT_OPTIMIZED_SELF_DISC,
     RATIONALE_PROMPT_OPTIMIZED_SELF_DISC,
 )
-
 
 @dataclass(frozen=True)
 class DatasetBuildSpec:
@@ -76,6 +77,27 @@ class ParsedFinalSftRationale:
 
 
 @dataclass(frozen=True)
+class ClusterStat:
+    """Per-cluster posterior/selection metadata for the multi-cluster selector."""
+
+    cluster_id: int
+    size: int
+    eligible: int
+    counts: tuple[float, float, float]
+    raw_mean: float
+    posterior_mean: float
+    lcb: float
+    weight: float
+    quota: int
+    selected_indices: tuple[int, ...] = ()
+    selected_paths: tuple[str, ...] = ()
+    selected_scores: tuple[float, ...] = ()
+    selected_centrality: tuple[float, ...] = ()
+    selected_mmr_relevance: tuple[float, ...] = ()
+    selected_max_similarity: tuple[float, ...] = ()
+
+
+@dataclass(frozen=True)
 class CotClusterSelection:
     selected_k: int
     silhouette_score: float | None
@@ -83,6 +105,19 @@ class CotClusterSelection:
     best_cluster_mean_score: float
     top_reasoning_paths: tuple[str, ...]
     top_cosine_similarities: tuple[float, ...]
+    clusters: tuple[ClusterStat, ...] = ()
+    global_score_distribution: tuple[float, float, float] | None = None
+    prior_strength: float = 0.0
+    posterior_samples: int = 0
+    selection_mode: str = "legacy"
+    total_paths: int = 0
+    quota_beta: float = 0.0
+    lcb_margin: float = 0.0
+    min_posterior: float = 0.0
+    min_lcb: float = 0.0
+    mmr_lambda: float = 0.0
+    mmr_min_score: float = 0.0
+    mmr_relevance_score_weight: float = 0.0
 
 
 BUILD_SPECS = {
@@ -196,6 +231,89 @@ COT_CLUSTER_MAX_K = 20
 COT_CLUSTER_SILHOUETTE_SAMPLE_SIZE = 2000
 COT_CLUSTER_RANDOM_STATE = 42
 COT_CLUSTER_TOP_N = 10
+
+# IMP-001: multi-cluster posterior/LCB filtering, quota allocation, and per-cluster MMR.
+COT_CLUSTER_SELECTION_MODE = os.environ.get("CLUSTER_SELECTION_MODE", "multi").strip().lower()
+COT_CLUSTER_TOTAL_PATHS = int(os.environ.get("CLUSTER_TOTAL_PATHS", "20"))
+COT_CLUSTER_QUOTA_BETA = float(os.environ.get("CLUSTER_QUOTA_BETA", "2.0"))
+COT_CLUSTER_PRIOR_STRENGTH = float(os.environ.get("CLUSTER_PRIOR_STRENGTH", "20.0"))
+COT_CLUSTER_POSTERIOR_SAMPLES = int(os.environ.get("CLUSTER_POSTERIOR_SAMPLES", "4000"))
+COT_CLUSTER_MIN_POSTERIOR = float(os.environ.get("CLUSTER_MIN_POSTERIOR", "0.55"))
+COT_CLUSTER_MIN_LCB = float(os.environ.get("CLUSTER_MIN_LCB", "0.55"))
+COT_CLUSTER_LCB_MARGIN = float(os.environ.get("CLUSTER_LCB_MARGIN", "0.15"))
+COT_CLUSTER_MAX_SELECTED = int(os.environ.get("CLUSTER_MAX_SELECTED", "8"))
+COT_MMR_LAMBDA = float(os.environ.get("MMR_LAMBDA", "0.7"))
+COT_MMR_MIN_SCORE = float(os.environ.get("MMR_MIN_SCORE", "0.5"))
+COT_MMR_RELEVANCE_SCORE_WEIGHT = float(
+    os.environ.get("MMR_RELEVANCE_SCORE_WEIGHT", "0.7")
+)
+COT_CLUSTER_SELECTION_SEED = int(os.environ.get("CLUSTER_SELECTION_SEED", "42"))
+
+
+def default_cluster_selection_config() -> "ClusterSelectionConfig":
+    """Build the pipeline default from the env-overridable module constants."""
+    return ClusterSelectionConfig(
+        mode=COT_CLUSTER_SELECTION_MODE,
+        total_paths=COT_CLUSTER_TOTAL_PATHS,
+        quota_beta=COT_CLUSTER_QUOTA_BETA,
+        prior_strength=COT_CLUSTER_PRIOR_STRENGTH,
+        posterior_samples=COT_CLUSTER_POSTERIOR_SAMPLES,
+        min_posterior=COT_CLUSTER_MIN_POSTERIOR,
+        min_lcb=COT_CLUSTER_MIN_LCB,
+        lcb_margin=COT_CLUSTER_LCB_MARGIN,
+        max_selected_clusters=COT_CLUSTER_MAX_SELECTED,
+        mmr_lambda=COT_MMR_LAMBDA,
+        mmr_min_score=COT_MMR_MIN_SCORE,
+        mmr_relevance_score_weight=COT_MMR_RELEVANCE_SCORE_WEIGHT,
+        selection_seed=COT_CLUSTER_SELECTION_SEED,
+    )
+
+
+@dataclass(frozen=True)
+class ClusterSelectionConfig:
+    """Configuration for IMP-001 multi-cluster path selection."""
+
+    mode: str = "multi"
+    total_paths: int = 20
+    quota_beta: float = 2.0
+    prior_strength: float = 20.0
+    posterior_samples: int = 4000
+    min_posterior: float = 0.55
+    min_lcb: float = 0.55
+    lcb_margin: float = 0.15
+    max_selected_clusters: int = 8
+    mmr_lambda: float = 0.7
+    mmr_min_score: float = 0.5
+    mmr_relevance_score_weight: float = 0.7
+    selection_seed: int = 42
+
+    def __post_init__(self) -> None:
+        if self.mode not in {"multi", "legacy"}:
+            raise ValueError(f"cluster selection mode must be multi|legacy, got {self.mode!r}")
+        if self.total_paths < 1:
+            raise ValueError("total_paths must be >= 1")
+        if self.quota_beta < 0.0:
+            raise ValueError("quota_beta must be >= 0")
+        if self.prior_strength <= 0.0:
+            raise ValueError("prior_strength must be > 0")
+        if self.posterior_samples < 1:
+            raise ValueError("posterior_samples must be >= 1")
+        for name, value in (
+            ("min_posterior", self.min_posterior),
+            ("min_lcb", self.min_lcb),
+            ("mmr_lambda", self.mmr_lambda),
+            ("mmr_relevance_score_weight", self.mmr_relevance_score_weight),
+        ):
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be in [0, 1], got {value}")
+        if self.lcb_margin < 0.0:
+            raise ValueError("lcb_margin must be >= 0")
+        if self.max_selected_clusters < -1:
+            raise ValueError("max_selected_clusters must be -1 or >= 0")
+        if self.mmr_min_score not in {0.0, 0.5, 1.0}:
+            raise ValueError("mmr_min_score must be one of 0.0, 0.5, 1.0")
+        if self.selection_seed < 0:
+            raise ValueError("selection_seed must be >= 0")
 
 
 def build_model_name_slug(model_path: str) -> str:
@@ -1118,8 +1236,9 @@ def cluster_cot_path_embeddings(
     max_k: int,
     silhouette_sample_size: int,
     random_state: int,
+    fixed_k: int | None = None,
 ) -> tuple[List[int], int, float | None]:
-    """Select K by cosine Silhouette and return global K-Means labels."""
+    """Select K by cosine Silhouette (or use ``fixed_k``) and return K-Means labels."""
     from sklearn.cluster import KMeans
     from sklearn.metrics import silhouette_score
 
@@ -1129,10 +1248,39 @@ def cluster_cot_path_embeddings(
     if candidate_count < 3 or distinct_path_count < 2 or min_k > effective_max_k:
         return [0] * candidate_count, 1, None
 
+    score_sample_size = min(silhouette_sample_size, candidate_count)
+    if fixed_k is not None:
+        if fixed_k < 2 or fixed_k > effective_max_k:
+            raise ValueError(
+                f"fixed_k must be in [2, {effective_max_k}], got {fixed_k}"
+            )
+        model = KMeans(
+            n_clusters=fixed_k,
+            n_init=10,
+            random_state=random_state,
+        )
+        labels = model.fit_predict(vectors)
+        try:
+            score = silhouette_score(
+                vectors,
+                labels,
+                metric="cosine",
+                sample_size=(
+                    score_sample_size
+                    if score_sample_size < candidate_count
+                    else None
+                ),
+                random_state=random_state,
+            )
+        except ValueError:
+            score = None
+        shown = "undefined" if score is None else f"{score:.6f}"
+        print(f"CoT clustering: fixed K={fixed_k}, silhouette={shown}")
+        return [int(label) for label in labels], fixed_k, score
+
     best_labels = None
     best_k = 0
     best_score = float("-inf")
-    score_sample_size = min(silhouette_sample_size, candidate_count)
     for cluster_count in range(min_k, effective_max_k + 1):
         model = KMeans(
             n_clusters=cluster_count,
@@ -1245,6 +1393,360 @@ def select_best_cluster_paths(
     )
 
 
+# --------------------------------------------------------------------------- #
+# IMP-001: multi-cluster posterior / LCB filtering, quota allocation, and MMR
+# --------------------------------------------------------------------------- #
+_SCORE_VALUES = np.asarray([0.0, 0.5, 1.0], dtype=np.float64)
+_SCORE_INDEX = {0.0: 0, 0.5: 1, 1.0: 2}
+
+
+@dataclass(frozen=True)
+class _ClusterPosterior:
+    cluster_id: int
+    size: int
+    eligible: int
+    counts: tuple[float, float, float]
+    raw_mean: float
+    posterior_mean: float
+    lcb: float
+
+
+def _score_index(value: float) -> int:
+    key = float(value)
+    try:
+        return _SCORE_INDEX[key]
+    except KeyError as exc:
+        raise ValueError(
+            f"rationale score must be one of 0.0/0.5/1.0, got {value!r}"
+        ) from exc
+
+
+def compute_cluster_posteriors(
+    cluster_ids: Sequence[int],
+    rationale_scores: Sequence[float],
+    config: ClusterSelectionConfig,
+) -> tuple[dict[int, _ClusterPosterior], tuple[float, float, float]]:
+    """Dirichlet posterior mean and one-sided 95% LCB per cluster.
+
+    The prior is the global score distribution of the same (deduplicated)
+    candidate population. ``PRIOR_FLOOR=0.5`` keeps every Dirichlet parameter
+    positive even if a category is absent globally.
+    """
+    if len(cluster_ids) != len(rationale_scores):
+        raise ValueError("cluster IDs and rationale scores must have equal lengths")
+    if not cluster_ids:
+        return {}, (0.0, 0.0, 0.0)
+
+    score_indices = np.asarray([_score_index(s) for s in rationale_scores], dtype=np.int64)
+    cluster_array = np.asarray(cluster_ids, dtype=np.int64)
+    global_counts = np.bincount(score_indices, minlength=3).astype(np.float64)
+    global_distribution = global_counts / global_counts.sum()
+    alpha_prior = config.prior_strength * global_distribution + 0.5
+
+    rng = np.random.default_rng(config.selection_seed)
+    stats: dict[int, _ClusterPosterior] = {}
+    for cluster_id in sorted(int(c) for c in set(cluster_ids)):
+        member_indices = np.flatnonzero(cluster_array == cluster_id)
+        counts = np.bincount(
+            score_indices[member_indices], minlength=3
+        ).astype(np.float64)
+        alpha = alpha_prior + counts
+        posterior_mean = float((alpha @ _SCORE_VALUES) / alpha.sum())
+        draws = rng.dirichlet(alpha, size=config.posterior_samples)
+        draw_scores = draws @ _SCORE_VALUES
+        lcb = float(np.quantile(draw_scores, 0.05, method="linear"))
+        size = int(counts.sum())
+        stats[cluster_id] = _ClusterPosterior(
+            cluster_id=cluster_id,
+            size=size,
+            eligible=int(counts[1] + counts[2]),
+            counts=tuple(float(v) for v in counts),
+            raw_mean=float((counts @ _SCORE_VALUES) / size) if size else 0.0,
+            posterior_mean=posterior_mean,
+            lcb=lcb,
+        )
+    return stats, tuple(float(v) for v in global_distribution)
+
+
+def filter_cluster_stats(
+    stats: Mapping[int, _ClusterPosterior],
+    config: ClusterSelectionConfig,
+) -> list[int]:
+    """Apply the absolute and relative LCB filters, with a top-1 fallback."""
+    candidates = [cid for cid, stat in stats.items() if stat.eligible > 0]
+    if not candidates:
+        return []
+    max_lcb = max(stats[cid].lcb for cid in candidates)
+    threshold = max(config.min_lcb, max_lcb - config.lcb_margin)
+    kept = [
+        cid
+        for cid in candidates
+        if stats[cid].posterior_mean >= config.min_posterior
+        and stats[cid].lcb >= threshold
+    ]
+    if not kept:
+        kept = [max(candidates, key=lambda cid: (stats[cid].lcb, stats[cid].posterior_mean, -cid))]
+        print(
+            "[cluster] no cluster passed the posterior/LCB filters; "
+            f"falling back to cluster {kept[0]} (LCB={stats[kept[0]].lcb:.4f})"
+        )
+    kept.sort(key=lambda cid: (-stats[cid].lcb, -stats[cid].posterior_mean, cid))
+    if config.max_selected_clusters > 0:
+        kept = kept[: config.max_selected_clusters]
+    return kept
+
+
+def allocate_cluster_quotas(
+    stats: Mapping[int, _ClusterPosterior],
+    kept_ids: Sequence[int],
+    config: ClusterSelectionConfig,
+) -> dict[int, int]:
+    """Allocate integer path quotas: sqrt(eligible) * exp(beta * posterior_mean)."""
+    if not kept_ids:
+        return {}
+    total = config.total_paths
+    if total < len(kept_ids):
+        selected = list(kept_ids)[:total]
+        return {cid: 1 for cid in selected}
+
+    weights = {
+        cid: float(np.sqrt(stats[cid].eligible))
+        * float(np.exp(config.quota_beta * stats[cid].posterior_mean))
+        for cid in kept_ids
+    }
+    weight_sum = sum(weights.values())
+    if weight_sum <= 0.0:
+        weights = {cid: 1.0 for cid in kept_ids}
+        weight_sum = float(len(kept_ids))
+    raw = {cid: total * weights[cid] / weight_sum for cid in kept_ids}
+
+    quotas = {cid: max(1, int(np.floor(raw[cid]))) for cid in kept_ids}
+    quotas = {cid: min(quotas[cid], stats[cid].eligible) for cid in kept_ids}
+    assigned = sum(quotas.values())
+
+    # Enforce the budget. Reduce from the largest quota when the min-1 rule
+    # over-allocated; otherwise add by largest fractional remainder.
+    while assigned > total:
+        reducible = [cid for cid in kept_ids if quotas[cid] > 1]
+        if not reducible:
+            break
+        cid = max(reducible, key=lambda c: (quotas[c], raw[c], -c))
+        quotas[cid] -= 1
+        assigned -= 1
+    while assigned < total:
+        growable = [
+            cid for cid in kept_ids if quotas[cid] < stats[cid].eligible
+        ]
+        if not growable:
+            break
+        cid = max(
+            growable,
+            key=lambda c: (raw[c] - quotas[c], weights[c], -c),
+        )
+        quotas[cid] += 1
+        assigned += 1
+    if assigned < total:
+        print(
+            f"[cluster] quota unfilled: assigned {assigned}/{total} "
+            "(eligible candidates exhausted)"
+        )
+    return quotas
+
+
+def _mmr_select(
+    embeddings: np.ndarray,
+    member_indices: Sequence[int],
+    scores: np.ndarray,
+    quota: int,
+    config: ClusterSelectionConfig,
+    all_scores: Sequence[float],
+) -> tuple[list[int], list[float], list[float], list[float], list[float]]:
+    """Per-cluster MMR. Returns global indices and per-selection diagnostics."""
+    if quota <= 0 or not member_indices:
+        return [], [], [], [], []
+    member = np.asarray(member_indices, dtype=np.int64)
+    eligible = np.asarray(
+        [s >= config.mmr_min_score for s in all_scores],
+        dtype=bool,
+    )[member]
+    member = member[eligible]
+    if member.size == 0:
+        return [], [], [], [], []
+    local_scores = np.asarray([all_scores[i] for i in member], dtype=np.float64)
+    vectors = embeddings[member]
+    centroid = vectors.mean(axis=0)
+    norm = float(np.linalg.norm(centroid))
+    if norm > 0.0:
+        centroid = centroid / norm
+        centrality = np.clip(vectors @ centroid, 0.0, 1.0)
+    else:
+        centrality = np.zeros(member.size, dtype=np.float64)
+    relevance = (
+        config.mmr_relevance_score_weight * local_scores
+        + (1.0 - config.mmr_relevance_score_weight) * centrality
+    )
+    similarity = np.clip(vectors @ vectors.T, 0.0, 1.0)
+    np.fill_diagonal(similarity, 0.0)
+
+    quota = min(int(quota), int(member.size))
+    selected: list[int] = []
+    selected_scores: list[float] = []
+    selected_centrality: list[float] = []
+    selected_relevance: list[float] = []
+    selected_maxsim: list[float] = []
+    available = set(range(member.size))
+    while len(selected) < quota and available:
+        if not selected:
+            pick = max(
+                available,
+                key=lambda i: (relevance[i], local_scores[i], centrality[i], -i),
+            )
+            maxsim = 0.0
+        else:
+            maxsim_all = similarity[:, selected].max(axis=1)
+            mmr = config.mmr_lambda * relevance - (1.0 - config.mmr_lambda) * maxsim_all
+            pick = max(
+                available,
+                key=lambda i: (mmr[i], relevance[i], -i),
+            )
+            maxsim = float(maxsim_all[pick])
+        available.remove(pick)
+        selected.append(pick)
+        selected_scores.append(float(local_scores[pick]))
+        selected_centrality.append(float(centrality[pick]))
+        selected_relevance.append(float(relevance[pick]))
+        selected_maxsim.append(maxsim)
+    return (
+        [int(member[i]) for i in selected],
+        selected_scores,
+        selected_centrality,
+        selected_relevance,
+        selected_maxsim,
+    )
+
+
+def select_cluster_paths(
+    embeddings: Any,
+    cluster_ids: Sequence[int],
+    rationale_scores: Sequence[float],
+    cot_path_texts: Sequence[str],
+    selected_k: int,
+    silhouette_score_value: float | None,
+    config: ClusterSelectionConfig,
+) -> CotClusterSelection:
+    """IMP-001: multi-cluster posterior/LCB selection, quota, and per-cluster MMR."""
+    item_count = len(cluster_ids)
+    if not (item_count == len(rationale_scores) == len(cot_path_texts)):
+        raise ValueError(
+            "cluster IDs, rationale scores, and CoT paths must have equal lengths"
+        )
+    if item_count == 0:
+        return CotClusterSelection(
+            selected_k=0,
+            silhouette_score=silhouette_score_value,
+            best_cluster_id=-1,
+            best_cluster_mean_score=0.0,
+            top_reasoning_paths=(),
+            top_cosine_similarities=(),
+            selection_mode=config.mode,
+            total_paths=config.total_paths,
+            quota_beta=config.quota_beta,
+            lcb_margin=config.lcb_margin,
+            min_posterior=config.min_posterior,
+            min_lcb=config.min_lcb,
+            mmr_lambda=config.mmr_lambda,
+            mmr_min_score=config.mmr_min_score,
+            mmr_relevance_score_weight=config.mmr_relevance_score_weight,
+            prior_strength=config.prior_strength,
+            posterior_samples=config.posterior_samples,
+        )
+
+    matrix = np.asarray(embeddings, dtype=np.float32)
+    stats, global_distribution = compute_cluster_posteriors(
+        cluster_ids, rationale_scores, config
+    )
+    kept = filter_cluster_stats(stats, config)
+    quotas = allocate_cluster_quotas(stats, kept, config)
+    cluster_members: dict[int, list[int]] = {cid: [] for cid in kept}
+    for index, cluster_id in enumerate(cluster_ids):
+        if int(cluster_id) in cluster_members:
+            cluster_members[int(cluster_id)].append(index)
+
+    selected_clusters: list[ClusterStat] = []
+    top_paths: list[str] = []
+    top_centrality: list[float] = []
+    for cid in kept:
+        indices, selected_scores, centrality, relevance, maxsim = _mmr_select(
+            matrix,
+            cluster_members[cid],
+            np.asarray(rationale_scores, dtype=np.float64),
+            quotas.get(cid, 0),
+            config,
+            rationale_scores,
+        )
+        selected_paths = tuple(cot_path_texts[i] for i in indices)
+        stat = stats[cid]
+        selected_clusters.append(
+            ClusterStat(
+                cluster_id=cid,
+                size=stat.size,
+                eligible=stat.eligible,
+                counts=stat.counts,
+                raw_mean=stat.raw_mean,
+                posterior_mean=stat.posterior_mean,
+                lcb=stat.lcb,
+                weight=(
+                    float(np.sqrt(stat.eligible))
+                    * float(np.exp(config.quota_beta * stat.posterior_mean))
+                ),
+                quota=int(quotas.get(cid, 0)),
+                selected_indices=tuple(indices),
+                selected_paths=selected_paths,
+                selected_scores=tuple(selected_scores),
+                selected_centrality=tuple(centrality),
+                selected_mmr_relevance=tuple(relevance),
+                selected_max_similarity=tuple(maxsim),
+            )
+        )
+        top_paths.extend(selected_paths)
+        top_centrality.extend(centrality)
+
+    best_cid = kept[0] if kept else -1
+    selection = CotClusterSelection(
+        selected_k=selected_k,
+        silhouette_score=silhouette_score_value,
+        best_cluster_id=best_cid,
+        best_cluster_mean_score=(stats[best_cid].raw_mean if best_cid >= 0 else 0.0),
+        top_reasoning_paths=tuple(top_paths),
+        top_cosine_similarities=tuple(top_centrality),
+        clusters=tuple(selected_clusters),
+        global_score_distribution=global_distribution,
+        prior_strength=config.prior_strength,
+        posterior_samples=config.posterior_samples,
+        selection_mode=config.mode,
+        total_paths=config.total_paths,
+        quota_beta=config.quota_beta,
+        lcb_margin=config.lcb_margin,
+        min_posterior=config.min_posterior,
+        min_lcb=config.min_lcb,
+        mmr_lambda=config.mmr_lambda,
+        mmr_min_score=config.mmr_min_score,
+        mmr_relevance_score_weight=config.mmr_relevance_score_weight,
+    )
+    print(
+        "[cluster] IMP-001 selection: "
+        f"K={selected_k}, kept={len(selected_clusters)}, "
+        f"paths={len(top_paths)}/{config.total_paths}, beta={config.quota_beta}"
+    )
+    for stat in selected_clusters:
+        print(
+            f"  C{stat.cluster_id}: n={stat.size} eligible={stat.eligible} "
+            f"raw={stat.raw_mean:.4f} q={stat.posterior_mean:.4f} "
+            f"LCB={stat.lcb:.4f} quota={stat.quota} selected={len(stat.selected_paths)}"
+        )
+    return selection
+
+
 def analyze_discovery_rationales(
     path: Path,
     model_path: str = RATIONALE_EMBEDDING_MODEL_PATH,
@@ -1255,8 +1757,16 @@ def analyze_discovery_rationales(
     silhouette_sample_size: int = COT_CLUSTER_SILHOUETTE_SAMPLE_SIZE,
     cluster_random_state: int = COT_CLUSTER_RANDOM_STATE,
     cluster_top_n: int = COT_CLUSTER_TOP_N,
+    cluster_k: int | None = None,
+    config: ClusterSelectionConfig | None = None,
 ) -> CotClusterSelection:
-    """Deduplicate, score, and cluster discovery candidates in memory."""
+    """Deduplicate, score, cluster, and select representative CoT paths.
+
+    ``config=None`` preserves the legacy single-cluster selection so existing
+    scripts keep their behavior. The pipeline passes a multi-cluster config.
+    """
+    if config is None:
+        config = ClusterSelectionConfig(mode="legacy", total_paths=cluster_top_n)
     embedder = RationaleEmbedder(
         model_path=model_path,
         max_length=RATIONALE_EMBEDDING_MAX_LENGTH,
@@ -1344,26 +1854,49 @@ def analyze_discovery_rationales(
                 max_k=cluster_max_k,
                 silhouette_sample_size=silhouette_sample_size,
                 random_state=cluster_random_state,
+                fixed_k=cluster_k,
             )
-            selection = select_best_cluster_paths(
-                cot_path_embeddings,
-                cluster_ids,
-                all_rationale_scores,
-                cot_path_texts,
-                selected_k=selected_k,
-                silhouette_score_value=silhouette,
-                top_n=cluster_top_n,
-            )
+            if config.mode == "legacy":
+                selection = select_best_cluster_paths(
+                    cot_path_embeddings,
+                    cluster_ids,
+                    all_rationale_scores,
+                    cot_path_texts,
+                    selected_k=selected_k,
+                    silhouette_score_value=silhouette,
+                    top_n=config.total_paths,
+                )
+            else:
+                selection = select_cluster_paths(
+                    cot_path_embeddings,
+                    cluster_ids,
+                    all_rationale_scores,
+                    cot_path_texts,
+                    selected_k=selected_k,
+                    silhouette_score_value=silhouette,
+                    config=config,
+                )
         else:
-            selection = select_best_cluster_paths(
-                embeddings=None,
-                cluster_ids=[],
-                rationale_scores=[],
-                cot_path_texts=[],
-                selected_k=0,
-                silhouette_score_value=None,
-                top_n=cluster_top_n,
-            )
+            if config.mode == "legacy":
+                selection = select_best_cluster_paths(
+                    embeddings=None,
+                    cluster_ids=[],
+                    rationale_scores=[],
+                    cot_path_texts=[],
+                    selected_k=0,
+                    silhouette_score_value=None,
+                    top_n=config.total_paths,
+                )
+            else:
+                selection = select_cluster_paths(
+                    embeddings=np.zeros((0, 0), dtype=np.float32),
+                    cluster_ids=[],
+                    rationale_scores=[],
+                    cot_path_texts=[],
+                    selected_k=0,
+                    silhouette_score_value=None,
+                    config=config,
+                )
     finally:
         embedder.close()
 
@@ -1653,17 +2186,54 @@ def attach_discovery_rationales_to_batch(
 def build_pattern_mining_prompt(
     selection: CotClusterSelection,
 ) -> str:
-    representative_paths = "\n".join(
-        f"({index}) {path}"
-        for index, path in enumerate(selection.top_reasoning_paths, start=1)
+    if selection.selection_mode != "multi" or not selection.clusters:
+        representative_paths = "\n".join(
+            f"({index}) {path}"
+            for index, path in enumerate(selection.top_reasoning_paths, start=1)
+        )
+        return COT_PATTERN_MINING_PROMPT_SELF_DISC.format(
+            cluster_id=selection.best_cluster_id,
+            cluster_rank=1,
+            num_clusters=selection.selected_k,
+            cluster_mean_score=f"{selection.best_cluster_mean_score:.6f}",
+            top_n=len(selection.top_reasoning_paths),
+            representative_cot_paths=representative_paths,
+        )
+
+    distribution = selection.global_score_distribution or (0.0, 0.0, 0.0)
+    global_prior = " / ".join(f"{value:.3f}" for value in distribution)
+    cluster_summary = "\n".join(
+        f"- C{stat.cluster_id}: n={stat.size}, eligible={stat.eligible}, "
+        f"counts(0/0.5/1)={stat.counts[0]:.0f}/{stat.counts[1]:.0f}/{stat.counts[2]:.0f}, "
+        f"raw_mean={stat.raw_mean:.4f}, posterior_mean={stat.posterior_mean:.4f}, "
+        f"LCB={stat.lcb:.4f}, quota={stat.quota}"
+        for stat in selection.clusters
     )
-    return COT_PATTERN_MINING_PROMPT_SELF_DISC.format(
-        cluster_id=selection.best_cluster_id,
-        cluster_rank=1,
-        num_clusters=selection.selected_k,
-        cluster_mean_score=f"{selection.best_cluster_mean_score:.6f}",
+    lines: list[str] = []
+    rank = 1
+    for stat in selection.clusters:
+        for mmr_rank, (path, score, centrality) in enumerate(
+            zip(stat.selected_paths, stat.selected_scores, stat.selected_centrality),
+            start=1,
+        ):
+            lines.append(
+                f"({rank}) [C{stat.cluster_id} score={score:.1f} "
+                f"centrality={centrality:.3f} mmr_rank={mmr_rank}] {path}"
+            )
+            rank += 1
+    return COT_PATTERN_MINING_PROMPT_MULTI_CLUSTER_SELF_DISC.format(
+        selected_k=selection.selected_k,
+        num_clusters=len(selection.clusters),
+        global_prior=global_prior,
+        quota_beta=f"{selection.quota_beta:.2f}",
         top_n=len(selection.top_reasoning_paths),
-        representative_cot_paths=representative_paths,
+        lcb_margin=f"{selection.lcb_margin:.2f}",
+        min_posterior=f"{selection.min_posterior:.2f}",
+        min_lcb=f"{selection.min_lcb:.2f}",
+        mmr_lambda=f"{selection.mmr_lambda:.2f}",
+        mmr_score_weight=f"{selection.mmr_relevance_score_weight:.2f}",
+        cluster_summary=cluster_summary,
+        representative_cot_paths="\n".join(lines),
     )
 
 
@@ -1834,12 +2404,55 @@ def save_cluster_selection(
     path = build_discovery_result_path(sample_count, "cluster_selection")
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
+        "schema_version": 2,
+        "selection_mode": selection.selection_mode,
         "selected_k": selection.selected_k,
         "silhouette_score": selection.silhouette_score,
         "best_cluster_id": selection.best_cluster_id,
         "best_cluster_mean_score": selection.best_cluster_mean_score,
         "top_reasoning_paths": list(selection.top_reasoning_paths),
         "top_cosine_similarities": list(selection.top_cosine_similarities),
+        "global_score_distribution": (
+            list(selection.global_score_distribution)
+            if selection.global_score_distribution is not None
+            else None
+        ),
+        "prior_strength": selection.prior_strength,
+        "posterior_samples": selection.posterior_samples,
+        "filters": {
+            "min_posterior": selection.min_posterior,
+            "min_lcb": selection.min_lcb,
+            "lcb_margin": selection.lcb_margin,
+        },
+        "quota": {
+            "beta": selection.quota_beta,
+            "total_paths": selection.total_paths,
+        },
+        "mmr": {
+            "lambda": selection.mmr_lambda,
+            "min_score": selection.mmr_min_score,
+            "relevance_score_weight": selection.mmr_relevance_score_weight,
+        },
+        "clusters": [
+            {
+                "cluster_id": stat.cluster_id,
+                "size": stat.size,
+                "eligible": stat.eligible,
+                "counts": list(stat.counts),
+                "raw_mean": stat.raw_mean,
+                "posterior_mean": stat.posterior_mean,
+                "lcb": stat.lcb,
+                "weight": stat.weight,
+                "quota": stat.quota,
+                "selected_indices": list(stat.selected_indices),
+                "selected_paths": list(stat.selected_paths),
+                "selected_scores": list(stat.selected_scores),
+                "selected_centrality": list(stat.selected_centrality),
+                "selected_mmr_relevance": list(stat.selected_mmr_relevance),
+                "selected_max_similarity": list(stat.selected_max_similarity),
+            }
+            for stat in selection.clusters
+        ],
     }
     with path.open("wt", encoding="utf-8") as file_handle:
         json.dump(payload, file_handle, ensure_ascii=False, indent=2)
@@ -2163,8 +2776,12 @@ def run_pipeline(
     silhouette_sample_size: int = COT_CLUSTER_SILHOUETTE_SAMPLE_SIZE,
     cluster_random_state: int = COT_CLUSTER_RANDOM_STATE,
     cluster_top_n: int = COT_CLUSTER_TOP_N,
+    cluster_k: int | None = None,
+    cluster_config: ClusterSelectionConfig | None = None,
 ) -> Dict[str, Any]:
     start_time = time.perf_counter()
+    if cluster_config is None:
+        cluster_config = default_cluster_selection_config()
     train_records = load_context_records(SAMPLED_TRAIN_CONTEXT_EVIDENCE_PATH)
     if not train_records:
         raise ValueError("Train context evidence is empty; pattern discovery cannot run.")
@@ -2190,6 +2807,13 @@ def run_pipeline(
         f"cot_max_words={DISCOVERY_COT_MAX_WORDS} "
         f"max_attempts={MAX_GENERATION_ATTEMPTS} "
         f"on_fail={DISCOVERY_ON_FAIL}(max_ratio={DISCOVERY_MAX_FAILED_RATIO})"
+    )
+    print(
+        "Cluster selection: "
+        f"mode={cluster_config.mode} total_paths={cluster_config.total_paths} "
+        f"beta={cluster_config.quota_beta} prior={cluster_config.prior_strength} "
+        f"lcb_margin={cluster_config.lcb_margin} mmr_lambda={cluster_config.mmr_lambda} "
+        f"fixed_k={cluster_k}"
     )
 
     try:
@@ -2222,6 +2846,8 @@ def run_pipeline(
             silhouette_sample_size=silhouette_sample_size,
             cluster_random_state=cluster_random_state,
             cluster_top_n=cluster_top_n,
+            cluster_k=cluster_k,
+            config=cluster_config,
         )
         save_cluster_selection(selection, len(train_records))
 
@@ -2316,6 +2942,44 @@ def parse_args() -> argparse.Namespace:
         default=COT_CLUSTER_RANDOM_STATE,
     )
     parser.add_argument("--cluster-top-n", type=int, default=COT_CLUSTER_TOP_N)
+    parser.add_argument(
+        "--cluster-selection-mode",
+        choices=("multi", "legacy"),
+        default=COT_CLUSTER_SELECTION_MODE,
+        help="multi: posterior/LCB filtering + quota + MMR; legacy: single best cluster.",
+    )
+    parser.add_argument("--cluster-total-paths", type=int, default=COT_CLUSTER_TOTAL_PATHS)
+    parser.add_argument("--cluster-quota-beta", type=float, default=COT_CLUSTER_QUOTA_BETA)
+    parser.add_argument(
+        "--cluster-prior-strength", type=float, default=COT_CLUSTER_PRIOR_STRENGTH
+    )
+    parser.add_argument(
+        "--cluster-posterior-samples", type=int, default=COT_CLUSTER_POSTERIOR_SAMPLES
+    )
+    parser.add_argument(
+        "--cluster-min-posterior", type=float, default=COT_CLUSTER_MIN_POSTERIOR
+    )
+    parser.add_argument("--cluster-min-lcb", type=float, default=COT_CLUSTER_MIN_LCB)
+    parser.add_argument("--cluster-lcb-margin", type=float, default=COT_CLUSTER_LCB_MARGIN)
+    parser.add_argument(
+        "--cluster-max-selected", type=int, default=COT_CLUSTER_MAX_SELECTED
+    )
+    parser.add_argument("--mmr-lambda", type=float, default=COT_MMR_LAMBDA)
+    parser.add_argument("--mmr-min-score", type=float, default=COT_MMR_MIN_SCORE)
+    parser.add_argument(
+        "--mmr-relevance-score-weight",
+        type=float,
+        default=COT_MMR_RELEVANCE_SCORE_WEIGHT,
+    )
+    parser.add_argument(
+        "--cluster-selection-seed", type=int, default=COT_CLUSTER_SELECTION_SEED
+    )
+    parser.add_argument(
+        "--cluster-k",
+        type=int,
+        default=None,
+        help="Diagnostic: force K instead of scanning with silhouette.",
+    )
     return parser.parse_args()
 
 
@@ -2339,6 +3003,23 @@ def main() -> None:
         raise ValueError("--silhouette-sample-size must be at least 2.")
     if args.cluster_top_n < 1:
         raise ValueError("--cluster-top-n must be at least 1.")
+    if args.cluster_k is not None and args.cluster_k < 2:
+        raise ValueError("--cluster-k must be at least 2.")
+    cluster_config = ClusterSelectionConfig(
+        mode=args.cluster_selection_mode,
+        total_paths=args.cluster_total_paths,
+        quota_beta=args.cluster_quota_beta,
+        prior_strength=args.cluster_prior_strength,
+        posterior_samples=args.cluster_posterior_samples,
+        min_posterior=args.cluster_min_posterior,
+        min_lcb=args.cluster_min_lcb,
+        lcb_margin=args.cluster_lcb_margin,
+        max_selected_clusters=args.cluster_max_selected,
+        mmr_lambda=args.mmr_lambda,
+        mmr_min_score=args.mmr_min_score,
+        mmr_relevance_score_weight=args.mmr_relevance_score_weight,
+        selection_seed=args.cluster_selection_seed,
+    )
     run_pipeline(
         embedding_model_path=args.embedding_model,
         similarity_threshold=args.similarity_threshold,
@@ -2348,6 +3029,8 @@ def main() -> None:
         silhouette_sample_size=args.silhouette_sample_size,
         cluster_random_state=args.cluster_random_state,
         cluster_top_n=args.cluster_top_n,
+        cluster_k=args.cluster_k,
+        cluster_config=cluster_config,
     )
 
 

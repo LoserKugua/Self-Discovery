@@ -2,9 +2,9 @@
 # =============================================================================
 # Bring the swift env into a state where SFT runs.
 #
-#   bash scripts/install_swift_env.sh
-#   WITH_FLASH_ATTN=1 bash scripts/install_swift_env.sh
-#   ATTN_SDPA_ONLY=1  bash scripts/install_swift_env.sh
+#   bash scripts/setup/install_swift_env.sh
+#   WITH_FLASH_ATTN=1 bash scripts/setup/install_swift_env.sh
+#   ATTN_SDPA_ONLY=1  bash scripts/setup/install_swift_env.sh
 #
 # Why: Qwen3.5 is a VL architecture, so ms-swift loads a processor via
 #   swift/model/models/qwen.py -> qwen_vl_utils -> import torchvision
@@ -13,7 +13,7 @@
 # =============================================================================
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 if [ -f scripts/env.sh ]; then
@@ -58,8 +58,8 @@ pip install -U fla-core || echo "  WARN: fla-core install failed"
 pip install --only-binary=:all: causal-conv1d \
     || MAX_JOBS="${MAX_JOBS:-16}" TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST:-12.0}" \
        pip install causal-conv1d --no-build-isolation \
-    || echo "  WARN: causal-conv1d build failed; see AUTODL.md for the fallback"
-python scripts/check_fast_path.py || true
+    || echo "  WARN: causal-conv1d build failed; see docs/setup.md for the fallback"
+python scripts/checks/check_fast_path.py || true
 echo
 
 echo "== [4/5] dependency self-check =="
@@ -101,7 +101,7 @@ elif [ "${WITH_FLASH_ATTN:-0}" = "1" ]; then
 else
     echo "  not installed. Default advice: run with sdpa first:"
     echo "      ATTN_IMPL=sdpa bash scripts/lora/Qwen3.5-9B-swift-aiops21.sh"
-    echo "  to build it: WITH_FLASH_ATTN=1 bash scripts/install_swift_env.sh"
+    echo "  to build it: WITH_FLASH_ATTN=1 bash scripts/setup/install_swift_env.sh"
 fi
 
 echo

@@ -17,7 +17,7 @@
 #     move UP while a termination must show activity collapsing;
 #   * those 16 come from a single injection on 2022-05-01;
 #   * no log line in the dataset carries a lifecycle signal (0/200 + 0/28).
-# Measured by scripts/dryrun_pod_failure_evidence.py; see temp/analysis/.
+# Measured by scripts/data/dryrun_pod_failure_evidence.py; see docs/analysis/.
 #
 # This pipeline keeps the shipped sampled evidence (stage 1 and the stage-2 sampler
 # already ran elsewhere and the full evidence pool is no longer available), drops the
@@ -41,10 +41,10 @@ cd "$REPO_ROOT"
 if command -v tr >/dev/null 2>&1; then
     crlf_scripts=()
     while IFS= read -r candidate; do
-        # Count CR bytes with tr, not grep: Git Bash's grep strips CR before matching.
-        # `tr -d '\n'` keeps the byte so the count is meaningful. grep -c can emit a
-        # trailing newline on some builds, hence the trim before the arithmetic test.
-        cr_count=$(tr -d '\n' < "$candidate" 2>/dev/null | grep -c "$(printf '\r')" 2>/dev/null)
+        # Count CR bytes directly. Do NOT use `grep -c`: it exits 1 when the count
+        # is zero, and `set -e` then kills the whole pipeline after the CRLF fixup
+        # block, before a single log line is written ("ran but no response").
+        cr_count=$(tr -cd '\r' < "$candidate" 2>/dev/null | wc -c)
         cr_count=${cr_count//[!0-9]/}
         cr_count=${cr_count:-0}
         if [ "$cr_count" -gt 0 ]; then
@@ -74,6 +74,12 @@ EXP_TAG="${EXP_TAG:-aiops2022_self_disc_4class}"
 
 RAT_MODE="free"
 
+# Stage 3/4 CoT representative-path selection (IMP-001, docs/improvements.md).
+# "legacy" reproduces the single-best-cluster selection from before IMP-001.
+export CLUSTER_SELECTION_MODE="${CLUSTER_SELECTION_MODE:-multi}"
+export CLUSTER_TOTAL_PATHS="${CLUSTER_TOTAL_PATHS:-20}"
+export CLUSTER_QUOTA_BETA="${CLUSTER_QUOTA_BETA:-2.0}"
+
 CONDA_SH="${CONDA_SH:-/root/miniconda3/etc/profile.d/conda.sh}"
 MINDLOG_ENV="${MINDLOG_ENV:-/root/autodl-tmp/conda/mindlog}"
 SWIFT_ENV="${SWIFT_ENV:-/root/autodl-tmp/conda/swift}"
@@ -85,15 +91,15 @@ TEST_CTX="${CTX_DIR}/aiops2022_trace_evidence_sample_1000_test.jsonl"
 DATA_DIR="dataset/data/aiops_align/aiops2022/${VARIANT}"
 # The builder names its output after the ACTUAL row count, so after dropping POD_FAILURE
 # the files are ..._1800_no_train.jsonl and ..._972_no_test.jsonl, not 2000/1000.
-# scripts/pick_dataset_file.py chooses the newest file whose labels are all 4-class, so a
+# scripts/data/pick_dataset_file.py chooses the newest file whose labels are all 4-class, so a
 # stale 5-class dataset sitting in the same directory is skipped instead of trained on.
 ALLOWED_TYPES="CPU,MEMORY,NETWORK,DISK"
 pick_file() {
     # $1 = glob, $2 = label for messages
     local picked
-    picked=$(python scripts/pick_dataset_file.py --glob "$1" --types "$ALLOWED_TYPES" --quiet 2>/dev/null) || {
+    picked=$(python scripts/data/pick_dataset_file.py --glob "$1" --types "$ALLOWED_TYPES" --quiet 2>/dev/null) || {
         echo "[4class] ERROR: no 4-class $2 under $DATA_DIR" >&2
-        python scripts/pick_dataset_file.py --glob "$1" --types "$ALLOWED_TYPES" --quiet >/dev/null 2>&1
+        python scripts/data/pick_dataset_file.py --glob "$1" --types "$ALLOWED_TYPES" --quiet >/dev/null 2>&1
         shopt -s nullglob; local all=( $1 ); shopt -u nullglob
         if [ "${#all[@]}" -gt 0 ]; then
             echo "[4class]        candidates present but none is 4-class:" >&2
@@ -114,7 +120,28 @@ if [ -z "$TEST_DATA" ]; then
 fi
 TEXT_DATA="${TRAIN_DATA%.jsonl}_messages_text.jsonl"
 
-MERGED_DIR="checkpoints/Qwen3.5-9B-swift/${SFT_NAME}/${SFT_CHECKPOINT}-merged"
+CKPT_ROOT="checkpoints/Qwen3.5-9B-swift/${SFT_NAME}"
+MERGED_DIR="${CKPT_ROOT}/${SFT_CHECKPOINT}-merged"
+
+# 1800 training rows at global batch 16 is ~339 optimizer steps, not 375. If the
+# requested checkpoint does not exist, use the newest one that does. This keeps the
+# 4-class pipeline working with its row count instead of failing after an 11h SFT.
+resolve_checkpoint() {
+    if [ -d "${CKPT_ROOT}/${SFT_CHECKPOINT}" ]; then
+        MERGED_DIR="${CKPT_ROOT}/${SFT_CHECKPOINT}-merged"
+        return 0
+    fi
+    local latest
+    latest=$(find "$CKPT_ROOT" -maxdepth 1 -type d -name 'checkpoint-*' -printf '%f\n' 2>/dev/null \
+        | sort -t- -k2,2n | tail -n 1)
+    if [ -n "$latest" ]; then
+        echo "[4class] SFT checkpoint ${SFT_CHECKPOINT} not found; using ${latest}" >&2
+        SFT_CHECKPOINT="$latest"
+        MERGED_DIR="${CKPT_ROOT}/${SFT_CHECKPOINT}-merged"
+        return 0
+    fi
+    return 1
+}
 
 SKIP_DROP="${SKIP_DROP:-0}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
@@ -125,7 +152,7 @@ FORCE_DROP="${FORCE_DROP:-0}"
 FORCE_BUILD="${FORCE_BUILD:-0}"
 DROP_DRY_RUN="${DROP_DRY_RUN:-0}"
 
-mkdir -p logs checkpoints results temp/analysis
+mkdir -p logs checkpoints results docs/analysis
 LOG_FILE="logs/aiops2022_4class_$(date +%Y%m%d_%H%M%S).log"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
@@ -206,9 +233,9 @@ if problems:
 print("  class-set check: OK")
 PY
 
-if [ -f scripts/check_env.py ]; then
-    python scripts/check_env.py || {
-        echo "environment check failed; run: bash scripts/install_deps.sh" >&2
+if [ -f scripts/checks/check_env.py ]; then
+    python scripts/checks/check_env.py || {
+        echo "environment check failed; run: bash scripts/setup/install_deps.sh" >&2
         exit 1
     }
 fi
@@ -237,12 +264,12 @@ PY
 
     DROP_ARGS=(--train "$TRAIN_CTX" --test "$TEST_CTX"
                --expect-train-pos 800 --expect-test-pos 115
-               --report "temp/analysis/drop_pod_failure_${VARIANT}.md")
+               --report "docs/analysis/drop_pod_failure_${VARIANT}.md")
     if [ "$DROP_DRY_RUN" = "1" ]; then
         DROP_ARGS+=(--dry-run)
     fi
     if [ "$FORCE_DROP" = "1" ]; then
-        python scripts/drop_pod_failure.py "${DROP_ARGS[@]}"
+        python scripts/data/drop_pod_failure.py "${DROP_ARGS[@]}"
     else
         # Skip when already applied: 2000 -> 1800 train, 1000 -> 972 test.
         TRAIN_ROWS=$(wc -l < "$TRAIN_CTX")
@@ -250,7 +277,7 @@ PY
         if [ "$TRAIN_ROWS" = "1800" ] && [ "$TEST_ROWS" = "972" ]; then
             echo "  already applied (1800/972 rows), skipping (FORCE_DROP=1 to rerun)"
         else
-            python scripts/drop_pod_failure.py "${DROP_ARGS[@]}"
+            python scripts/data/drop_pod_failure.py "${DROP_ARGS[@]}"
         fi
     fi
 
@@ -286,13 +313,13 @@ fi
 
 # ------------------------------------------------- 2. distribution report ---
 echo "== [2/7] distribution + evidence reports (CPU, no GPU) =="
-python scripts/analyze_dataset_distribution.py \
+python scripts/data/analyze_dataset_distribution.py \
     --train "$TRAIN_CTX" --test "$TEST_CTX" \
-    --out "temp/analysis/distribution_4class_${VARIANT}.md"
-python scripts/dryrun_pod_failure_evidence.py \
+    --out "docs/analysis/distribution_4class_${VARIANT}.md"
+python scripts/data/dryrun_pod_failure_evidence.py \
     --glob "$CTX_DIR/aiops2022_trace_evidence_sample_*.jsonl" \
-    --out "temp/analysis/dryrun_4class_${VARIANT}.md" || true
-echo "  reports under temp/analysis/"
+    --out "docs/analysis/dryrun_4class_${VARIANT}.md" || true
+echo "  reports under docs/analysis/"
 
 # ------------------------------------------------------ 3. data synthesis ---
 if [ "$SKIP_BUILD" = "0" ]; then
@@ -303,7 +330,10 @@ if [ "$SKIP_BUILD" = "0" ]; then
     fi
     export CUDA_VISIBLE_DEVICES="$GPU_IDS"
     python -m models.build_ad_llm_self_discovery_dataset --dataset aiops2022 \
-        --test-positive "$TEST_POSITIVE" --test-negative "$TEST_NEGATIVE"
+        --test-positive "$TEST_POSITIVE" --test-negative "$TEST_NEGATIVE" \
+        --cluster-selection-mode "$CLUSTER_SELECTION_MODE" \
+        --cluster-total-paths "$CLUSTER_TOTAL_PATHS" \
+        --cluster-quota-beta "$CLUSTER_QUOTA_BETA"
 else
     echo "== [3/7] skipped =="
 fi
@@ -344,6 +374,11 @@ if [ "$SKIP_SFT" = "0" ]; then
         "source '$CONDA_SH' && conda activate '$SWIFT_ENV' && cd '$REPO_ROOT' && \
          bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh '$VARIANT' '$SFT_NAME'"
 
+    resolve_checkpoint || {
+        echo "ERROR: no checkpoint-* under $CKPT_ROOT after SFT" >&2
+        exit 1
+    }
+
     if [ ! -d "$MERGED_DIR" ]; then
         CUDA_VISIBLE_DEVICES="$GPU_IDS" bash -lc \
             "source '$CONDA_SH' && conda activate '$SWIFT_ENV' && cd '$REPO_ROOT' && \
@@ -358,6 +393,7 @@ fi
 # ------------------------------------------------------------ 7. evaluation ---
 if [ "$SKIP_EVAL" = "0" ]; then
     echo "== [7/7] evaluate merged 4-class checkpoint =="
+    resolve_checkpoint || true
     if [ ! -d "$MERGED_DIR" ]; then
         echo "ERROR: $MERGED_DIR not found" >&2
         exit 1
@@ -368,13 +404,13 @@ if [ "$SKIP_EVAL" = "0" ]; then
         --exp "merged-Qwen3.5-9B-swift-${SFT_NAME}-${SFT_CHECKPOINT}_${EXP_TAG}"
 
     echo "== diagnosis =="
-    python scripts/diagnose_self_disc_eval.py \
+    python scripts/analysis/diagnose_self_disc_eval.py \
         --run "results/zero-shot/merged-Qwen3.5-9B-swift-${SFT_NAME}-${SFT_CHECKPOINT}_${EXP_TAG}" \
-        --out "temp/analysis/eval_${EXP_TAG}.md" || true
+        --out "docs/analysis/eval_${EXP_TAG}" || true
 else
     echo "== [7/7] skipped =="
 fi
 
 echo "== done; log: $LOG_FILE =="
-echo "== reports: temp/analysis/distribution_4class_${VARIANT}.md"
-echo "            temp/analysis/eval_${EXP_TAG}.md"
+echo "== reports: docs/analysis/distribution_4class_${VARIANT}.md"
+echo "            docs/analysis/eval_${EXP_TAG}/summary.md"

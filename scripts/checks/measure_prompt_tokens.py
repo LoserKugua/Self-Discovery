@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """Measure how long real prompts are, to pick max_model_len / --max_length.
 
-        python scripts/measure_prompt_tokens.py                      # auto-detect messages_text.jsonl
-    python scripts/measure_prompt_tokens.py --n 100
-        python scripts/measure_prompt_tokens.py --source train       # measure the input field
-        python scripts/measure_prompt_tokens.py --file some.jsonl
+        python scripts/checks/measure_prompt_tokens.py                      # auto-detect messages_text.jsonl
+    python scripts/checks/measure_prompt_tokens.py --n 100
+        python scripts/checks/measure_prompt_tokens.py --source train       # measure the input field
+        python scripts/checks/measure_prompt_tokens.py --file some.jsonl
 
 Why: an aiops2021 sample carries 1654 traces, so prompts can exceed max_model_len in
 config/llm_context_limits.yaml. Oversized prompts cause three different failures:
@@ -29,7 +29,7 @@ import yaml
 
 # `python scripts/xxx.py` puts scripts/ on sys.path[0], not the repo root, so
 # `import models.xxx` fails. Add the repo root explicitly.
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 # Repo modules and config/ are read relative to cwd; chdir back when started elsewhere.
@@ -79,7 +79,7 @@ def render_evidence_prompt(record: dict, dataset: str, mode: str) -> str:
             + chr(10)
             + "  sys.path[0]=%s" % sys.path[0]
             + chr(10)
-            + "  run from the repository root: cd %s && python scripts/measure_prompt_tokens.py ..." % REPO_ROOT
+            + "  run from the repository root: cd %s && python scripts/checks/measure_prompt_tokens.py ..." % REPO_ROOT
         ) from exc
 
     builder.configure_dataset(dataset, mode, 1, 6)
