@@ -1,0 +1,9 @@
+# The training / inference host is Linux; CRLF in .sh files causes
+# "/bin/bash^M: bad interpreter" on the remote box.
+* text=auto eol=lf
+*.sh   text eol=lf
+*.py   text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf

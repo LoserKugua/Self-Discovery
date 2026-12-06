@@ -1,0 +1,42 @@
+# ---------------------------------------------------------------------------
+# Core runtime.
+# Everything here must have a *prebuilt wheel* for cp311 + your CUDA.
+#
+#   pip install --only-binary=:all: -r requirements.txt
+#
+# `--only-binary=:all:` makes pip fail fast instead of silently starting a
+# 40-minute source build. Use it (or scripts/setup/install_deps.sh) rather than a
+# bare `pip install -r requirements.txt`.
+# ---------------------------------------------------------------------------
+torch>=2.7
+torchvision
+transformers>=4.57
+vllm>=0.10
+accelerate
+huggingface-hub
+
+# --- data / runtime helpers (all pure-python or manylinux wheels) -----------
+numpy
+scikit-learn
+pyarrow
+PyYAML
+loguru
+tqdm
+tabulate
+json_repair
+modelscope
+
+# ---------------------------------------------------------------------------
+# DELIBERATELY NOT LISTED -- these build from source and `import torch`
+# inside setup.py, so pip's isolated build env cannot even read their metadata:
+#   pip install -r requirements.txt  ->  ModuleNotFoundError: No module named 'torch'
+#
+#   flash-attn           only needed for --attn_impl flash_attn in SFT.
+#                        Install it AFTER torch exists, and always with
+#                        --no-build-isolation. Optional: SFT works with
+#                        ATTN_IMPL=sdpa.
+#   cut_cross_entropy    axolotl-only path, unused here.
+#   ring_flash_attn      unused here (no sequence parallelism).
+#
+# See scripts/setup/install_deps.sh for the correct order.
+# ---------------------------------------------------------------------------

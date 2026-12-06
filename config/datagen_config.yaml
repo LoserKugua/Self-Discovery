@@ -1,0 +1,109 @@
+# ================================LLM Config=================================
+# Task-specific local LLM model paths.
+# LLM used to judge full context-evidence consistency.
+validation_llm_path: "LLMs/Qwen3.5-122B-A10B-FP8"
+
+# LLM used to generate SFT rationales and as the default self-distillation evaluator.
+# Qwen3.5-9B Qwen3-8B Qwen3.5-35B-A3B Qwen3.5-122B-A10B-FP8  Qwen3.5-27B Llama-3.3-70B-Instruct
+dataset_llm_path: "LLMs/Qwen3.5-9B"
+
+# Total number of GPUs available to the LLM runtime.
+# Used as a fallback when `gpu_ids` is not set.
+num_gpus: 2
+
+# Fallback GPU ids. CUDA_VISIBLE_DEVICES from the invoking command takes priority.
+gpu_ids: [0,1]
+
+# Number of GPUs assigned to one model instance.
+gpu_per_model: 2
+
+# Fraction of GPU memory reserved by the standard vLLM worker.
+# 0.92 is safe on 96 GiB cards; lower it to ~0.85 on 80 GiB cards.
+gpu_memory_utilization: 0.92
+
+# dtype passed to vLLM. bfloat16 is native for the Qwen3 family.
+# Use "float16" only for checkpoints that were published that way.
+llm_dtype: "bfloat16"
+
+# Disable CUDA graphs / torch.compile inside vLLM. Set true only if the attention
+# backend crashes on startup (e.g. a flash-attn build that lacks sm_120 kernels).
+enforce_eager: false
+
+# vLLM's own custom all-reduce kernel needs peer-to-peer access between the TP
+# ranks. On sm_120 (Blackwell) over plain PCIe it crashes during CUDA graph
+# capture with:
+#     Failed: Cuda error custom_all_reduce.cuh:166 'invalid argument'
+#     Worker proc VllmWorker-1 died unexpectedly
+# Falling back to NCCL is slightly slower per all-reduce but completely stable,
+# and on a 2-GPU PCIe box the difference is small.
+disable_custom_all_reduce: true
+
+# Number of prompts handed to one vLLM generate() call. Lower it when the KV cache
+# is tight: the scheduler degrades into preemption thrashing when the queue is much
+# larger than the number of resident sequences.
+llm_batch_size: 96
+
+# Abort a generation call when no worker reported progress for this many seconds.
+# 0 disables the watchdog.
+worker_stall_timeout_seconds: 1800
+
+# Extra safety margin reserved when truncating oversized input prompts.
+llm_input_token_margin: 512
+
+
+# ==============================Output Config================================
+# Root directory used when composing generated output paths.
+data_output_dir: "dataset"
+
+
+# =============================Encoding Config===============================
+# Encoding method applied to metric time series before writing samples.
+encoding_method: "no"
+
+
+# ==============================Dataset Config===============================
+# [AIOps_Challenge_2021, AIOps_Challenge_2022, AIOps_Challenge_2025, nezha]
+dataset_dir: "dataset/AIOps_Challenge_2021"
+
+# Short dataset tag used when composing the final output filename.
+# [aiops2021, aiops2022, aiops2025, nezha]
+dataset_tag: "aiops2021"
+
+# Output subdirectory under `data_output_dir`.
+output_subdir: "data/aiops_align"
+
+# Time window size in milliseconds.
+size_ms: 300000
+
+# Sliding step between consecutive windows in milliseconds.
+window_stride_ms: 300000
+
+# Time bucket used to aggregate access logs inside each window.
+access_log_aggregation_bucket_ms: 60000
+
+# Maximum number of log records kept in one sample prompt.
+max_logs: 96
+
+# Maximum number of metric series kept in one sample.
+max_metrics: 96
+
+# Minimum number of log records the evidence-selection prompt should ask the LLM to keep
+# when enough candidates exist. If a window has fewer log candidates, keep them all.
+min_logs: 32
+
+# Minimum number of metric series the evidence-selection prompt should ask the LLM to keep
+# when enough candidates exist. If a window has fewer metric candidates, keep them all.
+min_metrics: 32
+
+# Candidate timestamp column names checked in CSV files, in order.
+timestamp_columns:
+  - "timestamp"
+
+# Timezone offset used when parsing groundtruth datetime strings.
+groundtruth_timezone_offset: "+08:00"
+
+
+# ==============================Runtime Config===============================
+# NOTE: there is no dry-run switch. The old ``dryrun`` key was never read by any code
+# path. To iterate cheaply, shrink test-positive/test-negative and reuse the cached
+# intermediate files under dataset/data/.

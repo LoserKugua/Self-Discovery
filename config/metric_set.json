@@ -1,0 +1,334 @@
+{
+  "schema_version": "v2",
+  "situation": "microservice",
+  "instance_type": [
+    "node",
+    "pod",
+    "service"
+  ],
+  "service_type": [
+    "IG01",
+    "IG02",
+    "MG01",
+    "MG02",
+    "Mysql01",
+    "Mysql02",
+    "Redis01",
+    "Redis02",
+    "Tomcat01",
+    "Tomcat02",
+    "Tomcat03",
+    "Tomcat04",
+    "apache01",
+    "apache02"
+  ],
+  "anomaly_categories": {
+    "CPU": [
+      "high CPU usage",
+      "high CPU utilization",
+      "cpu stress",
+      "CPU stress",
+      "CPU saturation",
+      "CPU overload",
+      "CPU usage spike",
+      "Kubernetes Container CPU Load",
+      "Node CPU Failure",
+      "Node CPU Spiking",
+      "node cpu stress",
+      "node high CPU usage",
+      "node CPU overload",
+      "node CPU saturation",
+      "node CPU spike",
+      "CPU Failure",
+      "CPU Spiking"
+    ],
+    "MEMORY": [
+      "high memory usage",
+      "memory stress",
+      "memory saturation",
+      "memory exhaustion",
+      "memory leak",
+      "Kubernetes Container Memory Load",
+      "Node Memory Consumption",
+      "node memory stress",
+      "node high memory usage",
+      "node memory saturation",
+      "node memory exhaustion",
+      "node memory leak"
+    ],
+    "DISK": [
+      "high disk utilization",
+      "high disk read I/O utilization",
+      "high disk space usage",
+      "disk read I/O utilization",
+      "disk write I/O utilization",
+      "disk read I/O load",
+      "disk write I/O load",
+      "disk saturation",
+      "disk space usage",
+      "disk space exhaustion",
+      "io fault",
+      "node disk fill",
+      "node disk full",
+      "Kubernetes Container Read I/O Load",
+      "Kubernetes Container Write I/O Load",
+      "Node Disk Read I/O Consumption",
+      "Node Disk Write I/O Consumption",
+      "Node Disk Space Consumption",
+      "Disk Read I/O Consumption",
+      "Disk Write I/O Consumption",
+      "Disk Space Consumption",
+      "read operation error",
+      "write operation error",
+      "filesystem call error",
+      "permission denied error",
+      "file descriptor error"
+    ],
+    "NETWORK": [
+      "network issue",
+      "network loss",
+      "network delay",
+      "network corruption",
+      "network packet drop",
+      "packet loss",
+      "high loss rate",
+      "dropped packets",
+      "high network latency",
+      "increased RTT",
+      "network delay spike",
+      "elevated transmission delay",
+      "increased round-trip time",
+      "elevated round-trip duration",
+      "packet corruption",
+      "data corruption",
+      "bit errors on network",
+      "corrupted packets",
+      "dns error",
+      "DNS lookup failure",
+      "DNS resolution timeout",
+      "incorrect DNS response",
+      "DNS server unreachable",
+      "truncated DNS packet",
+      "Kubernetes Container Network Latency",
+      "Kubernetes Container Network Packet Loss",
+      "Kubernetes Container Network Resource Packet Corruption",
+      "Kubernetes Container Network Resource Packet Duplication"
+    ],
+    "JVM": [
+      "high JVM CPU load",
+      "jvm cpu",
+      "JVM high CPU usage",
+      "JVM CPU overload",
+      "JVM CPU saturation",
+      "JVM CPU spike",
+      "JVM heap out-of-memory",
+      "JVM OOM Heap",
+      "heap out-of-memory",
+      "jvm oom",
+      "JVM memory pressure",
+      "frequent GC pauses",
+      "long GC pause",
+      "JVM garbage collection spike",
+      "excessive GC activity",
+      "prolonged garbage collection duration",
+      "Java Virtual Machine garbage collection activity",
+      "jvm gc",
+      "JVM GC issue",
+      "JVM exception",
+      "jvm exception",
+      "JVM exception thrown",
+      "application exception",
+      "runtime error",
+      "exception stack trace",
+      "high JVM latency",
+      "jvm latency",
+      "JVM latency",
+      "JVM response delay",
+      "elevated request latency",
+      "JVM slow response"
+    ],
+    "POD_FAILURE": [
+      "pod failure",
+      "pod crash",
+      "pod terminated unexpectedly",
+      "container exit",
+      "pod kill",
+      "pod killed",
+      "forceful pod termination",
+      "container killed",
+      "pod eviction",
+      "process termination",
+      "Kubernetes Container Process Termination"
+    ],
+    "CODE_ERROR": [
+      "code error",
+      "database error",
+      "runtime panic",
+      "application bug",
+      "method error",
+      "Client URL misconfigured",
+      "Forced SQLException thrown in DB connection method"
+    ],
+    "PORT_MISCONFIG": [
+      "target port misconfiguration",
+      "target port misconfig",
+      "service port mismatch",
+      "incorrect target port",
+      "misconfigured service port",
+      "unreachable target port",
+      "port mapping changed"
+    ]
+  },
+  "metric_categories": {
+    "service_kpi": [
+      "rr",
+      "sr",
+      "cnt",
+      "mrt"
+    ],
+    "latency": [
+      "latency",
+      "duration",
+      "response_time",
+      "processingtime",
+      "maxtime",
+      "rrt",
+      "p50",
+      "p90",
+      "p95",
+      "p99",
+      "percentile",
+      "timeout"
+    ],
+    "success": [
+      "success",
+      "availability"
+    ],
+    "workload": [
+      "qps",
+      "tps",
+      "ops",
+      "throughput",
+      "workload",
+      "request",
+      "response",
+      "query"
+    ],
+    "jvm_gc": [
+      "gc",
+      "cms",
+      "pause",
+      "gc_time",
+      "garbagecollector"
+    ],
+    "error": [
+      "error",
+      "error_ratio",
+      "fail",
+      "fail_ratio",
+      "failed",
+      "reject",
+      "abort"
+    ],
+    "cpu": [
+      "CPU",
+      "CpuUtil",
+      "throttle",
+      "load"
+    ],
+    "memory": [
+      "memory",
+      "heap",
+      "swap",
+      "mem",
+      "rss",
+      "cache",
+      "buffer"
+    ],
+    "disk": [
+      "disk",
+      "filesystem",
+      "FileSizeMB",
+      "IO",
+      "inode",
+      "mount",
+      "storage",
+      "volume",
+      "capacity",
+      "available_size",
+      "used_size"
+    ],
+    "network": [
+      "network",
+      "tcp",
+      "packet",
+      "loss",
+      "bandwidth",
+      "receive",
+      "transmit",
+      "socket"
+    ],
+    "process": [
+      "process",
+      "thread",
+      "session",
+      "connection",
+      "descriptor",
+      "fd",
+      "uptime",
+      "zombie",
+      "client",
+      "server"
+    ]
+  },
+  "log_categories": {
+    "gc_log": [
+      "gc"
+    ],
+    "error_log": [
+      "error",
+      "exception",
+      "fatal",
+      "panic",
+      "failed"
+    ],
+    "slow_log": [
+      "slow",
+      "timeout",
+      "delay",
+      "latency"
+    ],
+    "envoy_log": [
+      "envoy_gateway",
+      "envoy"
+    ],
+    "network_log": [
+      "network",
+      "upstream",
+      "downstream",
+      "refused",
+      "reset",
+      "unavailable",
+      "connection"
+    ],
+    "application_log": [
+      "service_application",
+      "application_log"
+    ],
+    "access_log": [
+      "access_log",
+      "apache_access_log",
+      "localhost_access_log"
+    ],
+    "tomcat_log": [
+      "catalina",
+      "localhost"
+    ]
+  },
+  "kpi_display_names": {
+    "rr": "request rate (rr)",
+    "sr": "success rate (sr)",
+    "cnt": "request count (cnt)",
+    "mrt": "mean response time (mrt)"
+  }
+}
