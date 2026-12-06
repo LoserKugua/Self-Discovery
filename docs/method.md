@@ -33,7 +33,7 @@ load_context_records(SAMPLED_TRAIN_CONTEXT_EVIDENCE_PATH)      :1597
         │            每条训练样本自由生成 4 条 CoT 候选
         │
         ├─ Phase 1b  analyze_discovery_rationales                :1198
-        │            打分 → 去重 → 全局聚类 → 选出 best cluster 的 top-N 路径
+        │            打分 → 去重 → 全局聚类 → 多簇后验/LCB 过滤 → 配额 → MMR 选路径
         │
         ├─ Phase 1c  mine_optimized_pattern                      :1483
         │            把 top-N 路径抽象成 1 条“全局最优路径”
@@ -111,37 +111,43 @@ return 1.0                                                  # 全对
 
 **为什么只嵌 CoT Path**：分析方法文字千差万别，但“推理骨架”才是要聚的东西。用 path 嵌入能让“说法不同、思路相同”的候选归到一起。
 
-### Step 4 — 全局聚类选型（Phase 1b 后半）
+### Step 4 — 全局聚类与多簇代表路径选择（Phase 1b 后半）
 
 | 项 | 内容 |
 |---|---|
-| 入口 | `cluster_cot_path_embeddings()` `:1064` + `select_best_cluster_paths()` `:1118` |
-| 算法 | KMeans + silhouette 扫 K ∈ [`COT_CLUSTER_MIN_K=2`, `COT_CLUSTER_MAX_K=20`] |
+| 入口 | `cluster_cot_path_embeddings()` + `select_cluster_paths()`（multi）/ `select_best_cluster_paths()`（legacy） |
+| 算法 | KMeans + silhouette 扫 K ∈ [`COT_CLUSTER_MIN_K=2`, `COT_CLUSTER_MAX_K=20`]；`--cluster-k` 可固定 K 做诊断 |
 | 采样 | silhouette 最多用 `COT_CLUSTER_SILHOUETTE_SAMPLE_SIZE = 2000` 个点（KMeans 是 O(n·k·d)，全量慢） |
-| 选簇 | 取**簇内平均分最高**的簇（不是簇最大） |
-| 取路径 | 簇内取距质心最近的 `COT_CLUSTER_TOP_N = 10` 条 |
-| 产物 | `CotClusterSelection`（`:77`）→ `save_cluster_selection()` `:1643` 写 `*_cluster_selection.json` |
+| 打分 | 每簇用全局分数分布作 Dirichlet 先验，算后验均分 `q_c` 与单侧 95% LCB |
+| 过滤 | `q_c ≥ min_posterior`、`LCB_c ≥ min_lcb`、`LCB_c ≥ max_LCB - lcb_margin`；空集回退 top-1 |
+| 配额 | `w_c = sqrt(eligible_c) * exp(beta*q_c)`；总预算 `COT_CLUSTER_TOTAL_PATHS=20`；整数最大余数 + 每簇至少 1 |
+| 取路径 | 每簇内用 MMR（λ=0.7）选 `quota_c` 条；相关性 = `0.7*score + 0.3*centroid_similarity`，去重惩罚 = 与已选集合的最大 cosine |
+| 产物 | `CotClusterSelection` → `save_cluster_selection()` 写 schema v2 的 `*_cluster_selection.json` |
 
-**关键设计**：这里是**全局一次性聚类**（跨所有样本），不是每条样本各自聚类。所以得到的是“这个数据集上哪种推理风格整体表现最好”。
+**关键设计**：这里是**全局一次性聚类**（跨所有样本），不是每条样本各自聚类。
+多簇版本不再只取「簇均分最高」的 1 个簇，而是用后验质量 + 规模分配预算，
+再用 MMR 抑制簇内近重复。完整公式、默认值和边界条件见
+[`docs/improvements.md`](improvements.md) 的 IMP-001。
 
 ```python
 @dataclass(frozen=True)
-class CotClusterSelection:      # :77
+class CotClusterSelection:
     selected_k: int
-    silhouette_score: float
-    best_cluster_id: int
-    best_cluster_mean_score: float
+    silhouette_score: float | None
+    best_cluster_id: int                 # LCB 最大的簇
+    best_cluster_mean_score: float       # 该簇 raw mean（旧字段语义）
     top_reasoning_paths: tuple[str, ...]
     top_cosine_similarities: tuple[float, ...]
+    clusters: tuple[ClusterStat, ...]    # 每簇 posterior/LCB/weight/quota/MMR 明细
 ```
 
 ### Step 5 — 挖出全局最优路径（Phase 1c）
 
 | 项 | 内容 |
 |---|---|
-| 入口 | `mine_optimized_pattern()` `:1483` |
-| prompt | `COT_PATTERN_MINING_PROMPT_SELF_DISC`（`helper/prompt.py:938`），由 `build_pattern_mining_prompt()` `:1466` 填充 |
-| 输入 | Step 4 的 10 条代表路径 + 簇平均分 + 簇排名 |
+| 入口 | `mine_optimized_pattern()` |
+| prompt | multi：`COT_PATTERN_MINING_PROMPT_MULTI_CLUSTER_SELF_DISC`；legacy：`COT_PATTERN_MINING_PROMPT_SELF_DISC`；由 `build_pattern_mining_prompt()` 填充 |
+| 输入 | Step 4 的多簇代表路径（总数 `COT_CLUSTER_TOTAL_PATHS=20`）+ 每簇 posterior/LCB/quota + 路径的 cluster/score/MMR 标签 |
 | 输出 | `Best Path`（`Step 1 -> Step 2 -> ...`）+ `Improvement Logic` |
 | 解析 | `parse_optimized_pattern()` `:795`，**严格**：每步 ≤ 8 词、必须 `->` 分隔、不能含最终结论 |
 | 重试 | 上限 10 次 |
@@ -206,7 +212,13 @@ prompt 要求它做**抽象**而不是复述：
 | `RATIONALE_SIMILARITY_THRESHOLD` | 0.85 | 判“重复”的 cosine 阈值 | 调高保留更多；调低去重更狠 |
 | `RATIONALE_EMBEDDING_MAX_LENGTH` | 8192 | 嵌入截断长度 | CoT Path 通常远短于它 |
 | `COT_CLUSTER_MIN_K` / `MAX_K` | 2 / 20 | silhouette 扫描范围 | 上限太大会慢（O(K) 次 KMeans） |
-| `COT_CLUSTER_TOP_N` | 10 | 喂给 Step 5 的路径数 | 越多 Step 5 prompt 越长 |
+| `COT_CLUSTER_SELECTION_MODE` | `multi` | `multi` / `legacy`（旧单簇行为） | 回退与 A/B |
+| `COT_CLUSTER_TOTAL_PATHS` | 20 | multi 模式喂给 Step 5 的总路径数 | 越多 Step 5 prompt 越长；多簇时每簇至少 1 |
+| `COT_CLUSTER_QUOTA_BETA` | 2.0 | 配额质量权重 β | 越大越偏向高质量簇 |
+| `COT_CLUSTER_PRIOR_STRENGTH` / `COT_CLUSTER_POSTERIOR_SAMPLES` | 20 / 4000 | Dirichlet 先验强度 / LCB 采样数 | 小簇收缩强度；采样数影响 LCB 稳定性 |
+| `COT_CLUSTER_MIN_POSTERIOR` / `MIN_LCB` / `LCB_MARGIN` | 0.55 / 0.55 / 0.15 | 簇过滤阈值 | 越小保留越多；margin 相对 max LCB |
+| `COT_MMR_LAMBDA` / `MMR_MIN_SCORE` / `MMR_RELEVANCE_SCORE_WEIGHT` | 0.7 / 0.5 / 0.7 | MMR 多样性 / 候选门槛 / 相关性权重 | λ 越小越多样；0 分候选默认不参与 |
+| `COT_CLUSTER_TOP_N` | 10 | **legacy** 模式的路径数 | multi 模式改用 `COT_CLUSTER_TOTAL_PATHS` |
 | `RATIONALE_GENERATION_TEMPERATURE` | 0.7 | Step 1/5 温度 | 太低 → 4 个候选几乎一样，去重后只剩 1 条 |
 | `FINAL_RATIONALE_RETRY_TEMPERATURES` | (0.7…1.0) | Step 6 失败后升温 | — |
 
