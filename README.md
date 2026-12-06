@@ -386,3 +386,34 @@ bash scripts/archive_and_shrink.sh --apply --strip-optimizer
 
 Exit codes are non-zero on failure, so the stages can be chained with `&&`. Every script prints the
 command it would run (`run_eval.sh --dry-run`) or the reason it stopped.
+
+### Syncing changes from a remote instance
+
+Instances without outbound network access cannot reach GitHub, so pull from the instance
+locally instead of pushing from it. `scripts/sync_remote.sh` runs on the local machine and
+SSHs into the remote.
+
+```bash
+# review what would change (dry run, nothing written)
+bash scripts/sync_remote.sh check
+
+# pull code only, then review and push from the local machine
+bash scripts/sync_remote.sh pull
+git status && git diff
+bash scripts/sync_remote.sh push "fix: parser retry budget"
+
+# also pull results/ and logs/ (ignored by .gitignore; use git add -f to publish)
+bash scripts/sync_remote.sh pull-results
+```
+
+| Action | Syncs | Notes |
+|---|---|---|
+| `check` | nothing | Dry run with `--itemize-changes`, then prints `git status` |
+| `pull` | repository root | Weights, archives and `__pycache__` are excluded by rsync filters |
+| `pull-results` | `results/` `logs/` `checkpoints/` | Merged weights and optimizer state are excluded |
+| `pull-all` | root + results + logs | Never includes weights |
+| `push "<message>"` | — | `git add -A && git commit && git push` on the local clone |
+
+Override `REMOTE`, `PORT`, `REMOTE_REPO`, `LOCAL_REPO` or `BRANCH` via environment
+variables when the instance address or port changes. `rsync` is required locally; the script
+prints an `scp` fallback if it is missing.

@@ -58,9 +58,11 @@ SAMPLED_CONTEXT_EVIDENCE_DIR = SAMPLED_CONTEXT_EVIDENCE_ROOT / SAMPLE_TEST_VARIA
 SAMPLE_RANDOM_SEED = 42
 FILTER_BY_CONSISTENCY = True
 SAMPLE_CONSISTENCY_OVERSAMPLE_FACTOR = 6
-SAMPLE_CONSISTENCY_OVERSAMPLE_FACTORS = {
-    "POD_FAILURE": 16,
-}
+# POD_FAILURE used to be over-sampled 16x here, which turned 10 real injections into
+# 3648 candidate windows and made the class look 16x bigger than it is. The class is
+# now dropped entirely (helper/aiops2022_io.py:DROPPED_ANOMALY_TYPES), so the override
+# is empty. Keep the mechanism for types that genuinely need over-sampling.
+SAMPLE_CONSISTENCY_OVERSAMPLE_FACTORS = {}
 SAMPLE_FAULT_PHASE_BOUNDARIES_MS = (0, 15_000, 30_000, 60_000, 120_000, 180_000, 240_000, 300_000)
 SAMPLED_TRAIN_CONTEXT_EVIDENCE_PATH = SAMPLED_CONTEXT_EVIDENCE_DIR / f"{DATASET_TAG}_trace_evidence_sample_{SAMPLE_TRAIN_SIZE}_train.jsonl"
 SAMPLED_TEST_CONTEXT_EVIDENCE_PATH = SAMPLED_CONTEXT_EVIDENCE_DIR / f"{DATASET_TAG}_trace_evidence_sample_{SAMPLE_TEST_SIZE}_test.jsonl"
@@ -317,7 +319,7 @@ def run_sampled_pipeline() -> int:
         consistency_oversample_factor=SAMPLE_CONSISTENCY_OVERSAMPLE_FACTOR,
         consistency_oversample_factors=SAMPLE_CONSISTENCY_OVERSAMPLE_FACTORS,
         consistency_revalidate_anomaly_types=REVALIDATE_CONSISTENCY_ANOMALY_TYPES,
-        consistency_promote_case_types=("POD_FAILURE",),
+        consistency_promote_case_types=(),
         consistency_filter_path=CONSISTENCY_FILTER_PATH,
         validation_llm_path=VALIDATION_LLM_PATH,
         display_timezone=GROUNDTRUTH_TIMEZONE,

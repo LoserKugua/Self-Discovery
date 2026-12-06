@@ -24,6 +24,7 @@ from helper.prompt import (
     AIOPS2021_LABEL_BLOCK,
     AIOPS2021_WINDOW_BLOCK,
     AIOPS2022_ANOMALY_TYPE_SPECS,
+    AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS,
     AIOPS202203_LABEL_BLOCK,
     AIOPS202203_WINDOW_BLOCK,
     AIOPS2022_LABEL_BLOCK,
@@ -105,7 +106,8 @@ BUILD_SPECS = {
     ),
     "aiops2022": DatasetBuildSpec(
         dataset_tag="aiops2022",
-        anomaly_type_specs=AIOPS2022_ANOMALY_TYPE_SPECS,
+        # POD_FAILURE dropped for aiops2022 only; aiops202203 keeps the 5-class specs.
+        anomaly_type_specs=AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS,
         label_block=AIOPS2022_LABEL_BLOCK,
         window_block=AIOPS2022_WINDOW_BLOCK,
         label_fields=("affected_entity_level", "affected_entity"),
@@ -169,14 +171,12 @@ PATTERN_MINING_MAX_NEW_TOKENS = int(os.environ.get("PATTERN_MINING_MAX_NEW_TOKEN
 # Every generation loop used to retry forever, which silently burned GPUs whenever the
 # output format stopped matching the parser. Now they fail loudly instead.
 MAX_GENERATION_ATTEMPTS = int(os.environ.get("MAX_GENERATION_ATTEMPTS", "10"))
-# Behaviour when retries are exhausted:
-#   abort   - raise (default; avoids continuing with degraded data)
-#   partial - keep the candidates collected so far (may be < RATIONALE_CANDIDATE_COUNT)
-#   auto    - decide by the failure ratio (see DISCOVERY_MAX_FAILED_RATIO)
 # CoT Path word cap for the discovery stage. The prompt asks for <= 8 words, but the
 # model often writes 10-14 (aiops2022 entity names are long), so a strict 8-word check
 # rejects candidates and burns GPU on resampling. Only discovery is relaxed; the global
 # path mined in stage 5 is still validated at 8 words (it is the training skeleton).
+DISCOVERY_COT_MAX_WORDS = int(os.environ.get("DISCOVERY_COT_MAX_WORDS", "8"))
+# Behaviour when retries are exhausted:
 #   auto    - continue while failed_ratio <= DISCOVERY_MAX_FAILED_RATIO (default)
 #   partial - always continue (keep collected candidates)
 #   abort   - always stop

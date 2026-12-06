@@ -55,7 +55,8 @@ ANOMALY_TYPES_BY_DATASET = {
     "nezha": ("CPU", "NETWORK", "CODE_ERROR"),
     "aiops2021": ("CPU", "DISK", "JVM", "MEMORY", "NETWORK"),
     "aiops202203": ("CPU", "MEMORY", "DISK", "NETWORK", "POD_FAILURE"),
-    "aiops2022": ("CPU", "MEMORY", "DISK", "NETWORK", "POD_FAILURE"),
+    # POD_FAILURE dropped for aiops2022: see helper/aiops2022_io.py:DROPPED_ANOMALY_TYPES
+    "aiops2022": ("CPU", "MEMORY", "DISK", "NETWORK"),
     "aiops2025": (
         "CPU",
         "MEMORY",

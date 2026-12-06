@@ -31,6 +31,63 @@ MODE="${MODE:-free}"
 SFT_NAME="${2:-${SFT_NAME:-aiops2022_ad_ati_${MODE}}}"
 export MODE
 
+# Resolve the training file by glob, never by a hard-coded sample count. The builder
+# names its output after the ACTUAL number of rows (`..._<count>_no_train.jsonl`), so a
+# hard-coded 2000 silently picks up a stale 5-class file (2000 rows) after the
+# POD_FAILURE rows are dropped (the 4-class split is 1800 rows).
+#
+# The assembled messages_text.jsonl carries no label, so it cannot be checked by
+# anomaly type. Pick the file whose row count matches the 4-class training set instead.
+DATA_DIR="dataset/data/aiops_align/aiops2022/${VARIANT}"
+ALLOWED_TYPES="${ALLOWED_TYPES:-CPU,MEMORY,NETWORK,DISK}"
+
+# 1) which dataset file is the 4-class one? (label-aware)
+TRAIN_DATA="${TRAIN_DATA:-}"
+if [ -z "$TRAIN_DATA" ]; then
+    TRAIN_DATA=$(python "$REPO_ROOT/scripts/pick_dataset_file.py" \
+        --glob "$DATA_DIR/aiops2022_${MODE}_llm_*_no_train.jsonl" \
+        --types "$ALLOWED_TYPES" --quiet) || {
+        echo "[lora] ERROR: no 4-class training set under $DATA_DIR" >&2
+        echo "[lora]        run stage 3+4 of the pipeline first" >&2
+        exit 1
+    }
+fi
+EXPECTED_ROWS=$(wc -l < "$TRAIN_DATA")
+echo "[lora] 4-class training set: $TRAIN_DATA ($EXPECTED_ROWS rows)"
+
+# 2) pick the messages_text.jsonl with the same row count
+TEXT_DATA="${TEXT_DATA:-}"
+if [ -z "$TEXT_DATA" ]; then
+    derived="${TRAIN_DATA%.jsonl}_messages_text.jsonl"
+    if [ -f "$derived" ]; then
+        TEXT_DATA="$derived"
+    else
+        shopt -s nullglob
+        candidates=( "$DATA_DIR"/aiops2022_"${MODE}"_llm_*_no_train_messages_text.jsonl )
+        shopt -u nullglob
+        matched=()
+        for candidate in "${candidates[@]}"; do
+            if [ "$(wc -l < "$candidate")" = "$EXPECTED_ROWS" ]; then
+                matched+=( "$candidate" )
+            else
+                echo "[lora] skipping $candidate: $(wc -l < "$candidate") rows, want $EXPECTED_ROWS" >&2
+            fi
+        done
+        if [ "${#matched[@]}" -eq 0 ]; then
+            echo "[lora] ERROR: no messages_text.jsonl with $EXPECTED_ROWS rows under $DATA_DIR" >&2
+            echo "[lora]        rerun stage 4 (rationalization) for the 4-class dataset" >&2
+            exit 1
+        fi
+        if [ "${#matched[@]}" -gt 1 ]; then
+            printf '[lora] ERROR: multiple candidates, set TEXT_DATA explicitly:\n' >&2
+            printf '  %s\n' "${matched[@]}" >&2
+            exit 1
+        fi
+        TEXT_DATA="${matched[0]}"
+    fi
+fi
+echo "[lora] resolved TEXT_DATA=$TEXT_DATA ($(wc -l < "$TEXT_DATA") rows)"
+
 MODEL_PATH="${MODEL_PATH:-LLMs/Qwen3.5-9B}"
 # Fall back to sdpa when flash-attn is unavailable, otherwise swift raises
 #   ImportError: FlashAttention2 has been toggled on, but ... not installed
@@ -84,7 +141,7 @@ if [ "${PACKING}" = "true" ]; then
     echo "[lora] packing enabled (binpack to max_length)"
 fi
 
-echo "[lora] dataset=dataset/data/aiops_align/aiops2022/${VARIANT}/aiops2022_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl"
+echo "[lora] dataset=${TEXT_DATA}"
 echo "[lora] out=checkpoints/Qwen3.5-9B-swift/${SFT_NAME}  attn=${ATTN_IMPL} bs=${PER_DEVICE_BS} ga=${GRAD_ACCUM}"
 
 # MASTER_PORT: a fixed port hits EADDRINUSE after an interrupted run, so pick a free one.
@@ -99,7 +156,7 @@ swift sft \
     --use-hf true \
     --model "${MODEL_PATH}" \
     --tuner_type lora \
-    --dataset "dataset/data/aiops_align/aiops2022/${VARIANT}/aiops2022_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl" \
+    --dataset "${TEXT_DATA}" \
     --load_from_cache_file true \
     --torch_dtype bfloat16 \
     --attn_impl "${ATTN_IMPL}" \

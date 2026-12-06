@@ -16,7 +16,8 @@ from helper.aiops2022_evidence import process_date_dir
 from helper.aiops2022_io import GROUNDTRUTH_TIMEZONE
 from helper.aiops202203_io import load_aiops_202203_groundtruth
 
-AIOPS202203_ANOMALY_TYPES = aiops2022_sampling.AIOPS2022_ANOMALY_TYPES
+# Not aliased from aiops2022: that dataset drops POD_FAILURE, the March subset keeps it.
+AIOPS202203_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "POD_FAILURE")
 _SAMPLING_API = aiops2022_sampling.create_aiops2022_sampling_api("AIOps202203")
 
 DATAGEN_CONFIG = yaml.safe_load(open("config/datagen_config.yaml", "rt")) or {}

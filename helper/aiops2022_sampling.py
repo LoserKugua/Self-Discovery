@@ -3,7 +3,7 @@ from typing import Any, Dict, Mapping
 from helper.aiops2022_io import clean_text
 from helper.sampling import SamplingSpec, create_sampling_api
 
-AIOPS2022_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "POD_FAILURE")
+AIOPS2022_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 NO_ANOMALY_STRATUM = "NO_ANOMALY"
 SAMPLE_TRAIN_BALANCED_STRATA = (NO_ANOMALY_STRATUM, *AIOPS2022_ANOMALY_TYPES)
 

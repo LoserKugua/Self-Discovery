@@ -24,7 +24,23 @@ SPAN_METRIC_LOOKBACK_MINUTES = 3
 SPAN_METRIC_LOOKAHEAD_MINUTES = 1
 TRACE_LOG_TIMESTAMP_DIGITS = 10
 
-AIOPS2022_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "POD_FAILURE")
+AIOPS2022_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
+
+# POD_FAILURE ("Kubernetes Container Process Termination") is excluded from the 2022
+# task. Evidence, measured on the shipped sample split (scripts/dryrun_pod_failure_evidence.py):
+#   * 167/200 training windows carry a SERVICE-level label, and no metric row in those
+#     windows names that service - up to 15 sibling replicas are shown instead, so the
+#     failing pod cannot be attributed to any series.
+#   * Of the 33 windows whose own pod does have a series, only 16 move at the window
+#     minute, and all 16 move UP. A process termination should show activity collapsing.
+#   * All 16 usable windows come from ONE injection on 2022-05-01.
+#   * The raw candidate pool holds 3648 POD_FAILURE windows from just 10 injections
+#     (SAMPLE_CONSISTENCY_OVERSAMPLE_FACTORS["POD_FAILURE"] = 16 inflated it).
+#   * Not one log line in the whole dataset carries a lifecycle signal (terminat /
+#     killed / restart / oomkill / probe failed): 0 of 200 + 0 of 28.
+# The class is therefore not learnable and not measurable here; it is dropped, and the
+# label is filtered at groundtruth load time so it never reaches validation.
+DROPPED_ANOMALY_TYPES = ("POD_FAILURE",)
 NO_ANOMALY_STRATUM = "NO_ANOMALY"
 SERVICE_KPI_METRIC_NAMES = set(_IO_DEFINITIONS["SERVICE_KPI_METRIC_NAMES"])
 SERVICE_KPI_ALIASES = dict(_IO_DEFINITIONS["SERVICE_KPI_ALIASES"])
@@ -378,6 +394,11 @@ def load_aiops_2022_groundtruth(
             start_ms = timestamp_to_ms(row["timestamp"])
             end_ms = start_ms + AIOPS2022_FAULT_DURATION_MS - 1
             anomaly_type, _ = normalize_2022_failure_type(row["failure_type"])
+            # Keep the normalize mapping (so "process termination" never falls through
+            # to an unvalidated synthetic type) and drop the row here instead. Downstream
+            # code only ever sees AIOPS2022_ANOMALY_TYPES.
+            if anomaly_type in DROPPED_ANOMALY_TYPES:
+                continue
             record = {
                 "id": str(row_idx),
                 "entity_level": clean_text(row["level"]).lower(),

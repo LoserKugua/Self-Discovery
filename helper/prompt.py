@@ -227,6 +227,12 @@ AIOPS2022_ANOMALY_TYPE_SPECS = (
     },
 )
 
+# aiops2022 runs with POD_FAILURE removed; aiops202203 still uses the 5-class tuple
+# above. See helper/aiops2022_io.py:DROPPED_ANOMALY_TYPES for the measurements behind it.
+AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS = tuple(
+    spec for spec in AIOPS2022_ANOMALY_TYPE_SPECS if spec["name"] != "POD_FAILURE"
+)
+
 
 AIOPS2025_ANOMALY_TYPE_SPECS = (
     {

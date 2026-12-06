@@ -28,7 +28,11 @@ _IO_DEFINITIONS = {
 }
 
 
-AIOPS202203_ANOMALY_TYPES = AIOPS2022_ANOMALY_TYPES
+# aiops202203 keeps POD_FAILURE. Do NOT alias AIOPS2022_ANOMALY_TYPES here:
+# that tuple is now 4-class because aiops2022 drops POD_FAILURE, while the March subset
+# still labels "k8s容器进程终止" (see FAILURE_TYPE_ALIASES). Spell it out explicitly so the
+# two datasets can diverge.
+AIOPS202203_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "POD_FAILURE")
 
 GROUNDTRUTH_FILE_PATTERN = re.compile(
     r"groundtruth-k8s-(?P<cloudbed>\d+)-(?P<date>\d{4}-\d{2}-\d{2})\.csv",

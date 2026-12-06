@@ -24,6 +24,7 @@ from helper.prompt import (
     AIOPS2021_LABEL_BLOCK,
     AIOPS2021_WINDOW_BLOCK,
     AIOPS2022_ANOMALY_TYPE_SPECS,
+    AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS,
     AIOPS202203_LABEL_BLOCK,
     AIOPS202203_WINDOW_BLOCK,
     AIOPS2022_LABEL_BLOCK,
@@ -84,7 +85,8 @@ BUILD_SPECS = {
     ),
     "aiops2022": DatasetBuildSpec(
         dataset_tag="aiops2022",
-        anomaly_type_specs=AIOPS2022_ANOMALY_TYPE_SPECS,
+        # POD_FAILURE dropped for aiops2022 only; aiops202203 keeps the 5-class specs.
+        anomaly_type_specs=AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS,
         label_block=AIOPS2022_LABEL_BLOCK,
         window_block=AIOPS2022_WINDOW_BLOCK,
         label_fields=("affected_entity_level", "affected_entity"),
