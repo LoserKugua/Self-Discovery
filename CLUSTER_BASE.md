@@ -42,7 +42,9 @@ FORCE_BUILD=1 bash scripts/pipeline/aiops2022_4class_pipeline.sh
 
 ## IMP-001
 
-Step 4 多簇选择（后验/LCB 过滤 + 配额 + 每簇 MMR）已实现并验证，
+Step 4 多簇选择（后验/LCB 过滤 + 配额 + 每簇 MMR）已实现、端到端验证并**保留**。
+按「检测 F1/acc + 类型 F1/acc」双目标：检测 F1 无显著变化（−2.0/−2.2，CI 跨 0），
+类型 acc +4.3~5.2、macro-F1 +4.8~5.4、DISK +11.8（两次一致）。
 技术细节、默认值、验证证据与已知限制见 [`docs/improvements.md`](docs/improvements.md) IMP-001。
 
 ```bash
