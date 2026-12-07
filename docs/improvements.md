@@ -32,13 +32,13 @@
 
 | 编号 | 名称 | 状态 | 作用域 |
 |---|---|---|---|
-| IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | implemented | Step 4 → Step 5 的 CoT 代表路径选择 |
+| IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | validated | Step 4 → Step 5 的 CoT 代表路径选择 |
 
 ---
 
 ## IMP-001：多簇贝叶斯选择 + 配额 + MMR
 
-- **状态**：implemented（离线与单次 pattern mining 已验证，端到端训练未做）
+- **状态**：validated（离线 + 单次 pattern mining + 端到端重训/评测；端到端无 F1 增益）
 - **作用域**：`models/build_ad_llm_self_discovery_dataset.py` 的 Step 4（`analyze_discovery_rationales`
   / `select_best_cluster_paths`）与 Step 5（`build_pattern_mining_prompt`）；
   `helper/prompt.py` 的 pattern-mining prompt；`scripts/checks/check_cluster_selection.py`。
@@ -306,8 +306,50 @@ dedup 后 4477）。KMeans 与 legacy 选择在两次独立运行中逐位一致
 | 解析 | OK | OK（`parse_optimized_pattern` 通过，每步 ≤8 词） |
 
 新的 mined path 可解析、无语义退化（仍覆盖 trace/CPU/memory/disk/log/network 六类证据），
-但更短，且把 memory 与 disk I/O 合并成一步。**这只是单次采样，不能据此判断优劣**；
-端到端训练/评测尚未进行。
+但更短，且把 memory 与 disk I/O 合并成一步。**单次采样不能判断优劣**；端到端结果见 §6.4。
+
+#### 6.4 端到端重训与评测（2026-12-07）
+
+设置：
+
+- 复用与 6.2 完全相同的 Phase 1a 候选池（`.tmp`，1800 样本 / 7200 候选；pipeline 日志确认
+  `Reusing completed discovery working file`），只替换 Step 4→5 的选择方法，避免把候选采样差异混进来。
+- 实际运行：K=2，保留 C0(n=3080)/C1(n=1397)，配额 13/7；mined pattern 9 步。
+- 重建 1800 train / 972 test；校验：0 条含 `Type Signal Summary`，1800/1800 条 rationale 都是 9 步、
+  与 `optimized_steps` 一致。
+- SFT 339 步，loss 0.3567（baseline 记录 0.365）。
+- 评测 2 次（`cluster` 分支已移除 `--seed`，两次采样不同；同 checkpoint 的 run-to-run F1 极差 0.0019）。
+
+对照：**记录基线** = `analysis/aiops2022_4class/merged/`（旧单簇选择、旧 pipeline、2026-12-04；
+F1 0.7188 / type acc 0.6348）。配对统计在同样 972 个样本上做，但 baseline 是**另一次训练运行**，
+因此 Δ 里混入了 run-level 方差；不是同一 pipeline 的 legacy 对照臂（见 §7）。
+
+| run | P | R | F1 | ΔF1 vs baseline [95% CI] | McNemar p | type acc | Δacc [95% CI] | McNemar p |
+|---|---:|---:|---:|---|---:|---:|---|---:|
+| baseline（记录值） | 0.6525 | 0.8000 | **0.7188** | — | — | 73/115 = 0.6348 | — | — |
+| IMP-001 run1 | 0.6051 | 0.8261 | 0.6985 | **−0.0202** [−0.0603, +0.0214] | 0.184 | 79/115 = **0.6870** | +0.0522 [−0.0174, +0.1217] | 0.238 |
+| IMP-001 run2 | 0.6118 | 0.8087 | 0.6966 | **−0.0221** [−0.0609, +0.0144] | 0.243 | 78/115 = **0.6783** | +0.0435 [−0.0174, +0.1130] | 0.302 |
+
+每类型端到端 P/R/F1（FP 计入）：
+
+| type | baseline F1 | run1 F1 | run2 F1 | Δ（两点平均） |
+|---|---:|---:|---:|---:|
+| CPU | 0.694 | 0.714 | 0.765 | +0.046 |
+| MEMORY | 0.644 | **0.537** | **0.557** | **−0.097** |
+| DISK | 0.455 | 0.526 | 0.541 | **+0.079** |
+| NETWORK | 0.475 | 0.542 | 0.492 | +0.042 |
+
+检测计数：baseline FP=49/FN=23；run1 FP=62/FN=20；run2 FP=59/FN=22。
+
+结论（离线/端到端分开写）：
+
+- **端到端 F1：未观察到提升。** 点估计 −2.0/−2.2 点，CI 跨 0；CI 上界 +2.1/+1.4 点，
+  即这次实验**不能支持“F1 提升”**，也不能排除 2 点以内的损失。
+- **类型准确率方向一致为正**（+5.2 / +4.3 点）但未达显著（p=0.24/0.30）。
+- 机制上是 **precision→recall 的移动**：R 0.800→0.826/0.809，P 0.6525→0.605/0.612。
+  每类型上 DISK/NETWORK/CPU 的 F1 上升，MEMORY 下降约 9–11 点（n=29，单类型差异噪声很大）。
+- **不能把这 2 点 F1 差归因于 IMP-001**：baseline 是另一次运行（旧数据生成 + 旧训练），
+  Δ 包含 run-level 噪声；要得到干净归因，需要同一 pipeline 下的 legacy 对照臂（约 8h，未做）。
 
 ### 7. 已知限制与未决问题
 
@@ -321,10 +363,13 @@ dedup 后 4477）。KMeans 与 legacy 选择在两次独立运行中逐位一致
 - **候选级先验**：全局先验按 dedup 后的候选计数，不按样本加权；保留候选多的样本权重更高。
   与旧 mean 口径一致，暂不改。
 - **LCB 的解释**：Bayesian credible bound，不是跨数据集频率保证。
-- **pattern prompt 敏感性**：多簇摘要把 Step 5 输入从 10 条同簇路径变成 20 条跨簇路径 + 簇统计；
-  单次结果正常，但需要多次采样或下游训练才能判断。
+- **pattern prompt 敏感性**：多簇摘要把 Step 5 输入从 10 条同簇路径变成 20 条跨簇路径 + 簇统计。
+  端到端只做了 2 次评测；pattern mining 本身只采样 1 次（temperature 0.7），换一次采样可能挖出
+  不同骨架，run-level 方差没有被本次设计覆盖。
 
 ### 8. 修订记录
 
 - 2026-12-06 实现并验证：`ClusterSelectionConfig` / `ClusterStat` / 后验 / 过滤 / 配额 / MMR /
   `select_cluster_paths` / 多簇 prompt / schema v2 / CLI / 单元测试 / 真实数据 dry run / 单次 pattern mining。
+- 2026-12-07 端到端：复用同一候选池重建数据 + 339 步 SFT + 2 次评测；F1 −2.0/−2.2（n.s.），
+  类型 acc +5.2/+4.3（n.s.），per-type 上 DISK/NETWORK/CPU 升、MEMORY 降。见 §6.4。
