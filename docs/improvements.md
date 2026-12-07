@@ -32,13 +32,14 @@
 
 | 编号 | 名称 | 状态 | 作用域 |
 |---|---|---|---|
-| IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | validated | Step 4 → Step 5 的 CoT 代表路径选择 |
+| IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | validated（保留） | Step 4 → Step 5 的 CoT 代表路径选择 |
 
 ---
 
 ## IMP-001：多簇贝叶斯选择 + 配额 + MMR
 
-- **状态**：validated（离线 + 单次 pattern mining + 端到端重训/评测；端到端无 F1 增益）
+- **状态**：validated（保留）。离线 + pattern mining + 端到端重训/评测均已完成；
+  检测 F1 无显著变化，类型指标方向性改善，按双目标保留。
 - **作用域**：`models/build_ad_llm_self_discovery_dataset.py` 的 Step 4（`analyze_discovery_rationales`
   / `select_best_cluster_paths`）与 Step 5（`build_pattern_mining_prompt`）；
   `helper/prompt.py` 的 pattern-mining prompt；`scripts/checks/check_cluster_selection.py`。
@@ -367,6 +368,33 @@ End-to-end（FP 计入，用于看误报代价）：
   每类型上 DISK/NETWORK/CPU 的 F1 上升，MEMORY 下降约 9–11 点（n=29，单类型差异噪声很大）。
 - **不能把这 2 点 F1 差归因于 IMP-001**：baseline 是另一次运行（旧数据生成 + 旧训练），
   Δ 包含 run-level 噪声；要得到干净归因，需要同一 pipeline 下的 legacy 对照臂（约 8h，未做）。
+
+#### 6.5 双目标评价与保留决定
+
+本项目的评价目标是**同时兼顾检测（F1 / accuracy）与类型识别（type F1 / accuracy）**，
+不以单一 F1 为唯一优化目标；报告时必须两套指标并列，不能只挑提升的那一套。
+
+| 指标 | baseline | run1 | Δ1 | run2 | Δ2 | 判定 |
+|---|---:|---:|---:|---:|---:|---|
+| detection F1 | 0.7188 | 0.6985 | −0.0202 [−0.0603, +0.0214] | 0.6966 | −0.0221 [−0.0609, +0.0144] | 无显著变化 |
+| detection accuracy | 0.9259 | 0.9156 | −0.0103 | 0.9167 | −0.0092 | 无显著变化 |
+| type accuracy | 0.6348 | 0.6870 | **+0.0522** [−0.0174, +0.1217] | 0.6783 | **+0.0435** [−0.0174, +0.1130] | 方向一致为正，未达显著 |
+| type macro-F1（positive-only） | 0.6975 | 0.7510 | **+0.0535** | 0.7452 | **+0.0477** | 两次一致为正 |
+| DISK type F1（positive-only） | 0.6667 | 0.7843 | **+0.1176** | 0.7843 | **+0.1176** | 两次完全相同 |
+| MEMORY type F1（positive-only） | 0.6786 | 0.6316 | −0.0470 | 0.6182 | −0.0604 | 两次一致为负 |
+
+**决定：保留 IMP-001，不 revert。** 依据：
+
+1. 检测 F1/accuracy 的下降在统计上不可分辨（CI 跨 0），且 CI 上界只有 +2.1/+1.4 点，
+   说明这次改动没有“用 2 点 F1 换 5 点类型”的确定性证据，但也没有证据表明有实质回退。
+2. 类型指标在两个独立评测上方向一致：acc +4.3~5.2、macro-F1 +4.8~5.4、DISK +11.8（两次完全相同）。
+   类型指标与检测指标并列作为目标，这部分收益应保留。
+3. 代价明确且可定位：检测 precision 下降（0.653→0.605/0.612）、MEMORY 类型 F1 下降（−4.7~−6.0）。
+   后续如果继续优化，应针对这两项，而不是回退选择方法。
+4. 改动可逆：`--cluster-selection-mode legacy` 可逐字复现旧行为，便于后续 A/B。
+
+保留的边界：如果后续实验表明 detection F1 是唯一目标，或 MEMORY 的退化在更多 seed 上稳定为实质回退，
+则应重新评估是否默认启用 multi（而不是删除实现）。
 
 ### 7. 已知限制与未决问题
 
