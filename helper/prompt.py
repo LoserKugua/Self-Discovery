@@ -2641,3 +2641,120 @@ AIOPS2025_ANOMALY_TYPE_SPECS_v2 = (
         ),
     },
 )
+
+
+# =============================================================================
+# Meta-CoT library prompts (docs/library.md)
+#
+# The four templates below share one skeleton: task + K1 guidance + [digest] +
+# library + evidence. The five ablation groups of L0.4 are produced by switching two
+# controlled blocks only: `digest_block` (empty | digest) and `library_block`
+# (empty | a single entry | the whole library). Everything else is byte-identical,
+# which is what makes group D vs E a clean measurement.
+#
+# Prompt shape follows the existing optimised template so the evaluation script and
+# the output parser stay unchanged: three numbered sections after the think block.
+# =============================================================================
+
+LIB_TASK_HEADER = """You are an AIOps anomaly judge for a {situation} system. The input contains a time window and candidate evidence from traces, metrics and logs. Your job is to determine whether the current window contains a directly supported anomaly and, if so, identify its anomaly type from the allowed categories {allowed_anomaly_types}.
+
+### Anomaly Type Guidance
+{anomaly_type_guidance}
+"""
+
+LIB_SELECT_RULES = """### Strategy Selection
+You may be given a numbered list of candidate analysis strategies. Each strategy is a typed reasoning path: every step is tagged with the evidence modality it must read, where L = logs, T = traces, M = metrics.
+
+Procedure:
+1. If a candidate list is present, write the `[Select]` line naming exactly one strategy id and one fallback id. If no candidate list is present, skip this line.
+2. If you selected a strategy, instantiate it step by step, citing the evidence IDs that each step reads. Otherwise reason directly over the evidence.
+3. Conclude.
+
+Output format inside the thinking block, on separate lines:
+[Select] primary <id> (why: <one clause>); fallback <id>
+[<id>.<step number>] <what that step finds, citing evidence IDs>
+
+Then close the thinking block and write the three numbered sections below.
+"""
+
+LIB_OUTPUT_FORMAT = """
+### Output Format
+Use the exact structure below. Do not include any other text outside these sections. Do not recommend any remediation.
+
+**1. Explanation:**
+[One concise, evidence-grounded paragraph explaining the decision. Mention only the span/metric/log IDs and entity names that directly support it.]
+
+**2. Anomaly Detection:**
+[Write exactly one listed option wrapped in <class>...</class>: <class>A. The window contains a supported anomaly.</class> or <class>B. The window does not contain a supported anomaly.</class>]
+
+**3. Anomaly Type Identification:**
+[Write exactly one anomaly type from {allowed_anomaly_types} wrapped in <type>...</type>. If no supported anomaly is identified, write <type>None</type>.]
+"""
+
+LIB_EVIDENCE_BLOCK = """
+### Input Evidence
+The current window and its surrounding evidence are provided below:
+
+{window_block}
+
+Traces:
+{trace_text}
+
+Metrics:
+{metric_text}
+
+Logs:
+{log_text}"""
+
+# Group A/B: one strategy (R0), with or without the digest.
+# Group C/D: the whole library, with or without the digest.
+# Group E: no strategy at all, digest only.
+# The `{digest_block}` and `{library_block}` slots are the only controlled variables.
+LIB_INPUT = (
+    LIB_TASK_HEADER
+    + "\n{digest_block}\n"
+    + "{library_block}\n"
+    + LIB_SELECT_RULES
+    + LIB_OUTPUT_FORMAT
+    + LIB_EVIDENCE_BLOCK
+)
+
+# Five-group ablation uses ONE template for every group. The library slot is always
+# present; when a group gets no strategies it receives LIB_EMPTY_LIBRARY, which is
+# itself part of the controlled block. Keeping the instruction tail identical is what
+# makes "remove the library block" a valid way to isolate the library's contribution.
+LIB_EMPTY_LIBRARY = """### Candidate Analysis Strategies
+(none: no candidate strategy is provided for this window)"""
+LIB_INPUT_NO_LIBRARY = LIB_INPUT  # retained name, now identical to LIB_INPUT
+
+# Forced-selection variant: the assistant turn is pre-filled with `[Select] primary <id>`
+# and generation continues from there. Used by the coverage matrix, group A-E evaluation
+# and the `forced` D_val evaluation form.
+LIB_FORCED_PREFILL = "[Select] primary {strategy_id} (forced by the router); fallback {fallback_id}\n"
+
+# Rationalization (S4) template: same prompt shape, plus the target the model must write.
+LIB_RATIONALE = (
+    LIB_TASK_HEADER
+    + "\n{digest_block}\n"
+    + "{library_block}\n"
+    + LIB_SELECT_RULES
+    + """
+### Reference label (ground truth for this window)
+{label_block}
+"""
+    + LIB_OUTPUT_FORMAT
+    + LIB_EVIDENCE_BLOCK
+)
+
+# Rule audit rendering (L0.6 step 2). Read-only text, never sent to the executor.
+RULE_AUDIT = """### Rule audit input
+rule_id: {rule_id}
+kind: {kind}
+expression: {expression}
+trigger_count: {trigger_count}
+trigger_rate: {trigger_rate}
+label_distribution: {label_distribution}
+normal_precision: {normal_precision}
+success_rate_on_triggered: {success_rate_on_triggered}
+library_mean_success_rate: {library_mean_success_rate}
+"""

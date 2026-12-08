@@ -1,0 +1,402 @@
+"""Prompt assembly for the library pipeline.
+
+One function builds every prompt shape, and the five ablation groups are expressed as
+two controlled arguments:
+
+``digest_block``    "" or the rendered digest
+``library_block``   "" (no strategy), a single entry (group A/B), or the whole library
+
+Everything else -- task, K1 guidance, evidence, output format -- is byte-identical
+across the groups. That is what makes group D vs E a measurement of the library and
+group B vs A a measurement of the digest, instead of a mixture of several changes.
+
+Two prompt orders exist and they are **not** interchangeable:
+
+``cover``   evidence first, library last, so the coverage matrix shares a prefix across
+            strategies and vLLM's prefix cache can be reused. Measurements made under
+            this order only describe this order.
+``eval``    task + K1 + digest + library + evidence, the deployment shape. Blind solving,
+            SFT target generation and every evaluation use this order.
+
+The coverage-matrix cache key includes ``block_order`` exactly because of that.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import pathlib
+import re
+import sys
+from dataclasses import dataclass
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from helper.prompt import (  # noqa: E402
+    LIB_EMPTY_LIBRARY,
+    LIB_FORCED_PREFILL,
+    LIB_INPUT,
+    LIB_RATIONALE,
+)
+from helper.validate_context_evidence import fill_timeseries_placeholders  # noqa: E402
+
+BLOCK_ORDERS = ("cover", "eval")
+SELECT_MODES = ("forced", "self")
+ABLATION_GROUPS = ("A", "B", "C", "D", "E")
+
+EVIDENCE_MARKER = "### Input Evidence"
+
+
+@dataclass
+class PromptSpec:
+    """Everything that determines a rendered prompt, and therefore a cache key."""
+
+    block_order: str
+    select_mode: str
+    group: str = ""
+    strategy_id: str = ""
+    fallback_id: str = ""
+    digest_version: str = "digest-lite-1"
+    library_hash: str = ""
+    library_version: int = 0
+    template_hash: str = ""
+
+    def key_fields(self) -> Dict[str, Any]:
+        return {
+            "block_order": self.block_order,
+            "select_mode": self.select_mode,
+            "group": self.group,
+            "strategy_id": self.strategy_id,
+            "fallback_id": self.fallback_id,
+            "digest_version": self.digest_version,
+            "library_hash": self.library_hash,
+            "library_version": self.library_version,
+            "template_hash": self.template_hash,
+        }
+
+
+def template_hash() -> str:
+    """Hash of the templates, so editing one invalidates the coverage cache."""
+    payload = LIB_INPUT + LIB_RATIONALE + LIB_EMPTY_LIBRARY
+    return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def render_evidence_block(record: Mapping[str, Any]) -> str:
+    """The window / traces / metrics / logs block, values filled in.
+
+    The evidence layer stores ``<ts><ts/>`` slots plus a parallel ``timeseries`` list;
+    filling them here keeps the stored record reusable across numeric formats.
+    """
+    text = (
+        "Window:\n"
+        f"- start: {record.get('window_start')}\n"
+        f"- end: {record.get('window_end')}\n"
+        f"- observed_services: {', '.join(record.get('services') or [])}\n"
+        f"- span_count: {len((record.get('traces') or '').strip().split(chr(10)))}\n"
+        f"- metric_count: {len(record.get('timeseries') or [])}\n"
+        f"- log_count: {len((record.get('logs') or '').strip().split(chr(10)))}\n"
+        "\nTraces:\n"
+        f"{                  record.get('traces') or ''}\n"
+        "\nMetrics:\n"
+        f"{record.get('metrics') or ''}\n"
+        "\nLogs:\n"
+        f"{record.get('logs') or ''}"
+    )
+    return fill_timeseries_placeholders(text, record.get("timeseries") or [])
+
+
+def build_prompt(
+    record: Mapping[str, Any],
+    guidance: str,
+    allowed_types: Sequence[str],
+    situation: str,
+    spec: PromptSpec,
+    library_block: str = "",
+    digest_block: str = "",
+    label_block: str = "",
+) -> str:
+    """Render one prompt. ``spec`` decides the order and the forced-select prefill."""
+    template = _select_template(label_block)
+    evidence = render_evidence_block(record)
+    task = template.replace(
+        "{anomaly_type_guidance}", guidance
+    ).replace(
+        "{allowed_anomaly_types}", "/".join(allowed_types)
+    ).replace(
+        "{situation}", situation
+    )
+
+    if spec.block_order == "cover":
+        body = _order_cover(task, evidence, library_block, digest_block, label_block)
+    elif spec.block_order == "eval":
+        body = _order_eval(
+            task, evidence, library_block, digest_block, label_block,
+            select_mode=spec.select_mode,
+            strategy_id=spec.strategy_id,
+            fallback_id=spec.fallback_id,
+        )
+    else:
+        raise ValueError(f"block_order must be one of {BLOCK_ORDERS}, got {spec.block_order!r}")
+    return body
+
+
+def _select_template(label_block: str) -> str:
+    """One template for every group; only the label block picks the S4 variant."""
+    return LIB_RATIONALE if label_block else LIB_INPUT
+
+
+def _fill_slots(
+    template: str,
+    library_block: str,
+    digest_block: str,
+    label_block: str,
+) -> str:
+    text = template
+    text = text.replace("{digest_block}", _digest_block(digest_block))
+    text = text.replace("{library_block}", library_block.strip())
+    text = text.replace("{label_block}", label_block.strip())
+    return _collapse_blank_runs(text)
+
+
+DIGEST_HEADING = (
+    "### Signal Summary\n"
+    "Computed deviations at the window minute, each with the evidence ID it comes from. "
+    "These are measurements, not conclusions."
+)
+
+
+def _digest_block(digest_block: str) -> str:
+    body = digest_block.strip()
+    if not body:
+        return ""
+    if body.startswith("###"):
+        return body
+    return f"{DIGEST_HEADING}\n{body}"
+
+
+def _collapse_blank_runs(text: str) -> str:
+    """Drop the empty slots so an absent block leaves no gap.
+
+    A group without a digest must not differ from a group with one by whitespace only,
+    otherwise the byte-diff assertion in the smoke check cannot be exact.
+    """
+    return re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
+
+
+def _order_eval(
+    task: str,
+    evidence: str,
+    library_block: str,
+    digest_block: str,
+    label_block: str,
+    select_mode: str,
+    strategy_id: str,
+    fallback_id: str,
+) -> str:
+    """Deployment order: task + guidance, digest, library, then evidence."""
+    head = _fill_slots(task, library_block, digest_block, label_block)
+    # The task template already ends with the output-format section; the evidence block
+    # is appended last so the long machine-rendered text never separates the request
+    # from the instructions.
+    text = f"{head}\n\n{_fill_slots(EVIDENCE_MARKER + chr(10) + evidence, '', '', '')}"
+    if select_mode == "forced" and strategy_id:
+        text = text.rstrip() + "\n\n" + LIB_FORCED_PREFILL.format(
+            strategy_id=strategy_id, fallback_id=fallback_id or strategy_id
+        )
+    elif select_mode not in SELECT_MODES:
+        raise ValueError(f"select_mode must be one of {SELECT_MODES}, got {select_mode!r}")
+    return text
+
+
+def _order_cover(
+    task: str,
+    evidence: str,
+    library_block: str,
+    digest_block: str,
+    label_block: str,
+) -> str:
+    """Coverage order: evidence first, then the instruction tail.
+
+    Only used for the coverage matrix. A cell measured here says "under the cover
+    shape, this strategy does/does not solve this sample" and must never be read as a
+    blind-solve result or an SFT result.
+    """
+    tail_start = task.index("### Strategy Selection") if "### Strategy Selection" in task else None
+    if tail_start is None:
+        head, tail = task, ""
+    else:
+        head, tail = task[:tail_start], task[tail_start:]
+    head = _fill_slots(head, "", "", "")
+    tail = _fill_slots(tail, library_block, digest_block, label_block)
+    return f"{head}\n\n{EVIDENCE_MARKER}\n{evidence}\n\n{tail}"
+
+
+def build_group_prompt(
+    group: str,
+    record: Mapping[str, Any],
+    guidance: str,
+    allowed_types: Sequence[str],
+    situation: str,
+    spec: PromptSpec,
+    library_text: str = "",
+    r0_text: str = "",
+    digest_text: str = "",
+) -> str:
+    """One of the five ablation groups. The only differences are the two blocks."""
+    if group not in ABLATION_GROUPS:
+        raise ValueError(f"group must be one of {ABLATION_GROUPS}, got {group!r}")
+    library_block = {
+        "A": r0_text,
+        "B": r0_text,
+        "C": library_text,
+        "D": library_text,
+        "E": LIB_EMPTY_LIBRARY,
+    }[group]
+    digest_block = {
+        "A": "",
+        "B": digest_text,
+        "C": "",
+        "D": digest_text,
+        "E": digest_text,
+    }[group]
+    return build_prompt(
+        record,
+        guidance,
+        allowed_types,
+        situation,
+        spec,
+        library_block=library_block,
+        digest_block=digest_block,
+    )
+
+
+def strip_controlled_blocks(
+    prompt: str,
+    library_texts: Any,
+    digest_text: str = "",
+) -> str:
+    """Remove every controlled block that could have been inserted.
+
+    ``library_texts`` may be one string or a list; the caller passes every library
+    rendering that occurs across the five groups (whole library, single R0 entry, the
+    explicit "none" block). Longer blocks go first because a single-entry block is a
+    line-for-line subset of the whole-library block. Whatever a given group did not
+    receive is simply absent, so the replace is a no-op for it.
+    """
+    candidates: List[str] = []
+    if isinstance(library_texts, str):
+        candidates = [library_texts]
+    else:
+        candidates = [text for text in library_texts if text]
+    candidates = [text for text in candidates if text and text.strip()]
+    candidates.sort(key=len, reverse=True)
+
+    text = prompt
+    for block in candidates:
+        text = text.replace(block.strip(), "")
+    if digest_text:
+        text = text.replace(digest_text.strip(), "")
+        if not digest_text.lstrip().startswith("###"):
+            text = text.replace(DIGEST_HEADING, "")
+    return _collapse_blank_runs(text)
+
+
+def assert_controlled(
+    prompts: Mapping[str, str],
+    library_text: str,
+    digest_text: str,
+    r0_text: str,
+    empty_library_text: str = "",
+) -> Dict[str, Any]:
+    """Verify the five group prompts differ only in the controlled blocks.
+
+    Called from the smoke check; returns the comparison so the report can print it
+    instead of asserting invisibly.
+    """
+    blocks = [library_text, r0_text, empty_library_text]
+    stripped = {
+        group: strip_controlled_blocks(prompt, blocks, digest_text)
+        for group, prompt in prompts.items()
+    }
+    reference = stripped.get("A", "")
+    mismatched = {
+        group: len(text) - len(reference)
+        for group, text in stripped.items()
+        if text != reference
+    }
+    return {
+        "identical_after_stripping": not mismatched,
+        "mismatched_groups": mismatched,
+        "reference_group": "A",
+        "note": (
+            "A and B render R0 only; C and D render the library; E renders neither. "
+            "After removing those blocks the five prompts must be byte-identical."
+        ),
+    }
+
+
+# The library pipeline uses the 4-class set so its numbers stay comparable with the
+# 4-class historical baseline (F1 0.7188 / P 0.6525).
+ALLOWED_ANOMALY_TYPES: Tuple[str, ...] = ("CPU", "MEMORY", "NETWORK", "DISK")
+SITUATION = "microservice"
+
+
+def assemble_guidance() -> str:
+    """K1 anomaly-type guidance, from the same specs the 4-class build uses."""
+    from helper.prompt import AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS
+    from helper.validate_context_evidence import build_anomaly_type_guidance
+
+    return build_anomaly_type_guidance(AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS)
+
+
+def prompt_cache_key(
+    spec: PromptSpec,
+    sample_id: str,
+    strategy_hash: str,
+    model_weight_hash: str,
+    system_prompt_hash: str,
+    decoding_config_hash: str,
+    seed: int,
+    dataset_split_hash: str,
+    parser_version: str,
+    evidence_order: str = "window_traces_metrics_logs",
+) -> str:
+    """The cache key: every input and execution condition, nothing else.
+
+    A cell may be reused only when all of these match. Adding a field is safe; leaving
+    one out silently mixes two different measurements -- the failure mode this key
+    exists to prevent.
+    """
+    payload = {
+        **spec.key_fields(),
+        "sample_id": sample_id,
+        "strategy_hash": strategy_hash,
+        "model_weight_hash": model_weight_hash,
+        "prompt_template_hash": spec.template_hash or template_hash(),
+        "system_prompt_hash": system_prompt_hash,
+        "evidence_order": evidence_order,
+        "decoding_config_hash": decoding_config_hash,
+        "seed": seed,
+        "dataset_split_hash": dataset_split_hash,
+        "parser_version": parser_version,
+    }
+    return hashlib.sha1(
+        json.dumps(payload, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Inspect the library prompt shapes.")
+    parser.add_argument("--show", action="store_true")
+    args = parser.parse_args()
+    if args.show:
+        print("templates: LIB_INPUT / LIB_INPUT_NO_LIBRARY / LIB_RATIONALE")
+        print(f"template_hash={template_hash()}")
+        print(f"block_orders={BLOCK_ORDERS} select_modes={SELECT_MODES} groups={ABLATION_GROUPS}")
+        sys.exit(0)
+    parser.error("give --show")

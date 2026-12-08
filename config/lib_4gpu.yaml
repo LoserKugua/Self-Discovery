@@ -1,0 +1,107 @@
+# Budget parameters for the Meta-CoT library pipeline, 4-GPU profile.
+# Selected by `library/profile.py`; never read directly by algorithms.
+# Only budget items live here. Operators, acceptance predicates and metric
+# definitions must stay identical across profiles.
+
+profile: 4gpu
+gpu_ids: [0, 1, 2, 3]        # fallback only; CUDA_VISIBLE_DEVICES / GPU_IDS win
+
+eg:
+  # Initial candidate set, not a conclusion: L0.2 only screens hard failures,
+  # whether a signal stays enabled is decided by the L0.4 downstream ablation.
+  signals_enabled: [node.M.cpu, node.M.mem, node.M.disk_io, node.M.latency,
+                    node.T.err_span, node.T.self_time, node.L.severity,
+                    edge.latency]
+  digest_max_lines: 6
+  digest_max_deviations: 3
+  signal_ablation: true
+  # "prev3" = compare the window minute with the 3 preceding points, which is what
+  # scripts/analysis/diagnose_self_disc_eval.py does for the surrounding window.
+  # "prev_all" = compare against every earlier point. Recorded in the report.
+  deviation_baseline: prev_all
+  weak_auc_margin_abs: 0.10   # |AUC - 0.5| below this marks a signal weak_univariate
+
+library:
+  max_strategies: 8
+  max_steps: 8
+  max_words_per_step: 8
+  prompt_token_budget: 1500
+  leave_one_out: true
+  mining_min_correct: 30      # a modality group below this is not mined
+
+coverage:
+  probe_size: 480
+  val_size: 360               # fixed for every profile, never shrunk
+  samples_per_cell: 2
+
+route:
+  prob_mode: unified
+  label_for_routing: ad_correct
+  tau_route: null
+  tau_grid: [0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50,
+             0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95]
+  k_fallback: 2
+  fallback_mode: candidate
+  abstain_fallback: G
+  global_entry_id: G
+  oof_folds: 5
+  distill_max_depth: 3
+  guard_min_trigger_rate: 0.01
+  guard_min_normal_precision: 0.95
+
+ablation:
+  groups: [A, B, C, D, E]
+  same_executor: true
+  same_decoding: true
+
+evolve:
+  operators: [add, merge, prune]
+  max_candidates_per_round: 6
+  t_max: 3
+  min_f1_gain_abs: 0.005
+  max_other_drop_abs: 0.005
+  bootstrap_samples: 1000
+  min_prob_gain: 0.8
+  merge_jaccard: 0.8
+  gap_share_max: 0.10
+  gap_oracle_max: 0.40
+  gap_kmeans_k: 8
+  gap_min_success_trajectories: 5
+
+gates:
+  h1_min_f1_gain_abs: 0.05
+  h2_min_f1_gain_abs: 0.02
+  h3_min_f1_gain_abs: 0.02
+  max_other_drop_abs: 0.005
+  min_prob_gain: 0.8
+  gate_b_test_tolerance_abs: 0.02
+  gate_b_min_precision: 0.60
+
+sft_data:
+  top_k_blind: 3
+  gt_repair_max: 1
+  target_integrity_checks: [format, evidence_id_exists, label_matches_gt,
+                            step_count_and_order, modality_metadata_consistency]
+  faithfulness_checks: false
+  record_source: true
+  min_target_ratio_abs: 0.6
+  max_gt_fallback_rate_abs: 0.6
+
+sft:
+  per_device_bs: 4
+  grad_accum: 1
+  max_length: 32768
+  epochs: 3
+
+outer:
+  rollout_n: 4
+  rollout_temperature: 1.0
+  max_rounds: 3
+  no_accept_patience: 2
+
+eval:
+  batch_size: 128
+  temperature: 1.0
+  top_p: 0.95
+  max_tokens: 16000
+  max_model_len: 65536
