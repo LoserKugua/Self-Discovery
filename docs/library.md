@@ -1,0 +1,234 @@
+# Meta-CoT 库（P0 lite）
+
+本文说明库版流水线的结构、参数和产物。运行命令见 [run.md](run.md)，数据布局见 [data.md](data.md)，方法推导见 [method.md](method.md)。
+
+P0 lite 的目标只有一个：在训练之前，用 `D_val` 上的四元组比较回答三个问题——库有没有信息增量（H1）、路由能不能学到（H2）、增益是否来自库而不是 digest（H3）。三个问题都在 `Gate A` 判定，`Gate A` 不过就不该花 20 小时做 SFT。
+
+---
+
+## 1. 与 7 阶段 pipeline 的关系
+
+库版是一条**独立流水线**，从已有的 `context_evidence` 与 rollouts 开始，不重跑数据准备：
+
+```bash
+bash scripts/pipeline/aiops2022_library_pipeline.sh
+```
+
+| 阶段 | 内容 | 产物 | 开关 |
+|---|---|---|---|
+| 0 | profile 检测 + 依赖检查 + 划分一致性（硬门） | `split_manifest.json`、`split_check.md` | 不通过直接退出 |
+| 0.5 | 算法级验收 V1–V6 回放 | `checks/v*.md` | `SKIP_VALIDATION` |
+| 1 | EG-lite + 信号效用 | `eg.jsonl`、`signal_report.{json,md}` | `SKIP_EG` / `FORCE_EG` |
+| 2 | 步骤类型化 + 初始库 L0 | `typed_rollouts.jsonl`、`library_it0.json` | `SKIP_LIB` / `FORCE_LIB` |
+| 3 | 覆盖矩阵 + 路由 + 规则 | `coverage_{probe,val}.jsonl`、`router.json`、`rules.json` | `SKIP_COVER` / `FORCE_COVER` |
+| 4 | S4 训练数据（盲解 + GT 兜底） | `sft_train.jsonl`、`sft_stats.json` | `SKIP_SFTDATA` |
+| 5 | S5 LoRA SFT + merge | checkpoint | `SKIP_SFT` |
+| 5.5 | 构建库版评测集 | `*_lib_{split}_{hash8}.jsonl` | `FORCE_EVALDATA` |
+| 6 | `D_val` 评测（`forced` + `self`） | `preds.jsonl`、`metrics.json` | `SKIP_VAL_EVAL` |
+| 7 | 外循环 C | `evolve_log.jsonl` | `SKIP_OUTER` / `ROUNDS` |
+| 8 | 报告 → Gate B | `report.md` | — |
+| 9 | 最终测试集评测，**整轮只跑一次** | `test_metrics.json` | `FINAL_TEST=1` |
+
+`DRY_RUN=1` 走 20 样本、`MAX_STEPS=5`、单卡可跑，用来校准吞吐。
+
+---
+
+## 2. Profile
+
+两套预算参数在 `config/lib_2gpu.yaml` 与 `config/lib_4gpu.yaml`，代码里不出现与卡数相关的硬编码。
+
+```bash
+python -m library.profile            # 打印生效 profile 与关键参数
+python -m library.profile --print    # 只输出 profile 名，供 pipeline 捕获
+python -m library.profile --dump results/lib/r0/run_meta.json
+```
+
+检测优先级：`--profile` > `LIB_PROFILE` > `CUDA_VISIBLE_DEVICES` 里的设备数 > `config/datagen_config.yaml: num_gpus`。
+
+| 参数 | 4gpu | 2gpu |
+|---|---|---|
+| `coverage.probe_size` | 480 | 240 |
+| `coverage.samples_per_cell` | 1 | 1 |
+| `coverage.val_size` | 360 | 360（不缩） |
+| `sft.per_device_bs × grad_accum` | 4 × 1 | 1 × 8 |
+| global batch | 16 | 16 |
+| `sft_data.top_k_blind` | 3 | 2 |
+| `outer.rollout_n` / `max_rounds` | 4 / 3 | 2 / 2 |
+| `evolve.max_candidates_per_round` / `t_max` | 6 / 3 | 4 / 2 |
+
+**global batch 两套必须一致**：它改变优化过程，不是吞吐差异。profile 只改预算，算子集合、接受谓词、指标定义在两套 profile 下逐字相同，否则 2 卡结论不能与 4 卡互相印证。
+
+`cpu` profile 只放行阶段 0、0.5、1 和报告渲染；碰到需要生成的阶段立即非零退出。
+
+### 2.1 覆盖矩阵用 temperature 0
+
+`coverage.samples_per_cell` 默认 1，`coverage.temperature` 默认 0.0。矩阵问的是确定性问题：「这条 strategy 能不能解对这个样本」。温度为 0 时多采一次得到完全相同的输出，多采只花时间不提供信息。格子级噪声由配对分层 bootstrap 处理，不靠重复采样。
+
+`eval.temperature` 仍是 1.0，只用于 SFT 后的评测，与矩阵无关；两者是不同的键，不能互相顶替。
+
+---
+
+## 3. 划分与不变量
+
+`python -m library.split` 从训练池切 `D_val`，再从 `D_tr` 抽 `D_probe`：
+
+| 集合 | 规模 | 与其它集合的关系 |
+|---|---|---|
+| `train_pool` | 1800（1000 NORMAL + 4×200） | = `D_tr ⊎ D_val` |
+| `D_tr` | 1440（800 + 4×160） | ⊃ `D_probe` |
+| `D_probe` | 480（2 卡取 240） | ⊆ `D_tr`，不是独立集 |
+| `D_val` | 360（200 + 4×40） | ⊂ `train_pool`，与 `D_tr` 互斥 |
+| `D_test` | 972（857 负 / 115 正） | 与 `train_pool` 整体互斥 |
+
+`scripts/checks/check_split_manifest.py` 跑 20 条硬门：互斥、包含、每层数量、rollouts 可归位、无 `POD_FAILURE`、一个样本只对应一个日期和一个 rollout 文件、`w` 唯一。
+
+**`sample_id`**：现有划分没有 id 字段。`sample_id = hash(window_start, traces)`。`window_start` 在 1800 行里有 1 个重复，渲染出的 trace 块把那一对分开，因此拼接后唯一。
+
+**加权 `w`**：只由 `D_test` 实测标签算一次，`w = 857 / 115 = 7.452174`，写进 `split_manifest.json`。全流程只有这一个 `w`；`D_val` 用同一个，历史基线也用同一个重算。
+
+---
+
+## 4. 数据使用纪律
+
+| 工作 | 只用 | 标签 |
+|---|---|---|
+| 覆盖矩阵 `S[m,x]` | `D_probe ∪ D_val` | 允许（打分需要） |
+| 拟合路由 / 校准 / 阈值 / 规则 | `D_probe`，5 折 OOF | 允许 |
+| 选 best-single `R0` | `D_probe`，选定后冻结 | 允许 |
+| SFT 的 `[Select]` 标签 | `D_tr \ D_probe` | 用冻结路由的样本外预测，不读标签 |
+| H1/H2/H3 判定 | `D_val` | 只作接受/拒绝 |
+| 测试集 | 最终 checkpoint 定稿后一次 | — |
+
+代码里不是靠人记：
+- `knowledge.eg_lite.assert_no_val` / `assert_no_test` 在每个拟合入口调用。
+- `library.coverage.load_coverage(allow_val=False)` 读拟合用表时断言不含 `val`。
+- `library.enforce.TestEvalGuard` 要求 `FINAL_TEST=1`，并把 `test_eval_calls` 累加进 `run_meta.json`，第三次调用直接报错。
+- `scripts/checks/check_lib_smoke.py` 静态解析 AST，禁止 `J` / `J_val` / `delta_J` / `objective` 这些标识符，并禁止 `library/`、`knowledge/`、`models/` 从 `scripts/analysis` 导入。
+
+---
+
+## 5. 指标
+
+四元组 `(ad_f1, ad_acc, ati_acc, ati_macro_f1)`，0–1 存储，报告展示时乘 100 变百分点。
+
+- **主口径不加权**：`ad_f1` / `ad_acc` 在完整 split（含 NORMAL）上算，与 `utils/metrics.compute_binary_classification_metrics` 逐位一致，`library/metrics.py` 在非加权分支里断言这一点。
+- **副口径加权**：NORMAL 样本的计数乘 `w`，只影响 FP 与 acc，不进任何 gate。
+- `ati_acc` / `ati_macro_f1` 只在真实异常子集上算，4 类各一个 F1 再算术平均，缺席的类计 0 而不是跳过。
+
+多候选不做加权和：先用接受谓词过滤，再在合格集上做四维 Pareto，唯一非支配者胜出；多个互不支配时按「`ati_macro_f1` 高 → `ad_f1` 高 → OOF AUC 高 → 改动小 → 否则拒绝」排序，绝不随机。
+
+---
+
+## 6. 信号与 EG-lite
+
+八个信号，可逐个开关（`eg.signals_enabled`）：
+
+| 信号 | 来源 | 进 `sig` 的维度 |
+|---|---|---|
+| `node.M.cpu` / `mem` / `disk_io` / `latency` | 指标时序 | 最大相对偏离 + robust z |
+| `node.T.err_span` | trace `status_code` | 错误 span 占比与计数 |
+| `node.T.self_time` | `duration_ms` 减去直接子 span | self-time / 窗口 p95 |
+| `node.L.severity` | 日志级别与关键词 | 错误计数与关键词命中 |
+| `edge.latency` | istio `request_duration_*` 的 source/destination 对 | 最大边时延偏离 |
+
+**时间口径**：窗口自己那一分钟对**之前各点**的中位数与总体标准差，`eg.deviation_baseline: prev_all`。这一口径与 `scripts/analysis/diagnose_self_disc_eval.py` 的 `peak_zscore` / `peak_relative_change` 一致。改成 `prev3` 只需改配置，报告里必须标注用的是哪个。
+
+**两处必须知道的数据格式**：证据里同时有两种指标行。分组行是 `values={M00 a: <ts><ts/>; M01 b: <ts><ts/>}`，单行是 `values=<ts><ts/>`，且单行的前缀是 `timestamp=` 而不是 `timestamps=`。只解析分组行会静默丢掉全部 container CPU / system.load / disk 行，并且因为占位符游标推进不足，后面所有序列都会错位。解析后 `timeseries` 长度必须与序列数一致，这是 V1 的检查项之一。
+
+**digest**：≤6 行，带 ID。槽位固定：top-3 指标偏离 → top-1 边时延 → top-1 self-time（仅当 ≥1.5 倍 p95）→ 错误计数。digest 里出现的每个 ID 都必须能在证据里查到，否则该行被丢弃。
+
+`node.T.self_time` 引用的是提示里渲染出来的 `[T07]` 标签，不是行内的十六进制 `span_id`。后者不可引用，引用它就是伪造 ID。
+
+---
+
+## 7. 五种消融（H3）
+
+五组只差两个受控块：`digest_block` 和 `library_block`。
+
+| 组 | strategy 块 | digest | 差值含义 |
+|---|---|---|---|
+| A | 只有 R0 | 无 | 参照 |
+| B | 只有 R0 | 有 | `B − A` = digest 贡献 |
+| C | 整库 + 路由 | 无 | `C − A` = 库贡献 |
+| D | 整库 + 路由 | 有 | 完整方案 |
+| E | 显式「无策略」块 | 有 | `D − E` = H3 |
+
+五组**全部实跑**，A 与 C 不查 `S` 矩阵：矩阵是 `cover` 形态（evidence 在前、库在后、预填）的产物，与消融组的 `eval` 形态不同源，拿它当 A/C 的结果会同时破坏「同一执行器」和「同一 prompt 形态」。
+
+`library/prompts.py:assert_controlled` 在剥掉两个受控块后要求五组逐字节相同；`check_lib_smoke.py` 每次跑这条断言。E 组拿到的不是空字符串，而是显式的 `LIB_EMPTY_LIBRARY` 块，因为「没有策略」本身也是受控变量的一部分。
+
+归因规则：库的净贡献看 `C − A` 与 `D − E`，digest 的净贡献看 `B − A` 与 `E − A`。**`D − A` 不得报成「库的效果」**。
+
+---
+
+## 8. 路由
+
+`p_m(x) = P(ad_correct | x, m)`，K 个 head 共享一层表示，各自独立 sigmoid。不用 softmax：一个样本可能被多条 strategy 同时解对，也可能一条都解不对，`Σ p = 1` 与任务不符。ATI 另设 K 个 head，只供报告。
+
+分支定义，三者互斥：
+
+1. `normal_guard` 命中 → `guard`，不选 strategy，不计入 abstain。
+2. 否则算全部 `p_m`，`p* = max`。`p* < τ_route` → `abstain`，兜底是固定的 `G`。
+3. 否则 `primary = argmax`，`fallback` 取次高项，**只记录不切换**。
+
+`τ_route` 只在 `D_probe` 的 OOF 概率上扫：先保留两个 acc 都不低于 `τ=0` 参照点 0.005 的 τ，再取 `ati_macro_f1` 最大者，平局取更大的 τ；合格集为空则记 `tau_route=none`，本轮不启用 abstain。
+
+`normal_guard` 只在 `D_probe` 上按「触发率 ≥ 1%」的分位点拟合，且 `P(NORMAL | 触发) ≥ 0.95` 才入库。阈值只取两个不同取值之间的边界：切在一组相同值中间时，`<= threshold` 会命中整组，实际触发率远大于切点位置暗示的值。
+
+---
+
+## 9. 产物
+
+```
+results/lib/r{r}/
+├── run_meta.json          profile、git sha、最终 checkpoint 与库 hash、test_eval_calls、w
+├── split_manifest.json    sample_id / date / type / split / rollout
+├── split_check.md         20 条硬门
+├── eg.jsonl               sig + digest 源
+├── signal_report.{json,md} 两阶段信号效用
+├── typed_rollouts.jsonl   步骤模态标注
+├── typing_report.json
+├── library_it{t}.json     库（含 hash）
+├── library_it{t}_rendered.txt
+├── coverage_{probe,val}.jsonl
+├── coverage_{probe,val}_summary.json
+├── router.json            heads + guard + τ
+├── rules.json / rules_audit.md
+├── r0_choice.json         冻结的 best-single
+├── ablation.json          A–E 四元组
+├── evolve_log.jsonl
+├── sft_train.jsonl / sft_stats.json
+├── preds*.jsonl / bootstrap.json / metrics.json
+├── report.md
+└── checks/v*.md
+```
+
+**覆盖矩阵缓存键**覆盖全部输入与执行条件：`strategy_hash`、`sample_id`、`model_weight_hash`、`prompt_template_hash`、`system_prompt_hash`、`evidence_order`、`digest_version`、`library_version`、`decoding_config_hash`、`seed`、`dataset_split_hash`、`parser_version`、`block_order`、`select_mode`。任一项不同就不复用。
+
+**库版评测集文件名必须带 `library_hash`**（`..._lib_{split}_{hash8}.jsonl`），否则无法从数字指回具体库。
+
+---
+
+## 10. P0 的验证边界
+
+P0 只验证「库 + 路由 + 数据闭环能不能涨预测指标」。**不验证**：
+
+- 推理忠实性。规则只有 `normal_guard` 与 `applicability`，步骤只有模态粗分类。S4 的校验只用于构造可信训练目标。代码里不存在 `[Verify]` 块、必要规则校验或引用一致性打分。
+- 「深度 / 层」。`d` 固定为 1，签名只用第 1 步模态。
+- 「知识约束」的价值。没有 necessary / discriminative，编辑前没有任何 EG 谓词静态检查。
+- 推理时 Switch。只记录候选 fallback，只报离线 fallback oracle 增益。
+- S0 自拟计划。lite 不存在这个数据源。
+- contam 两版。`w` 只有一个。
+
+报告必须逐条写明这些边界。NG 项之外的结论不写。
+
+---
+
+## 11. 已知偏离与理由
+
+| 偏离 | 理由 | 记录位置 |
+|---|---|---|
+| `coverage.samples_per_cell=1` + `temperature=0` | 温度为 0 时重复采样得到相同输出，不提供信息；格子噪声交给分层 bootstrap | 本节 + `coverage_*_summary.json` |
+| 覆盖矩阵预填退化为指令约束 | 提示词末尾的 `[Select]` 只是文本，不是 assistant 预填，模型不会照抄。覆盖率只看「这条 strategy 能否解对」，不受影响；`prefill_miss` 如实记录 | `coverage_*_summary.json` 的 `prefill_miss_rate` |
+| `G` 的 9 步折成 8 步 | 现有全局 meta-cot 是 9 步，超过 8 步上限。`G` 必须与历史基线可比，因此把相邻的核查步骤合并，而不是删内容 | `library_stats.json` |
+| `validation_llm_path` 指向不存在的 122B | 122B 只用于阶段 ② 的证据一致性校验，该产物已有缓存；库版流水线不重跑数据准备 | `run_meta.json` 的 `model_paths` |

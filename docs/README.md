@@ -11,7 +11,8 @@ Self-Discovery 用同一个 LLM 完成三件事：从遥测证据中**自己采�
 | [method.md](method.md) | 方法原理、每一步的代码位置、扩展方式 | 改方法 / 写论文 |
 | [data.md](data.md) | 数据目录、文件格式、模式矩阵、预处理 | 找文件 / 加数据集 |
 | [operations.md](operations.md) | 排错、资产保留、缩容、恢复、案例分析 | 出问题 / 收尾 |
-| [analysis/](analysis/) | 2022 四分类与 POD_FAILURE 的实测报告 | 想复现分析结论 |
+| [library.md](library.md) | Meta-CoT 库（P0 lite）：profile、划分、指标、消融、产物、验证边界 | 跑库版流水线 / 改库方法 |
+| [analysis/](analysis/) | 2022 四分类、POD_FAILURE 与 P0 lite Gate A 的实测报告 | 想复现分析结论 |
 
 ---
 
@@ -113,12 +114,16 @@ Self-Discovery/
 | `scripts/data/pick_dataset_file.py` | 按标签集合挑选正确的 dataset 文件，避免误用旧 5 分类文件 |
 | `scripts/analysis/inspect_discovery_failures.py` | 查看 discovery 失败样本的原始输出、失败原因直方图 |
 | `scripts/analysis/diagnose_self_disc_eval.py` | 从 `generated_answer.json` 分层诊断格式、预测、证据问题 |
+| `scripts/checks/check_split_manifest.py` | 库版阶段 0 硬门：四个集合的互斥/包含、每层数量、rollouts 归位、`w` 唯一 |
+| `scripts/checks/check_lib_smoke.py` | 库版冒烟：禁标量目标的 AST 检查、五组受控 prompt、划分守卫、测试集守卫 |
+| `scripts/checks/lib_validation.py` | 算法级验收 V1–V6 |
 
 ### 运行与收尾
 
 | 脚本 | 用途 |
 |---|---|
 | `scripts/pipeline/*.sh` | 端到端流水线，7 阶段自动跳过已完成产物 |
+| `scripts/pipeline/aiops2022_library_pipeline.sh` | 库版流水线（阶段 0–9，Gate A 之前不训练） |
 | `scripts/lora/Qwen3.5-9B-swift-*.sh` | 单数据集 LoRA SFT |
 | `scripts/eval/run_eval.sh` | `<tag> <mode>` → 测试集/模型/输出目录 |
 | `scripts/maintenance/archive_and_shrink.sh` | 打包不可再生资产、清理可重建大件、算缩容容量 |

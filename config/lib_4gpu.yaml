@@ -32,7 +32,11 @@ library:
 coverage:
   probe_size: 480
   val_size: 360               # fixed for every profile, never shrunk
-  samples_per_cell: 2
+  samples_per_cell: 1
+  # The matrix asks a deterministic question: "does this strategy solve this sample".
+  # With temperature 0 a second sample would be identical, so extra seeds only buy
+  # runtime. Cell noise is handled by the stratified bootstrap instead.
+  temperature: 0.0
 
 route:
   prob_mode: unified

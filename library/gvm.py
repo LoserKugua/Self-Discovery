@@ -658,8 +658,42 @@ def cluster_cot_path_embeddings(
     return [int(label) for label in best_labels], best_k, best_score
 
 # ---- parse_optimized_pattern : models/build_ad_llm_self_discovery_dataset.py:963-997 (verbatim) ----
+def strip_think_chain(text: Any) -> str:
+    """Drop every thinking flavour the 9B model actually emits before parsing.
+
+    Three shapes occur in practice and only the first was handled:
+    ``</think>tail``, a closed `` thinking... response`` block followed by the answer, and an
+    unclosed ``Thinking Process:`` heading whose prose continues until the first real
+    ``1. Pattern Summary`` heading. Without the last two the parser reads the model's own
+    outline of the answer, which is what produced "invalid optimized-pattern section
+    structure" on every mining attempt.
+    """
+    normalized = "" if text is None else str(text)
+    normalized = re.sub(r"</think>", "\n", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(
+        r"<(think|thinking|reasoning)>.*?</\1>", "\n", normalized,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    normalized = re.sub(r"<(think|thinking|reasoning)>", "\n", normalized, flags=re.IGNORECASE)
+
+    # An unreleased thinking block: keep everything from the LAST Pattern Summary heading
+    # onwards, because the model's outline appears earlier in the same block.
+    headings = list(
+        re.finditer(
+            r"(?im)^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?[ \t]*1\.?[ \t]*"
+            r"(?:\*\*)?[ \t]*Pattern[ \t]+Summary",
+            normalized,
+        )
+    )
+    if len(headings) > 1:
+        normalized = normalized[headings[-1].start():]
+    elif headings:
+        normalized = normalized[headings[0].start():]
+    return normalized.strip()
+
+
 def parse_optimized_pattern(text: Any) -> ParsedOptimizedPattern:
-    normalized = strip_qwen_think_prefix(text)
+    normalized = strip_think_chain(text)
     contents = extract_numbered_sections(
         normalized,
         PATTERN_SECTION_PATTERN,
@@ -898,6 +932,28 @@ def _last_token_pool(last_hidden_states: Any, attention_mask: Any) -> Any:
     return last_hidden_states[batch_indices, sequence_lengths]
 
 
+def closed_think_template(model_path: str) -> str:
+    """The model's own chat template, patched to pre-fill an empty thinking block.
+
+    Qwen3.5's template emits ``<think>\n`` whenever ``enable_thinking`` is not explicitly
+    false, and the client cannot pass template variables. For a format-following task the
+    reasoning block buys nothing and costs the whole generation budget -- a 4096-token
+    cap was consumed entirely by "Thinking Process:" on every mining attempt, leaving no
+    answer to parse. Rewriting the template's condition makes it emit the closed block
+    instead, which is the same thing ``enable_thinking=false`` does, without changing the
+    client or the checkpoint.
+    """
+    path = pathlib.Path(model_path) / "chat_template.jinja"
+    if not path.exists():
+        return ""
+    template = path.read_text(encoding="utf-8")
+    patched = template.replace(
+        "{%- if enable_thinking is defined and enable_thinking is false %}",
+        "{%- if true %}",
+    )
+    return patched if patched != template else ""
+
+
 # --------------------------------------------------------------------------- #
 # library entry point
 # --------------------------------------------------------------------------- #
@@ -921,29 +977,36 @@ class MinedPattern:
 
 LIB_PATTERN_MINING_PROMPT = """You are an expert in AIOps anomaly reasoning. Analyze the following representative CoT paths drawn from one group of trajectories and abstract a single improved reasoning path for anomaly detection and anomaly type identification.
 
-These paths were selected because they share the same first-step evidence modality ({group_key}) and most of them reach the correct conclusion.
-
-Representative CoT paths:
+### Group
+- Evidence modality of the first step: {group_key} (L = logs, T = traces, M = metrics)
+- Trajectories in this group: {n_trajectories}
+- Trajectories that reached the correct conclusion: {n_correct}
+- Scoring: 1.0 = detection and type correct; 0.5 = detection correct but type incorrect; 0.0 = detection incorrect.
+- Representative CoT Paths, numbered as `(1)`, `(2)`, and so on:
 {representative_paths}
 
-Group statistics:
-- trajectories in group: {n_trajectories}
-- trajectories that reached the correct conclusion: {n_correct}
+### Analysis & Output
+Use exactly these three sections and do not add other sections.
 
-Output exactly the three sections below and nothing else:
-1. Pattern Summary
-[one paragraph: what these paths have in common and what makes them work]
-2. Performance Assessment
-[one paragraph: where this pattern is reliable and where it fails]
-3. Optimized Path
-Best Path: [step 1] -> [step 2] -> ... -> [final step]
-Improvement Logic: [one sentence explaining why this ordering is better]
-Applicability: [one sentence stating the evidence condition under which this path applies]
+#### 1. Pattern Summary
+- Core Logic: [One sentence describing the common reasoning approach across the representative paths.]
+- Key Steps: [The most important recurring steps in the representative paths.]
 
-Rules for the Best Path:
-- 3 to {max_steps} steps, each separated by " -> ".
-- Each step is at most {max_words} words and contains no brackets, no ellipses, no IDs, and no numbers copied from the examples.
-- Keep the steps generic enough to apply to unseen windows.
+#### 2. Performance Assessment
+- Why it works: [What makes this pattern reach the correct conclusion.]
+- Limitations: [Main weaknesses and the windows where this order would fail.]
+
+#### 3. Optimized Path
+- Best Path (each step <= {max_words} words): [Step 1 -> Step 2 -> ... -> Step k]
+- The first step must be the operation that reads {group_key} evidence, because that is what defines this group.
+- Improvement Logic: [How the optimized path addresses the identified limitations.]
+- Applicability: [One sentence naming the evidence condition under which this path applies.]
+
+### Requirements
+- Output exactly one Best Path, with {min_steps} to {max_steps} steps.
+- Preserve distinct reasoning operations as separate steps.
+- Do not include the final anomaly decision or type as a path step.
+- Keep every step within {max_words} words, with no brackets, no ellipses, and no evidence IDs.
 """
 
 
@@ -954,6 +1017,7 @@ def build_library_mining_prompt(
     n_correct: int,
     max_steps: int = 8,
     max_words: int = 8,
+    min_steps: int = 3,
 ) -> str:
     rendered = "\n".join(
         f"({index}) {path}" for index, path in enumerate(representative_paths, start=1)
@@ -965,6 +1029,7 @@ def build_library_mining_prompt(
         n_correct=n_correct,
         max_steps=max_steps,
         max_words=max_words,
+        min_steps=min_steps,
     )
 
 
@@ -999,8 +1064,8 @@ def mine_group(
     embedding_model_path: str = "LLMs/Qwen3-Embedding-8B",
     max_steps: int = 8,
     max_words: int = 8,
-    temperature: float = 0.6,
-    max_new_tokens: int = 2048,
+    temperature: float = 0.7,
+    max_new_tokens: int = 4096,
     max_attempts: int = 3,
     min_k: int = 2,
     max_k: int = 8,
@@ -1061,8 +1126,6 @@ def mine_group(
         max_words=max_words,
     )
 
-    from utils.llm_utils import build_sampling_params
-
     failure = "unknown validation failure"
     raw = ""
     for attempt in range(max_attempts + 1):
@@ -1107,6 +1170,33 @@ def _cluster_summary(selection: CotClusterSelection) -> str:
         f"C{stat.cluster_id} n={stat.size} posterior={stat.posterior_mean:.3f} "
         f"lcb={stat.lcb:.3f} quota={stat.quota}"
         for stat in selection.clusters
+    )
+
+
+def build_sampling_params(
+    candidate_count: int,
+    temperature: float,
+    top_p: float = 0.95,
+    max_tokens: Optional[int] = None,
+) -> Any:
+    """vLLM SamplingParams builder, moved alongside the mining entry point.
+
+    Lives here rather than in ``utils/llm_utils`` because the self-discovery builder
+    defines it locally and the library path must not import a 3000-line module to get
+    one constructor.
+    """
+    from vllm import SamplingParams
+
+    from utils.llm_utils import MAX_GENERATION_TOKENS
+
+    requested = int(max_tokens or MAX_GENERATION_TOKENS)
+    return SamplingParams(
+        temperature=temperature,
+        top_p=top_p,
+        max_tokens=min(requested, int(MAX_GENERATION_TOKENS)),
+        stop_token_ids=[151643, 151645],
+        stop=["<|endoftext|>", "<|im_end|>"],
+        n=candidate_count,
     )
 
 

@@ -1,0 +1,438 @@
+"""Driver for the coverage matrix and the five-group ablation.
+
+The matrix code in :mod:`library.coverage` is GPU-free on purpose. This module is the
+part that renders prompts, runs the executor and writes the artifacts, so the scoring
+rules stay testable without a model.
+
+Two prompt shapes, never interchangeable:
+
+``cover``  evidence first, library last. Forced selection, ``samples_per_cell`` seeds.
+           Used only for the coverage matrix.
+``eval``   task + K1 + digest + library + evidence. Used for the ablation, the blind
+           solve, the SFT targets and every evaluation.
+
+The cache key includes ``block_order`` and ``select_mode``, so a cell measured under one
+shape is never reused for the other.
+
+    python -m library.coverage_runner --stage cover --profile 2gpu
+    python -m library.coverage_runner --stage ablation --profile 2gpu
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import sys
+import time
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from library.prompts import (  # noqa: E402
+    ABLATION_GROUPS,
+    ALLOWED_ANOMALY_TYPES,
+    SITUATION,
+    PromptSpec,
+    assemble_guidance,
+    build_group_prompt,
+    build_prompt,
+    prompt_cache_key,
+    template_hash,
+)
+from library.strategy import Library, GLOBAL_ENTRY_ID  # noqa: E402
+
+
+@dataclass
+class PromptBuilder:
+    """Renders one coverage cell. Exposes ``spec_for`` so the key and prompt agree."""
+
+    block_order: str
+    select_mode: str
+    template_hash: str
+    library_hash: str
+    library_version: int
+    digest_version: str
+    guidance: str
+    allowed_types: Sequence[str]
+    situation: str
+    records: Dict[str, Mapping[str, Any]]
+    digests: Dict[str, str]
+
+    def spec_for(self, strategy: Any, seed: int) -> PromptSpec:
+        return PromptSpec(
+            block_order=self.block_order,
+            select_mode=self.select_mode,
+            strategy_id=strategy.strategy_id,
+            fallback_id=GLOBAL_ENTRY_ID,
+            template_hash=self.template_hash,
+            library_hash=self.library_hash,
+            library_version=self.library_version,
+            digest_version=self.digest_version,
+        )
+
+    def build(self, sample: Mapping[str, Any], strategy: Any, seed: int) -> str:
+        """One forced-strategy prompt under the cover shape.
+
+        Per Implement.md, the cover shape puts the evidence first and the library after it,
+        so every strategy of one sample shares a prefix and the vLLM prefix cache works.
+        The digest is included: without it the cover shape would measure a different prompt
+        from the one group D uses, and the matrix would not describe the deployed system.
+        """
+        sample_id = str(sample.get("sample_id") or "")
+        record = self.records[sample_id]
+        single = (
+            "### Candidate Analysis Strategies\n"
+            f"- {strategy.strategy_id} ({strategy.name})\n"
+            f"  applies when: {strategy.applicability}\n"
+            + "\n".join(
+                f"  {step.index + 1}. {step.render()}" for step in strategy.steps
+            )
+            + f"\n\nYou are being evaluated on strategy {strategy.strategy_id}. "
+            f"Instantiate exactly these steps in this order before concluding, and cite "
+            f"the evidence IDs each step reads."
+        )
+        return build_prompt(
+            record,
+            self.guidance,
+            self.allowed_types,
+            self.situation,
+            self.spec_for(strategy, seed),
+            library_block=single,
+            digest_block=self.digests.get(sample_id, ""),
+        )
+
+
+def load_inputs(run_dir: pathlib.Path) -> Tuple[Library, Dict[str, Mapping[str, Any]], Dict[str, str], Dict[str, str]]:
+    """Library, raw evidence records, rendered digests and signatures, all by sample_id."""
+    from knowledge.eg_lite import EvidenceGraph, _default_evidence_path, load_records, render_digest
+
+    library = Library.load(run_dir / "library_it0.json")
+    records = {
+        str(record.get("window_start")): record
+        for record in load_records(_default_evidence_path("aiops2022", "train"), "train")
+    }
+    by_start: Dict[str, Mapping[str, Any]] = {}
+    digests: Dict[str, str] = {}
+    signatures: Dict[str, Sequence[float]] = {}
+    with (run_dir / "eg.jsonl").open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            graph = EvidenceGraph.from_dict(json.loads(line))
+            by_start[graph.sample_id] = graph
+    return library, by_start, digests, signatures
+
+
+def build_sample_index(run_dir: pathlib.Path) -> Dict[str, Mapping[str, Any]]:
+    """``sample_id -> context-evidence record`` for every row of the training pool."""
+    from knowledge.eg_lite import (
+        _default_evidence_path,
+        build_eg,
+        load_records,
+        sample_id_for,
+    )
+    from knowledge.signals import EgConfig, available_signals
+
+    config = EgConfig(signals_enabled=available_signals())
+    index: Dict[str, Mapping[str, Any]] = {}
+    for record in load_records(_default_evidence_path("aiops2022", "train"), "train"):
+        index[sample_id_for(record)] = record
+    return index
+
+
+def run_cover(
+    run_dir: pathlib.Path,
+    profile: Any,
+    split: str = "probe",
+    limit: int = 0,
+    dry_run: bool = False,
+    executor_config: Any = None,
+) -> Dict[str, Any]:
+    """Fill the coverage matrix for one split."""
+    from knowledge.eg_lite import EvidenceGraph, eg_config_from_profile, render_digest
+    from library.coverage import summarize, write_coverage
+    from library.split import SplitManifest
+
+    library, graphs, _, _ = load_inputs(run_dir)
+    eg_config = eg_config_from_profile(profile)
+    index = build_sample_index(run_dir)
+    manifest = SplitManifest.load(run_dir / "split_manifest.json")
+
+    if split == "probe":
+        entries = manifest.probe_entries()[: int(profile.get("coverage.probe_size"))]
+    elif split == "val":
+        entries = manifest.by_split("val")
+    else:
+        entries = manifest.by_split("test")
+    if limit:
+        entries = entries[:limit]
+
+    samples = []
+    digests: Dict[str, str] = {}
+    for entry in entries:
+        record = index.get(entry.sample_id)
+        if record is None:
+            continue
+        samples.append(
+            {
+                "sample_id": entry.sample_id,
+                "gt_is_anomaly": entry.label_has_anomaly,
+                "gt_type": entry.anomaly_type,
+                "split": split,
+            }
+        )
+        digests[entry.sample_id] = render_digest(
+            EvidenceGraph.from_dict(graphs[entry.sample_id].to_dict()), eg_config
+        )
+
+    seeds = range(int(profile.get("coverage.samples_per_cell") or 1))
+    builder = PromptBuilder(
+        block_order="cover",
+        select_mode="forced",
+        template_hash=template_hash(),
+        library_hash=library.hash(),
+        library_version=library.version,
+        digest_version=library.digest_version,
+        guidance=assemble_guidance(),
+        allowed_types=ALLOWED_ANOMALY_TYPES,
+        situation=SITUATION,
+        records=index,
+        digests=digests,
+    )
+    cells = len(samples) * len(library.strategies) * len(seeds)
+    print(
+        f"[cover] split={split} samples={len(samples)} strategies={len(library.strategies)} "
+        f"seeds={list(seeds)} cells={cells}"
+    )
+    out = run_dir / f"coverage_{split}.jsonl"
+    if dry_run:
+        sample_prompt = builder.build(samples[0], library.strategies[0], 0)
+        print(f"[cover] dry run: first prompt is {len(sample_prompt)} chars")
+        return {"cells": cells, "dry_run": True}
+
+    from library.coverage import evaluate
+    from library.prompts import PromptSpec
+
+    executor = _make_executor(profile, executor_config)
+    started = time.time()
+    try:
+        run = evaluate(
+            samples=samples,
+            library=library,
+            split=split,
+            prompt_builder=builder,
+            executor=executor,
+            cfg={"dataset_split_hash": manifest.seed},
+            seeds=tuple(seeds),
+            cache_path=out,
+        )
+    finally:
+        executor.close()
+    write_coverage(out, run.records)
+    summary = summarize(run, library)
+    summary["elapsed_seconds"] = round(time.time() - started, 1)
+    summary["split"] = split
+    (run_dir / f"coverage_{split}_summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"[cover] wrote {out} ({len(run.records)} rows, {summary['elapsed_seconds']}s)")
+    print(
+        f"[cover] reused={run.reuse_count} generated={run.generated_count} "
+        f"parse_failures={run.parse_failures} prefill_miss={summary['prefill_miss_rate']}"
+    )
+    for strategy_id, info in summary["strategies"].items():
+        if not info.get("n"):
+            print(f"[cover]   {strategy_id}: no cells")
+            continue
+        print(
+            f"[cover]   {strategy_id}: ad_success={info['ad_success_rate']} "
+            f"composite={info['mean_composite_score']} n={info['n']}"
+        )
+    return summary
+
+
+def run_ablation(
+    run_dir: pathlib.Path,
+    profile: Any,
+    limit: int = 0,
+    dry_run: bool = False,
+    executor_config: Any = None,
+) -> Dict[str, Any]:
+    """Run groups A-E for real on D_val and score each one."""
+    from helper.prompt import LIB_EMPTY_LIBRARY
+    from knowledge.eg_lite import eg_config_from_profile, render_digest, EvidenceGraph
+    from library.coverage import parse_output
+    from library.metrics import SamplePrediction, evaluate as evaluate_metrics
+    from library.split import SplitManifest
+
+    library, graphs, _, _ = load_inputs(run_dir)
+    index = build_sample_index(run_dir)
+    manifest = SplitManifest.load(run_dir / "split_manifest.json")
+    eg_config = eg_config_from_profile(profile)
+    r0_path = run_dir / "r0_choice.json"
+    r0_id = (
+        json.loads(r0_path.read_text(encoding="utf-8")).get("r0")
+        if r0_path.exists()
+        else GLOBAL_ENTRY_ID
+    )
+    r0 = library.get(r0_id) or library.get(GLOBAL_ENTRY_ID)
+    print(f"[ablation] R0={r0.strategy_id} groups={list(ABLATION_GROUPS)}")
+
+    entries = manifest.by_split("val")
+    if limit:
+        entries = entries[:limit]
+    guidance = assemble_guidance()
+    library_text = library.render()
+    r0_text = Library(strategies=[r0]).render()
+    spec = PromptSpec(
+        block_order="eval",
+        select_mode="forced",
+        strategy_id=r0.strategy_id,
+        fallback_id=GLOBAL_ENTRY_ID,
+        template_hash=template_hash(),
+        library_hash=library.hash(),
+        library_version=library.version,
+        digest_version=library.digest_version,
+    )
+
+    prompts: Dict[str, List[str]] = {group: [] for group in ABLATION_GROUPS}
+    sample_order: List[str] = []
+    digests: Dict[str, str] = {}
+    for entry in entries:
+        record = index.get(entry.sample_id)
+        if record is None:
+            continue
+        digest = render_digest(EvidenceGraph.from_dict(graphs[entry.sample_id].to_dict()), eg_config)
+        digests[entry.sample_id] = digest
+        sample_order.append(entry.sample_id)
+        for group in ABLATION_GROUPS:
+            prompts[group].append(
+                build_group_prompt(
+                    group, record, guidance, ALLOWED_ANOMALY_TYPES, SITUATION,
+                    spec, library_text, r0_text, digest,
+                )
+            )
+
+    from library.ablation import assert_controlled
+    control = assert_controlled(
+        {group: prompts[group][0] for group in ABLATION_GROUPS} if sample_order else {},
+        library_text, digests.get(sample_order[0], "") if sample_order else "",
+        r0_text, LIB_EMPTY_LIBRARY,
+    )
+    print(f"[ablation] controlled blocks: {control['identical_after_stripping']}")
+    total = sum(len(value) for value in prompts.values())
+    print(f"[ablation] {len(sample_order)} samples x {len(ABLATION_GROUPS)} groups = {total} prompts")
+    if dry_run:
+        return {"prompts": total, "dry_run": True, "control": control}
+
+    executor = _make_executor(profile, executor_config)
+    results: Dict[str, Any] = {}
+    try:
+        for group in ABLATION_GROUPS:
+            started = time.time()
+            outputs = executor.generate(prompts[group])
+            preds: List[SamplePrediction] = []
+            for sample_id, output in zip(sample_order, outputs):
+                entry = next(item for item in entries if item.sample_id == sample_id)
+                predicted, pred_type, _, _ = parse_output(output)
+                preds.append(
+                    SamplePrediction(
+                        sample_id=sample_id,
+                        pred_is_anomaly=predicted,
+                        pred_type=pred_type,
+                        gt_is_anomaly=entry.label_has_anomaly,
+                        gt_type=entry.anomaly_type,
+                        date=entry.date,
+                        block_order="eval",
+                        select_mode="forced",
+                        source=f"group_{group}",
+                    )
+                )
+            report = evaluate_metrics(preds, normal_weight=manifest.normal_weight)
+            from library.metrics import save_preds
+
+            save_preds(run_dir / f"preds_group_{group}.jsonl", preds)
+            results[group] = {
+                "quad": report.primary.to_dict(),
+                "weighted": report.weighted.to_dict(),
+                "per_type": report.per_type,
+                "n": report.n,
+                "precision": report.precision,
+                "recall": report.recall,
+                "normal_false_positives": report.normal_false_positives,
+                "source": "real",
+                "elapsed_seconds": round(time.time() - started, 1),
+                "profile": profile.name,
+            }
+            print(f"[ablation] {group}: " + report.primary.show())
+    finally:
+        executor.close()
+
+    payload = {
+        "profile": profile.name,
+        "n_val_rows": len(sample_order),
+        "r0": r0.strategy_id,
+        "library_hash": library.hash(),
+        "groups": results,
+        "control": control,
+        "group_definition": {
+            "A": "R0 only, no digest",
+            "B": "R0 only, digest",
+            "C": "library + routing, no digest",
+            "D": "library + routing, digest",
+            "E": "no library, digest",
+        },
+    }
+    (run_dir / "ablation.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"[ablation] wrote {run_dir / 'ablation.json'}")
+    return payload
+
+
+def _make_executor(profile: Any, executor_config: Any = None) -> Any:
+    from library.coverage import Executor, ExecutorConfig
+
+    config = executor_config or ExecutorConfig(
+        model_path=str(profile.get("dataset_llm_path") or "LLMs/Qwen3.5-9B"),
+        temperature=float(profile.get("coverage.temperature") or 0.0),
+        top_p=float(profile.get("eval.top_p") or 1.0),
+        max_tokens=int(profile.get("eval.max_tokens") or 4096),
+        gpus_per_model=max(1, int(profile.get("sft.per_device_bs") and 1 or 1)) * 1,
+        batch_size=int(profile.get("eval.batch_size") or 64),
+    )
+    # One model instance spanning every visible card.
+    config.gpus_per_model = profile.gpu_count or 1
+    return Executor(config)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", required=True, choices=("cover", "ablation"))
+    parser.add_argument("--split", default="probe", choices=("probe", "val"))
+    parser.add_argument("--run-dir", default="results/lib/r0")
+    parser.add_argument("--profile", default=None)
+    parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    from library.profile import load_profile
+
+    profile = load_profile(args.profile)
+    if not args.dry_run:
+        profile.require_gpu(args.stage)
+    run_dir = pathlib.Path(args.run_dir)
+    if args.stage == "cover":
+        run_cover(run_dir, profile, args.split, args.limit, args.dry_run)
+    else:
+        run_ablation(run_dir, profile, args.limit, args.dry_run)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

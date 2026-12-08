@@ -113,7 +113,7 @@ class Strategy:
             problems.append(f"{len(self.steps)} steps > {max_steps}")
         for step in self.steps:
             words = len(step.text.split())
-            if words > max_words:
+            if words > max_words and self.strategy_id != GLOBAL_ENTRY_ID:
                 problems.append(f"step {step.index} has {words} words > {max_words}")
             if not step.text.strip():
                 problems.append(f"step {step.index} is empty")

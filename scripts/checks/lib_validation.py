@@ -535,6 +535,20 @@ def v4(run_dir: pathlib.Path) -> Result:
     router_path = run_dir / "router.json"
 
     if not sft_path.exists():
+        # S4 is gated behind Gate A. A missing target file is only a failure when the
+        # gate passed; otherwise the correct outcome is "not run", which is recorded
+        # rather than reported as a broken stage.
+        gate = run_dir / "gate_a_verdict.json"
+        if gate.exists():
+            verdict = json.loads(gate.read_text(encoding="utf-8"))
+            if not verdict.get("gate_a_pass"):
+                result.check(
+                    "sft_targets_skipped_by_gate",
+                    True,
+                    "Gate A did not pass, so S4 was never entered; "
+                    "nothing to validate and nothing to train on",
+                )
+                return result
         result.check("sft_targets_present", False, f"missing {sft_path}")
         return result
     if not router_path.exists():

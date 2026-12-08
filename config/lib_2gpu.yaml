@@ -28,6 +28,10 @@ coverage:
   probe_size: 240
   val_size: 360               # fixed for every profile, never shrunk
   samples_per_cell: 1         # raise per cell with --samples-per-cell; see docs/library.md
+  # Deterministic on purpose: with temperature 0 a second sample per cell is identical,
+  # so repeated seeds buy runtime and no information. Cell noise is handled by the
+  # stratified bootstrap.
+  temperature: 0.0
 
 route:
   prob_mode: unified

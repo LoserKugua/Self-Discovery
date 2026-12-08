@@ -319,17 +319,24 @@ class Executor:
         if self._client is None:
             from utils.llm_utils import LLMClient
 
+            from library.gvm import closed_think_template
+
+            # The coverage cell asks the model to follow a given strategy, not to think
+            # its way to one; a long thinking block would eat the budget and make the
+            # cell unparsable. The closed block is the model's own template with
+            # enable_thinking=false behaviour.
             self._client = LLMClient(
                 model_path=self.config.model_path,
                 engine="vllm",
                 gpus_per_model=self.config.gpus_per_model,
                 batch_size=self.config.batch_size,
                 system_prompt=self.system_prompt,
+                chat_template=closed_think_template(self.config.model_path) or None,
             )
         return self._client
 
     def generate(self, prompts: Sequence[str], show_progress: bool = True) -> List[str]:
-        from utils.llm_utils import build_sampling_params
+        from library.gvm import build_sampling_params
 
         client = self._ensure_client()
         params = build_sampling_params(
