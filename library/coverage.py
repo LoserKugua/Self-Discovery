@@ -313,6 +313,10 @@ class Executor:
         self.config = config
         self.system_prompt = system_prompt
         self._client: Any = None
+        # Set by library.cli.make_executor when the stage must run without the model's
+        # default reasoning block. Kept as an attribute so the executor itself stays
+        # ignorant of which stages want what.
+        self.chat_template_override: Optional[str] = None
         self.executor_id = f"{pathlib.Path(config.model_path).name}@{config.hash()}"
 
     def _ensure_client(self) -> Any:
@@ -321,17 +325,16 @@ class Executor:
 
             from library.gvm import closed_think_template
 
-            # The coverage cell asks the model to follow a given strategy, not to think
-            # its way to one; a long thinking block would eat the budget and make the
-            # cell unparsable. The closed block is the model's own template with
-            # enable_thinking=false behaviour.
+            template = self.chat_template_override or closed_think_template(
+                self.config.model_path
+            )
             self._client = LLMClient(
                 model_path=self.config.model_path,
                 engine="vllm",
                 gpus_per_model=self.config.gpus_per_model,
                 batch_size=self.config.batch_size,
                 system_prompt=self.system_prompt,
-                chat_template=closed_think_template(self.config.model_path) or None,
+                chat_template=template or None,
             )
         return self._client
 
@@ -358,6 +361,16 @@ class Executor:
             for response in responses:
                 outputs.extend(_flatten(response))
         return outputs
+
+    @property
+    def client(self) -> Any:
+        """The underlying ``LLMClient``, created on first use.
+
+        Mining and exploration share one client: tearing a client down and starting a new
+        one inside the same process breaks the multiprocessing manager the workers were
+        spawned from.
+        """
+        return self._ensure_client()
 
     def close(self) -> None:
         if self._client is not None:

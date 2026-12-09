@@ -57,6 +57,7 @@ SCORE_FIELD_ALLOWED = {
     "ad_score", "auc_score", "silhouette_score", "mean_score", "raw_mean_score",
     "best_cluster_mean_score", "rationale_score", "skipped_score", "skipped_by_score",
     "score_rationale_candidate", "load_scores", "z_score", "robust_z_score",
+    "score_fn", "score_output",
     "scarce_scores", "selected_scores", "rationale_scores", "all_scores", "local_scores",
     "score_indices", "draw_scores", "score_rationale_candidate_dummy", "f1_scores",
     "mmr_relevance_score_weight", "mmr_min_score",

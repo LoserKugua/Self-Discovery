@@ -218,17 +218,24 @@ def _order_cover(
     digest_block: str,
     label_block: str,
 ) -> str:
-    """Coverage order: evidence first, then the instruction tail.
+    """Coverage order: evidence right after the task header, instructions after it.
 
-    Only used for the coverage matrix. A cell measured here says "under the cover
-    shape, this strategy does/does not solve this sample" and must never be read as a
-    blind-solve result or an SFT result.
+    Only used for the coverage matrix. Splitting the template at the ``{digest_block}``
+    slot is what makes this correct: everything before that slot is the stable task
+    header, everything after it is the instruction tail that carries the digest and the
+    library. An earlier version split at ``### Strategy Selection``, which sits *after*
+    the library slot, so the head kept the slots and blanked them -- every cell was
+    rendered without a strategy at all, and the matrix silently measured the same prompt
+    for every entry.
+
+    A cell measured here says "under the cover shape, this strategy does/does not solve
+    this sample" and must never be read as a blind-solve or an SFT result.
     """
-    tail_start = task.index("### Strategy Selection") if "### Strategy Selection" in task else None
-    if tail_start is None:
+    slot = task.find("{digest_block}")
+    if slot < 0:
         head, tail = task, ""
     else:
-        head, tail = task[:tail_start], task[tail_start:]
+        head, tail = task[:slot], task[slot:]
     head = _fill_slots(head, "", "", "")
     tail = _fill_slots(tail, library_block, digest_block, label_block)
     return f"{head}\n\n{EVIDENCE_MARKER}\n{evidence}\n\n{tail}"

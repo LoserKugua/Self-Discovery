@@ -24,12 +24,13 @@ def judge_from_artifacts(
     run_dir: pathlib.Path,
     profile: Any,
     ablation_limit: Optional[int] = None,
+    library_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
     from library.ablation import attribution, judge, r0_choice, variants_from_matrix
     from library.router_fit import load_scores
     from library.strategy import Library
 
-    library = Library.load(run_dir / "library_it0.json")
+    library = Library.load(library_path or (run_dir / "library_it0.json"))
     strategy_ids = library.ids()
     frozen = json.loads((run_dir / "r0_choice.json").read_text(encoding="utf-8"))
     r0_id = frozen["r0"]
@@ -177,6 +178,7 @@ def main() -> int:
     parser.add_argument("--run-dir", default="results/lib/r0")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--out", default=None)
+    parser.add_argument("--library", default=None)
     args = parser.parse_args()
 
     from library.profile import load_profile
@@ -184,14 +186,15 @@ def main() -> int:
     profile = load_profile(args.profile)
     profile.require_gpu("report")
     run_dir = pathlib.Path(args.run_dir)
-    verdict = judge_from_artifacts(run_dir, profile)
+    library_path = pathlib.Path(args.library) if args.library else None
+    verdict = judge_from_artifacts(run_dir, profile, library_path=library_path)
 
     score, _, gt = None, None, None
     from library.ablation import variants_from_matrix
     from library.router_fit import load_scores
     from library.strategy import Library
 
-    library = Library.load(run_dir / "library_it0.json")
+    library = Library.load(library_path or (run_dir / "library_it0.json"))
     frozen = json.loads((run_dir / "r0_choice.json").read_text(encoding="utf-8"))["r0"]
     score, _, gt = load_scores(run_dir / "coverage_val.jsonl", for_fitting=False)
     sample_ids = sorted({s for (s, _) in score})

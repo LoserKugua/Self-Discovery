@@ -63,14 +63,17 @@ class PromptBuilder:
     digests: Dict[str, str]
 
     def spec_for(self, strategy: Any, seed: int) -> PromptSpec:
+        # A cover cell renders one strategy and nothing else, so the cell depends on that
+        # strategy's own hash. Including the whole-library hash would invalidate 1440
+        # identical cells every time an unrelated entry is added.
         return PromptSpec(
             block_order=self.block_order,
             select_mode=self.select_mode,
             strategy_id=strategy.strategy_id,
             fallback_id=GLOBAL_ENTRY_ID,
             template_hash=self.template_hash,
-            library_hash=self.library_hash,
-            library_version=self.library_version,
+            library_hash="",
+            library_version=self.library_version if self.block_order == "eval" else 0,
             digest_version=self.digest_version,
         )
 
@@ -106,11 +109,14 @@ class PromptBuilder:
         )
 
 
-def load_inputs(run_dir: pathlib.Path) -> Tuple[Library, Dict[str, Mapping[str, Any]], Dict[str, str], Dict[str, str]]:
+def load_inputs(
+    run_dir: pathlib.Path,
+    library_path: Optional[pathlib.Path] = None,
+) -> Tuple[Library, Dict[str, Mapping[str, Any]], Dict[str, str], Dict[str, str]]:
     """Library, raw evidence records, rendered digests and signatures, all by sample_id."""
     from knowledge.eg_lite import EvidenceGraph, _default_evidence_path, load_records, render_digest
 
-    library = Library.load(run_dir / "library_it0.json")
+    library = Library.load(library_path or (run_dir / "library_it0.json"))
     records = {
         str(record.get("window_start")): record
         for record in load_records(_default_evidence_path("aiops2022", "train"), "train")
@@ -126,6 +132,44 @@ def load_inputs(run_dir: pathlib.Path) -> Tuple[Library, Dict[str, Mapping[str, 
             graph = EvidenceGraph.from_dict(json.loads(line))
             by_start[graph.sample_id] = graph
     return library, by_start, digests, signatures
+
+
+def stratify_entries(entries: Any, budget: int, seed: int) -> List[Any]:
+    """Deterministic stratified draw of ``budget`` entries from a pool.
+
+    Proportional largest-remainder allocation over the five ground-truth layers, then a
+    seeded ordering inside each layer. Same pool + same seed -> same draw, so a re-run
+    reuses the cache instead of reshuffling the probe set.
+    """
+    import hashlib
+    from collections import Counter
+
+    entries = list(entries)
+    if budget <= 0 or budget >= len(entries):
+        return entries
+    pooled = Counter(entry.stratum for entry in entries)
+    total = sum(pooled.values())
+    exact = {name: budget * count / total for name, count in pooled.items()}
+    allocation = {name: int(value) for name, value in exact.items()}
+    remainder = budget - sum(allocation.values())
+    order = sorted(
+        exact,
+        key=lambda name: (-(exact[name] - allocation[name]), name),
+    )
+    for name in order[:remainder]:
+        allocation[name] += 1
+
+    chosen: List[Any] = []
+    for name, quota in allocation.items():
+        layer = [entry for entry in entries if entry.stratum == name]
+        layer.sort(
+            key=lambda entry: hashlib.sha1(
+                f"{seed}:probe:{entry.sample_id}".encode("utf-8")
+            ).hexdigest()
+        )
+        chosen.extend(layer[:quota])
+    chosen.sort(key=lambda entry: entry.sample_id)
+    return chosen
 
 
 def build_sample_index(run_dir: pathlib.Path) -> Dict[str, Mapping[str, Any]]:
@@ -152,19 +196,28 @@ def run_cover(
     limit: int = 0,
     dry_run: bool = False,
     executor_config: Any = None,
+    library_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
     """Fill the coverage matrix for one split."""
     from knowledge.eg_lite import EvidenceGraph, eg_config_from_profile, render_digest
     from library.coverage import summarize, write_coverage
     from library.split import SplitManifest
 
-    library, graphs, _, _ = load_inputs(run_dir)
+    library, graphs, _, _ = load_inputs(run_dir, library_path)
     eg_config = eg_config_from_profile(profile)
     index = build_sample_index(run_dir)
     manifest = SplitManifest.load(run_dir / "split_manifest.json")
 
     if split == "probe":
-        entries = manifest.probe_entries()[: int(profile.get("coverage.probe_size"))]
+        # The manifest holds the full D_probe pool (480). A profile draws a budget from it,
+        # and the draw must be stratified: taking the first N in file order gave a set that
+        # was 13% anomalous instead of 44%, which changes every per-entry F1 on D_probe and
+        # therefore which entry R0 freezes to.
+        entries = stratify_entries(
+            manifest.probe_entries(),
+            int(profile.get("coverage.probe_size") or 0),
+            manifest.seed,
+        )
     elif split == "val":
         entries = manifest.by_split("val")
     else:
@@ -262,6 +315,7 @@ def run_ablation(
     limit: int = 0,
     dry_run: bool = False,
     executor_config: Any = None,
+    library_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
     """Run groups A-E for real on D_val and score each one."""
     from helper.prompt import LIB_EMPTY_LIBRARY
@@ -270,7 +324,7 @@ def run_ablation(
     from library.metrics import SamplePrediction, evaluate as evaluate_metrics
     from library.split import SplitManifest
 
-    library, graphs, _, _ = load_inputs(run_dir)
+    library, graphs, _, _ = load_inputs(run_dir, library_path)
     index = build_sample_index(run_dir)
     manifest = SplitManifest.load(run_dir / "split_manifest.json")
     eg_config = eg_config_from_profile(profile)
@@ -283,9 +337,10 @@ def run_ablation(
     r0 = library.get(r0_id) or library.get(GLOBAL_ENTRY_ID)
     print(f"[ablation] R0={r0.strategy_id} groups={list(ABLATION_GROUPS)}")
 
-    entries = manifest.by_split("val")
-    if limit:
-        entries = entries[:limit]
+    # A limited ablation must still be representative: slicing the manifest in file order
+    # gave a 120-row subset that was overwhelmingly NORMAL, which moved group E's ad_f1
+    # from 28pp to 67pp between two runs and made the first read meaningless.
+    entries = stratify_entries(manifest.by_split("val"), limit or 0, manifest.seed)
     guidance = assemble_guidance()
     library_text = library.render()
     r0_text = Library(strategies=[r0]).render()
@@ -419,6 +474,8 @@ def main() -> int:
     parser.add_argument("--profile", default=None)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--library", default=None,
+                        help="library json; default results/lib/r0/library_it0.json")
     args = parser.parse_args()
 
     from library.profile import load_profile
@@ -427,10 +484,13 @@ def main() -> int:
     if not args.dry_run:
         profile.require_gpu(args.stage)
     run_dir = pathlib.Path(args.run_dir)
+    library_path = pathlib.Path(args.library) if args.library else None
     if args.stage == "cover":
-        run_cover(run_dir, profile, args.split, args.limit, args.dry_run)
+        run_cover(run_dir, profile, args.split, args.limit, args.dry_run,
+                  library_path=library_path)
     else:
-        run_ablation(run_dir, profile, args.limit, args.dry_run)
+        run_ablation(run_dir, profile, args.limit, args.dry_run,
+                     library_path=library_path)
     return 0
 
 

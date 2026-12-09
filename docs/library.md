@@ -177,6 +177,30 @@ python -m library.profile --dump results/lib/r0/run_meta.json
 
 ---
 
+## 8.1 ADD 与 S0：库怎么才有多样性
+
+第一轮把 ADD 的素材定义成「`D_tr` 上已做对目标的抽象」，结果挖出五条几乎相同的路径（两两 Jaccard 0.976–1.000），H1 不成立。原因是素材同质：`D_tr` 的目标全都按「对齐 → 逐模态 → 归并」写，任何按模态切分的分组都只能切出同一族。
+
+改回 html 的原始设计：ADD 的素材是**模型自己在缺口样本上拟计划并解对**的轨迹。三件东西成套出现，缺一不可：
+
+| 部件 | 实现 | 说明 |
+|---|---|---|
+| `S0` 条目 | `library.explore.s0_entry` | 常驻库的一条，「没有合适策略时自己拟计划」。作为普通条目参与路由与覆盖 |
+| 自拟计划 | `library.explore --stage explore` | 缺口样本上自由生成，`outer.rollout_n` 条、`outer.rollout_temperature=1.0`，不加候选策略约束 |
+| ADD 通道 | `library.explore --stage add` | 成功计划交给 GVM 挖一条，`source_operator=add`、`parent_ids=[S0]` |
+
+**SFT 占比**：html 规定 S0 在 SFT 数据中不超过 10%（`S0_MAX_SFT_SHARE`）。P0 在 Gate A 之前不做 SFT，因此该比例只登记不使用；进入 S5 时必须按此上限抽样。
+
+**缺口定义**（`library/explore.py`）：
+1. 缺口样本 = 所有条目 `composite_score < 0.5` 的样本，即连检测都判错。
+2. 按 `sig` 做固定 `k=8`、`random_state=42` 的 KMeans。
+3. 保留 `coverage_share < evolve.gap_share_max` 且 `oracle_success_rate < evolve.gap_oracle_max` 的簇。`coverage_share` 用策略 schema 自己的定义：簇内被现有条目**覆盖**（`composite_score ≥ 0.5`）的比例；`oracle_success_rate` 是完全解对（`≥ 1.0`）的比例。两者都是簇内覆盖率，不是该簇占 probe 的比例——按后者读会把最大的系统性缺口排除掉，而那正是最该补的地方。
+4. 成功计划数达到 `evolve.gap_min_success_trajectories`（5）才允许 ADD；按簇的主导类型聚合，因为 1 个样本的簇永远达不到 5。达不到就记 `no_candidate`，不造编辑。
+
+**探索阶段和挖掘阶段必须分两个进程**：`LLMClient` 拆掉后在同一进程里再建一个无法重建 multiprocessing manager。所以 `--stage explore` 只写 `exploration.jsonl`，`--stage add` 在新进程里读它。
+
+探索用 `eval` 形态的 prompt，并在答案里显式要求 `**Analysis Plan**` 编号段：关闭思考块后模型会直接给结论，计划就丢了；把计划变成输出的一节才能稳定抓到。
+
 ## 9. 产物
 
 ```

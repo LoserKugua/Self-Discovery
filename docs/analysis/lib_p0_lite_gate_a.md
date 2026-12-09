@@ -1,63 +1,115 @@
 # P0 lite / Gate A 结果
 
-本轮回答一个问题：**库 + 路由在训练之前是否已经有信息增量**。结论是**没有**，Gate A 的三个对比全部不通过。方法与参数见 [library.md](../library.md)，产物在 `results/lib/r0/`。
+两轮实验，同一个问题：**库 + 路由在训练之前是否已经有信息增量**。
 
-profile：`2gpu`（2 × RTX PRO 6000 96 GiB）。所有数字都绑定该 profile，2 卡与 4 卡的覆盖估计精度不同，不能混着读。
+| 轮次 | 库的构造 | H1 | H2 | H3 | Gate A |
+|---|---|---|---|---|---|
+| R1 | 五条策略由 `D_tr` 已做对目标抽象而来 | 不通过 | 不通过 | 不通过 | 失败 |
+| R2 | 恢复 html 的 S0 通道：缺口样本上自拟计划 + ADD | **通过** | 不通过 | 不通过 | 失败 |
+
+R2 的结论更清楚：**库有覆盖增量，但执行器拿不到**。真正在工作的是 digest，不是库。
+
+profile：`2gpu`（2 × RTX PRO 6000 96 GiB）。所有数字绑定该 profile。产物在 `results/lib/r0/`，方法见 [library.md](../library.md)。
 
 ---
 
-## 1. 判定
+## 1. R2：Gate A 判定
 
 | 假设 | 对比 | Δad_f1 | Δati_macro_f1 | 门槛 | 结果 |
 |---|---|---|---|---|---|
-| H1 库有增量 | `R_oracle(sim)` vs `R0(sim)`，D_val 全 360 行 | **+0.0153** | +0.0680 | 两个都 ≥ +0.05 | **不通过** |
-| H2 路由可学 | 组 D vs 组 A，D_val 120 行 | **+0.0107** | +0.1193 | 两个都 ≥ +0.02，且 acc 下降 ≤ 0.005 | **不通过**（ad_f1 不足，ad_acc −0.0833） |
-| H3 增益来自库 | 组 D vs 组 E，D_val 120 行 | +0.0810 | **−0.1015** | 两个都 ≥ +0.02 | **不通过**（ati_macro_f1 反向） |
+| H1 库有增量 | `R_oracle(sim)` vs `R0(sim)`，D_val 全 360 行 | **+0.0789** | **+0.2114** | 两个都 ≥ +0.05 | **通过** |
+| H2 路由可学 | 组 D vs 组 A，D_val 全 360 行 | **−0.1368** | −0.0899 | 两个都 ≥ +0.02，acc 降 ≤ 0.005 | **不通过** |
+| H3 增益来自库 | 组 D vs 组 E，D_val 全 360 行 | **−0.3348** | **−0.4164** | 两个都 ≥ +0.02 | **不通过** |
 
-H1 用全部 360 行 D_val；H2/H3 只用 120 行，因为 H1 已经决定 Gate A 不通过，按方案停在训练之前。120 行的对比没有 bootstrap 门槛，只能看方向，不能当判定用。
+五组四元组（D_val 360 行，实跑）：
 
-**Gate A 不通过 → 不进入 S4/S5。** 按方案的分支，结论落在「H1 不成立 → 停，转证据层」。
+| 组 | 内容 | ad_f1 | ad_acc | ati_acc | ati_macro_f1 |
+|---|---|---|---|---|---|
+| A | 只有 R0（=S0 条目），无 digest | 47.17pp | 68.89pp | 18.75pp | 28.33pp |
+| B | 只有 R0，有 digest | 63.64pp | 64.44pp | 46.25pp | 53.28pp |
+| C | 全库 + 路由，无 digest | 26.73pp | 58.89pp | 5.62pp | 9.18pp |
+| D | 全库 + 路由，有 digest | 33.49pp | 61.39pp | 11.25pp | 19.34pp |
+| E | 无库，有 digest | **66.97pp** | 59.44pp | **60.00pp** | **60.98pp** |
+
+归因：
+
+| 差值 | Δad_f1 | Δati_macro_f1 | 含义 |
+|---|---|---|---|
+| `B − A` | **+16.47pp** | **+24.95pp** | digest 的净贡献 |
+| `C − A` | −20.44pp | −19.15pp | 库（无 digest）的净贡献 |
+| `D − E` | **−33.48pp** | **−41.64pp** | 库在 digest 之上的净贡献 |
+| `E − A` | +19.80pp | +32.65pp | 只留 digest 的净收益 |
+
+`D − A` = −13.68pp，按纪律不归因给任何单一因素。
 
 ---
 
-## 2. 为什么 H1 不成立：库是冗余的
+## 2. H1 通过说明什么，H2 失败又否定什么
 
-覆盖矩阵在 D_probe 上的两两 Jaccard（"两条 strategy 都能解对的样本"集合）：
+**H1 通过**：库的覆盖上界确实比最好的单条高。D_val 上 oracle 覆盖 87.5%（`positive_subset` 71.88%），把每条的 ad_f1 列出来更清楚：
 
-| 对 | Jaccard |
-|---|---|
-| S2 / S3 | **1.000** |
-| S1 / S2、S1 / S3 | 0.988 |
-| S1 / S4、S1 / S5、S2 / S4、S2 / S5、S3 / S4、S3 / S5、S4 / S5 | 0.976 |
-| G / S1…S5 | 0.817 – 0.827 |
-
-六条条目几乎解对同一批样本。上界因此很小：
-
-| 指标 | D_probe | D_val |
+| 条目 | ad_f1 | ati_macro_f1 |
 |---|---|---|
-| 单条最好（G）解对数 | 164 / 240 | 278 / 360 |
-| 全库 oracle 解对数 | 182 / 240 | 265 / 360 |
-| 增量 | +18 | **−13** |
+| G（现有单条 meta-cot） | 25.00pp | 35.04pp |
+| S1–S5（模态分组挖出的策略） | 29.93–39.82pp | 39.82–51.49pp |
+| A1（S0 缺口计划挖出） | 33.33pp | 45.74pp |
+| S0（自拟计划） | **45.77pp** | **62.19pp** |
+| R_oracle | 53.66pp | 83.32pp |
 
-D_val 上 oracle 反而比单纯的 G 少解 13 个样本：库没有带来新覆盖，只是把 `G` 的位置换成了别的条目。
+按 R0 冻结规则在 `D_probe` 上选出的是 `S0`，它同时也是 D_val 上最强的一条。`R_oracle − R0 = +7.89pp`，说明「按样本挑对条目」这件事本身有价值。`G` 单列如上（纪律要求 `R0 ≠ G` 时必须给 `G` 单独一行）：`G` 是 D_val 上最弱的一条。
 
-mined 出来的五条路径结构上也一样：都以「Verify window alignment」开头，然后依次看 trace、CPU、memory、network、disk，最后 correlate。它们不是五种推理策略，是同一条八步清单的五种长度。
+**H2 不通过**：但从组间结构看，失败原因不是路由学不会，而是 **8 条库整体渲染进 prompt 会拖垮执行器**：
 
-**根因**：挖掘素材是 `D_tr` 上已经做对的实例化目标，而这些目标本身全都引用三种模态、都按「对齐 → 逐模态 → 归并」的固定顺序写。分组维度是第 1 步模态，但第 1 步几乎总是「Verify window alignment」，于是分组没有区分出推理方式，只区分了步数。
+- A（只有 S0 一块）47.17pp → C（8 块）26.73pp：同样的强制选择，多出来的 7 块让 ad_f1 掉了 20.44pp。
+- 路由本身的质量不差：OOF top-1 一致率 0.80，guard 触发率 1.25% 且 `P(NORMAL|触发)=1.0`，`τ_route=0.75`。
+- 所以 H2 的负值来自 prompt 里塞了 8 条几乎同质的路径，而不是来自选错。
+
+**H3 不通过**：`D − E = −33.48pp`。E 组（只有 digest、完全没有策略块）是本轮最好的一组，`ati_macro_f1=60.98pp`。库在 digest 之上净损失 33.48pp。
+
+结论写成一句：**覆盖上界存在，但没有可执行的形式**。库要么被稀释到无效（8 块一起给），要么被压缩到只剩一条（那就不叫库）。
 
 ---
 
-## 3. 顺带验到的两件事
+## 3. R2 相对 R1 改了什么
 
-**冻结 R0 是必要的，而且真的会吃亏。** `R0` 在 D_probe 上选出的 `S5`，在 D_val 上 `ad_f1=0.5714`，比 `G` 的 `0.5845` 低。如果在 D_val 上挑「看起来最好的那条」，就会选 `G`，H1 的分母随之改变，+0.05 的门槛也就失去意义。这次按规则冻结并承担了损失，是方案设计想要的行为。
+R1 的 ADD 素材是「`D_tr` 上已做对目标的抽象」，挖出五条两两 Jaccard 0.976–1.000 的路径，H1 不成立。
 
-**digest 在压低误报上明显有效，但代价是漏检。** 组 A（无 digest）`ad_acc=90.83pp`，组 E（只有 digest、无库）`ad_acc=45.00pp`、`ati_macro_f1=53.33pp`。digest 把模型推向「找到异常并说出类型」，同时把 NORMAL 判成异常的代价暴露出来。这正是 H3 里 `D − E` 的 `ati_macro_f1` 为负的原因：库在这批样本上没有补偿 digest 带来的误报。
+R2 恢复 html 的原始设计：ADD 的素材是**模型自己在缺口样本上拟计划并解对**的轨迹，三件东西成套加回（`library.md` §8.1）：
+
+1. `S0` 作为常驻库条目，参与路由与覆盖。
+2. 缺口样本上自由生成自拟计划（`n=2`、`T=1.0`，不约束候选策略）。
+3. 成功计划交给 GVM 挖一条，记 `source_operator=add`。
+
+效果：
+
+| 指标 | R1 | R2 |
+|---|---|---|
+| 库内两两 Jaccard（最不相似） | 0.976 | 0.81（S0 vs G） |
+| D_probe oracle 覆盖 | 182/240 = 75.8% | 214/240 = 89.2% |
+| 单条最好 ad_f1（D_val） | 58.45pp（G） | 45.77pp（S0，R0） |
+| `R_oracle − R0`（D_val） | +1.53pp | **+7.89pp** |
+
+自拟计划的探索本身是有效的：缺口样本上 43/98 条 rollout 判对（43.9%），其中 C0 这一簇（40 个 NORMAL 窗口，全部策略都判成异常）有 36/80 判对。**模型自己拟计划时能正确处理这些窗口，照着库里的路径反而不能**——这是本轮最直接的机制解释。
 
 ---
 
-## 4. 证据层结论（本轮的真正产出）
+## 4. 缺口是什么
 
-按 L0.2 的要求，在 L0.4 之前先把「证据层是否可分」写成结论。在 `D_tr` 上（1800 行，只读训练池）：
+D_probe 上所有条目都解不对的样本共 49 个（20.4%）：
+
+| 组成 | 数量 |
+|---|---|
+| NORMAL（被误报成异常） | 46 |
+| CPU | 2 |
+| DISK | 1 |
+
+库的 NORMAL 误报率 22.0%，异常漏检率只有 9.7%。**缺口不是"漏检异常"，是"把 NORMAL 说成异常"**，而 R1 的五条策略全都以「逐模态找偏离」为主线，天然放大误报。S0 通道之所以有效，是因为它被允许在 NORMAL 缺口上拟一条**排除式**计划（比较基线稳定性、确认无实体级影响），A1 的七步就是这个形状。
+
+---
+
+## 5. 证据层结论
+
+`D_tr` 上（1800 行，只读训练池）：
 
 | 信号 | AUC CPU | AUC MEMORY | AUC NETWORK | AUC DISK |
 |---|---|---|---|---|
@@ -69,49 +121,49 @@ mined 出来的五条路径结构上也一样：都以「Verify window alignment
 | `node.T.self_time` | 0.718 | 0.564 | 0.757 | 0.554 |
 | `node.L.severity` | 0.539 | 0.541 | 0.729 | 0.546 |
 
-每个类型都有自己的可分信号：CPU 0.832（`node.M.cpu`）、MEMORY 0.880（`node.M.mem`）、DISK 0.777（`node.M.disk_io`）、NETWORK 0.819（`edge.latency`）。
+每个类型都有可分信号。**NETWORK 可分**（`edge.latency` 0.819），与历史 0.548 相反：历史表用节点视角 `request_duration_*` 的 argmax，丢了 istio 边。按历史口径在 D_test 重跑复现出 CPU 0.973 / MEMORY 0.884 / DISK 0.788 / NETWORK 0.541，证明实现无误，D_tr 上 CPU 只有 0.832 来自划分差异（阳性占比 11.8% → 44.4%）。
 
-**NETWORK 在 D_tr 上可分**，与历史诊断里「NETWORK 相对变化 AUC 只有 0.548」不同。差别来自信号定义：历史表用的是节点视角 `request_duration_*` 的 argmax，本轮的 `edge.latency` 取的是 istio 边（`source`/`destination` 对）上偏离最大的那一条，AUC 0.819。这说明 NETWORK 不是证据层不可分，而是**旧的取数口径丢了边信息**。
-
-与之相对，历史值 CPU `≈0.97` 在本轮只有 0.832。这一项落在 0.15 容差内，原因是划分与负样本构成不同：历史表在 D_test 上算（857 负 / 115 正），本轮在 D_tr 上算（800 负 / 640 正），阳性占比从 11.8% 提到 44.4%，AUC 必然被压缩。
-
-按同一个口径在 D_test 上复现历史表（仅作量级校验，不进任何 gate）：CPU 0.973 / MEMORY 0.884 / DISK 0.788 / NETWORK 0.541（`node.M.latency`）。CPU 与历史 0.974 相差 0.001，说明实现是对的，D_tr 上的 0.832 是划分差异，不是 bug。
+digest 只用了这些信号中固定槽位的 6 行，就能把 E 组推到 `ati_macro_f1=60.98pp`。**证据层的收益远大于库层的收益**，且两者不在同一量级。
 
 ---
 
-## 5. 实现正确性
+## 6. 实现正确性
 
-| 验收 | 结果 | 位置 |
-|---|---|---|
-| V1 证据 ID 存在、时间对齐、手算偏离一致 | 通过 | `checks/v1.md` |
-| V2 模态标注（含无引用 / 未知 ID → `X`） | 通过 | `checks/v2.md` |
-| V3 0.5 打分、`CoverageRecord` 字段、缓存键、分支互斥、分层 bootstrap | 通过（除 `router.json` 之前未生成） | `checks/v3.md` |
-| V5 未加权四元组与 `utils.metrics` 逐位一致 | 通过 | `checks/v5.md` |
-| smoke 静态检查（禁止标量目标、受控块、划分守卫、测试集守卫） | 11/11 | `check_lib_smoke.py` |
+| 验收 | 结果 |
+|---|---|
+| V1 证据 ID 存在、时间对齐、手算偏离一致 | 通过 |
+| V2 模态标注（无引用 / 未知 ID → `X`） | 通过 |
+| V3 0.5 打分、`CoverageRecord` 字段、缓存键、分支互斥、分层 bootstrap | 通过 |
+| V4 SFT 目标（Gate A 未通过，按规则跳过并记录） | 通过 |
+| V5 未加权四元组与 `utils.metrics` 逐位一致 | 通过 |
+| V6 端到端（接受/拒绝路径、可复现 hash） | 通过 |
+| smoke（禁标量目标、五组受控块、划分守卫、测试集守卫） | 11/11 |
 
-过程中被检查自身抓到的实现错误，全部已修：
+被检查自身抓到的实现错误，全部已修并补了断言：
 
-1. **指标行只解析了分组格式**。证据里单序列行是 `values=<ts><ts/>` 且前缀是 `timestamp=`，漏掉这些行会静默丢弃全部 container CPU / system.load / disk 序列，并让占位符游标错位，污染后面所有序列。修复后 CPU / MEMORY / DISK / NETWORK 的 AUC 与 `diagnose_self_disc_eval.py` 对齐到 0.001 以内。
-2. **digest 引用十六进制 `span_id`**。提示里渲染出来的是 `[T07]` 标签，`span_id` 不可引用，引用它就是伪造 ID。V1 的 ID 存在性检查拦下了。
+1. **指标行只解析分组格式**，静默丢弃全部 container CPU / system.load / disk 序列，占位符游标错位污染后续序列。
+2. **digest 引用十六进制 `span_id`**，提示里渲染的是 `[T07]` 标签。
 3. **`normal_guard` 尾部方向反了**，声称触发率 1% 实际命中 198/200。
-4. **guard 阈值切在相同值中间**，`<=` 会命中整组，实际触发率是名义值的 10 倍。现在只取真实取值边界，触发率按谓词实测。
-5. **挖掘提示词被思考块吃光预算**。9B 默认开思考，4096 token 全部花在「Thinking Process:」上，解析拿不到答案。改为启用模型自带模板的 `enable_thinking=false` 分支（预填已闭合的 think 块），输出降到约 1000 字符且可解析。
+4. **guard 阈值切在相同值中间**，`<=` 命中整组，实际触发率为名义值 10 倍。
+5. **挖掘被思考块吃光预算**，4096 token 全花在 `Thinking Process:`。
+6. **cover 形态的 prompt 丢掉了策略块**：切分点放在 `### Strategy Selection`（在库槽之后）导致 head 保留了槽位又被清空，1920 个格子测的是同一个 prompt。修复后各条目首次出现差异（S0 0.8167 → A1 0.9146）。
+7. **D_probe 与受限消融按文件顺序取前 N**，D_probe 只有 13% 异常（应为 44%），120 行消融子集几乎全 NORMAL，一度让 E 组 ad_f1 在 28pp 与 67pp 之间摆动。两处都改为按层分层抽样。
 
 ---
 
-## 6. 下一步
+## 7. 下一步
 
-按方案的分支，H1 不成立就转证据层。本轮已经定位到具体位置：**库的冗余来自挖掘素材同质，而不是分组维度不够**。`D_tr` 的目标全是「对齐 → 逐模态 → 归并」，任何按模态切分的分组都只能切出同一族路径。
+H2/H3 的失败指向一个具体机制：**8 条策略同时进 prompt 会稀释指令**。三条可走的路：
 
-三条可走的路，按代价排序：
+1. **只给路由选中的那一条**（而非整库）。H2 里 `A`（单块）比 `C`（8 块）高 20.44pp，而 oracle 上界比 `A` 高 7.89pp —— 单块 + 正确选择的理论值是 47.17+7.89=55.06pp，远高于 `E` 的 66.97pp 吗？不，还是低于 `E`。所以即使修好这一点，库仍不及纯 digest。
+2. **转证据层**：`E` 组已经是本轮最强，把 digest 从 6 行扩到按类型定制、加 `edge.latency` 的路径证据，是当前性价比最高的方向。
+3. **库不作为 prompt 内容，只作为 SFT 目标的结构**：即库决定 `<think>` 里的步骤骨架，但不渲染进推理 prompt。这样既有库的覆盖上界，又不稀释指令。
 
-1. **ADD 的素材改为失败样本上的成功探索**，而不是已做对目标的抽象。方案里 P0 把这条列为「方案 B / 后置」，现在看它是库能不能有多样性的前提，不是可选项。
-2. **先做 P1 的 `discriminative`**：`edge.latency` 的 0.819 说明边信息对 NETWORK 有效，把「边时延上升但 callee 没有资源偏离」这类谓词写进路径，是目前唯一有证据支撑的差异化来源。
-3. **把库降级为 digest 的附属**：组 E 的 `ati_macro_f1=53.33pp` 已经是本轮最高，如果目标只是类型识别，就集中做证据层与 digest，不要库。
+建议按 2 → 3 → 1 的顺序，且 2 与 3 可以并行。
 
 ---
 
-## 7. 复现
+## 8. 复现
 
 ```bash
 cd /root/autodl-tmp/proj/Self-Discovery
@@ -121,12 +173,17 @@ python -m library.split --rollouts "dataset/data/aiops_align/aiops2022/pos1_neg6
 python scripts/checks/check_split_manifest.py --markdown results/lib/r0/split_check.md
 python -m knowledge.eg_lite --split train --out results/lib/r0/eg.jsonl
 python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl --out results/lib/r0/signal_report.json
+
+# R1: abstraction-only library, then the S0 channel (R2) on top of it
 python -m library.typing_lite
 python -m library.build_initial_library
-
-python -m library.coverage_runner --stage cover --split probe    # 1440 cells, 29 min
-python -m library.coverage_runner --stage cover --split val       # 2160 cells, 42 min
+python -m library.coverage_runner --stage cover --split probe
 python -m library.router_fit
-python -m library.coverage_runner --stage ablation --limit 120    # 600 prompts, 18 min
-python -m library.gate_a                                          # Gate A 判定
+python -m library.explore --stage explore      # self-authored plans on gap samples
+python -m library.explore --stage add          # ADD, fresh process
+python -m library.coverage_runner --stage cover --split probe --library results/lib/r0/library_it1.json
+python -m library.coverage_runner --stage cover --split val   --library results/lib/r0/library_it1.json
+python -m library.router_fit --library results/lib/r0/library_it1.json
+python -m library.coverage_runner --stage ablation --library results/lib/r0/library_it1.json
+python -m library.gate_a --library results/lib/r0/library_it1.json
 ```

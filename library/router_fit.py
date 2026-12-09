@@ -70,6 +70,7 @@ def fit(
     run_dir: pathlib.Path,
     profile: Any,
     tau_scan: bool = True,
+    library_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
     from library.ablation import r0_choice, variants_from_matrix
     from library.coverage import build_matrix, load_coverage
@@ -85,7 +86,7 @@ def fit(
     from library.rules import RuleSet, guard_to_rule
     from library.strategy import Library
 
-    library = Library.load(run_dir / "library_it0.json")
+    library = Library.load(library_path or (run_dir / "library_it0.json"))
     signatures, names = load_signatures(run_dir / "eg.jsonl")
     score, ad, gt = load_scores(run_dir / "coverage_probe.jsonl")
     sample_ids = sorted({sample_id for (sample_id, _) in score})
@@ -221,12 +222,17 @@ def main() -> int:
     parser.add_argument("--run-dir", default="results/lib/r0")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--no-tau-scan", action="store_true")
+    parser.add_argument("--library", default=None)
     args = parser.parse_args()
 
     from library.profile import load_profile
 
     profile = load_profile(args.profile)
-    fit(pathlib.Path(args.run_dir), profile, tau_scan=not args.no_tau_scan)
+    fit(
+        pathlib.Path(args.run_dir), profile,
+        tau_scan=not args.no_tau_scan,
+        library_path=pathlib.Path(args.library) if args.library else None,
+    )
     return 0
 
 
