@@ -182,7 +182,60 @@ per-type recall：CPU 0.45→0.50、NETWORK 0.60→0.725、DISK 0.15→0.275、M
 3. 库不进 prompt、只做 SFT 目标骨架（`docs/library.md` 的 H3 结论要求）。
 4. 库只给路由选中的那一条：理论上界 `A + (R_oracle − R0) = 47.66 + 7.89 = 55.55pp`，仍低于 E 的 60.00pp，因此优先级低于 1 和 3。
 
-## 8. 复现
+## 8. 阶段结论：目标达成情况与去向
+
+### 8.1 逐项对齐
+
+| 子阶段 | 要求 | 状态 | 证据 |
+|---|---|---|---|
+| L0.1 工程骨架 | profile 检测、pipeline、模块骨架、CPU smoke | 完成 | `check_lib_smoke.py` 11/11、`library/profile.py --selftest` |
+| L0.2 EG-lite + 信号 | 8 个信号、sig、digest、两阶段信号报告 | 完成 | `eg.jsonl`、`signal_report.md`、V1 |
+| L0.3 初始库 | 类型化 + 分组挖掘 + `G` 常驻 | 完成 | `library_it0.json`（G + S1–S5）、`typing_report.json` |
+| L0.4 覆盖 + 路由 + 规则 + 消融 → Gate A | 五组实跑、四元组、Pareto、接受谓词 | 完成 | `coverage_{probe,val}.jsonl`、`router.json`、`ablation.json`、`gate_a.md` |
+| L0.6 外循环（ADD） | 缺口探索 + ADD + S0 | 部分完成 | `library_it1.json`、`exploration_report.json`；MERGE/PRUNE 未进入（Gate A 未过） |
+| L0.5 S4/S5 | 盲解 + GT 兜底 + SFT | **未进入** | Gate A 不通过，方案规定不得训练 |
+| L0.7 报告 → Gate B | 报告 + 测试集一次 | 报告完成，Gate B 未判 | 本文；测试集未评（`test_eval_calls=0`） |
+
+**本阶段的核心交付是 Gate A 的判决本身，这个判决已经给出且可复现。** Gate A 不通过不是"没做出来"，而是这个阶段要回答的问题的答案。
+
+### 8.2 "继续优化库"没有剩余空间
+
+实现里规定的两条补救路径是「减小库规模」和「两阶段路由」。两者都用磁盘上已有的覆盖矩阵加冻结路由判定，不需要新生成（数字为 sim 上界，只与同表自身比较）：
+
+| 库规模 | 最优子集（贪心） | routed ad_f1 | routed ati_macro | oracle ad_f1 |
+|---|---|---|---|---|
+| 1 | S0 | 45.87pp | 62.19pp | 45.77pp |
+| 2 | S0,S2 | 46.82pp | 62.67pp | 50.00pp |
+| 3 | S0,S2,S1 | 47.17pp | 62.67pp | 50.93pp |
+| 4 | S0,S2,S1,S4 | **47.51pp** | 63.19pp | 51.55pp |
+| 5 | +G | 47.17pp | 62.67pp | 51.85pp |
+| 6 | +S5 | 43.50pp | 59.93pp | 52.76pp |
+| 8 | 全库 | 43.15pp | 59.48pp | **53.66pp** |
+
+三条读数：
+
+1. **减小库规模确实有用**：k=4（47.51pp）比 k=8（43.15pp）高 4.36pp，与 A 组（1 块）vs C 组（8 块）差 22.04pp 的方向一致——稀释是真的。
+2. **但上界不够**：oracle 随 k 单调上升到 53.66pp，这是 8 条条目能做到的绝对上限，**低于 digest-only 实跑的 60.00pp**。任何子集、任何路由策略都不可能超过它。
+3. **两阶段路由已包含在上表**：guard 先行就在 routed 里，guard 触发率 1.25%，对结果影响可忽略。
+
+所以继续在本阶段调库、调路由、调阈值，天花板在 53.66pp，低于已经拿到的 60.00pp。这是硬结论，不是调参余地。
+
+### 8.3 去向
+
+方案对 H3 不成立写死了分支：**结论改写为「证据层 + digest」，库降级为可选组件**。现在的证据与这条分支一致，因此：
+
+- **不进入 L0.5（S4/S5）**：Gate A 不通过，方案禁止训练。
+- **不在本阶段继续优化库维度**：上界在 53.66pp，低于 60.00pp。
+- 本阶段剩余工作只有收尾：报告、结论归档。已完成。
+
+下一个小阶段应当落在证据层，可选两条：
+
+| 方向 | 内容 | 依据 |
+|---|---|---|
+| 证据层（推荐） | 把 digest-lite-2 拆成两个单一改动分别判定（加绝对量 / 加 lookahead），并补 MEMORY 的 per-type recall 缺口 | `ati_macro_f1` 只差 0.015 的概率门槛；MEMORY recall 在 v2 下降未定位 |
+| P1 知识层 | `necessary` / `discriminative` 谓词进规则库 | `edge.latency` 对 NETWORK 的 0.819 是目前唯一有证据支撑的差异化来源 |
+
+## 9. 复现
 
 ```bash
 cd /root/autodl-tmp/proj/Self-Discovery
