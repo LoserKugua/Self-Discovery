@@ -437,19 +437,40 @@ def render_digest(
     """Dispatch on ``config.digest_version``."""
 
     version = getattr(config, "digest_version", "digest-lite-1")
+    # 2a and 2b are the two halves of digest-lite-2, split so each can be judged as a
+    # single change: one adds absolute levels, the other adds the lookahead line. A merged
+    # change carries the variance of both, and the merged version already missed the
+    # probability bar on one metric by 0.015.
+    switches = {
+        "digest-lite-1": (False, False),
+        "digest-lite-2a": (True, False),
+        "digest-lite-2b": (False, True),
+        # 3 is the two accepted switches on the *v1* skeleton: v1's three resource slots
+        # and its selection order are untouched. v2 mixed these two changes with two more
+        # (two slots instead of three, and ranking by z), which is what cost MEMORY recall.
+        "digest-lite-3": (True, True),
+        "digest-lite-2": (True, True),
+    }
     if version == "digest-lite-2":
         return render_digest_v2(graph, config, max_lines)
-    if version != "digest-lite-1":
+    if version not in switches:
         raise ValueError(
-            f"unknown digest version {version!r}; expected digest-lite-1 or digest-lite-2"
+            f"unknown digest version {version!r}; expected one of "
+            f"{sorted(switches)} or digest-lite-2"
         )
-    return _render_digest_v1(graph, config, max_lines)
+    with_levels, include_lookahead = switches[version]
+    return _render_digest_v1(
+        graph, config, max_lines,
+        with_levels=with_levels, include_lookahead=include_lookahead,
+    )
 
 
 def _render_digest_v1(
     graph: EvidenceGraph,
     config: EgConfig,
     max_lines: Optional[int] = None,
+    with_levels: bool = False,
+    include_lookahead: bool = False,
 ) -> str:
     """At most ``digest_max_lines`` evidence lines with real IDs.
 
@@ -461,6 +482,15 @@ def _render_digest_v1(
 
     Lines whose evidence IDs do not exist in the record are dropped: a digest is only
     useful if every ID it prints can be walked back to the evidence block.
+
+    Two independent switches exist so a variant can be judged as one change at a time:
+
+    ``with_levels``
+        render ``baseline -> value`` beside the percentage, so ``+300%`` of 0.01 is not
+        mistaken for a fault. Changes the text of the selected rows, not the selection.
+    ``include_lookahead``
+        append one line for a rise in the minute after the window, which is what the type
+        guidance calls "at or just after the window start". Adds one line, nothing else.
     """
     budget = max_lines if max_lines is not None else config.digest_max_lines
     if budget <= 0:
@@ -473,7 +503,12 @@ def _render_digest_v1(
         entry = graph.signals.get(name)
         if not entry or not entry.get("present") or not gate:
             return False
-        line = str(entry.get("digest_line") or "").strip()
+        line = (
+            _family_line(graph, name)
+            if with_levels and name in METRIC_DEVIATION_SIGNALS
+            else str(entry.get("digest_line") or "")
+        )
+        line = (line or "").strip().lstrip("- ").strip()
         if not line or len(chosen) >= budget:
             return False
         ids = set(entry.get("evidence_ids") or [])
@@ -507,6 +542,15 @@ def _render_digest_v1(
     for name in ERROR_SIGNALS:
         try_add(name, 0.0)
 
+    if include_lookahead and len(chosen) < budget:
+        lookahead = _lookahead_line(graph, config)
+        if lookahead:
+            line, series_id = lookahead
+            # Only add it; a variant that also dropped the duplicate row would be two
+            # changes at once.
+            if f"[{series_id}" not in "\n".join(chosen):
+                chosen.append(line.lstrip("- ").strip())
+
     return "\n".join(f"- {line}" for line in chosen[:budget])
 
 
@@ -534,7 +578,7 @@ def eg_config_from_profile(profile: Any) -> EgConfig:
         digest_max_lines=int(profile.get("eg.digest_max_lines") or 6),
         digest_max_deviations=int(profile.get("eg.digest_max_deviations") or 3),
         weak_auc_margin_abs=float(profile.get("eg.weak_auc_margin_abs") or 0.10),
-        digest_version=str(profile.get("eg.digest_version") or "digest-lite-1"),
+        digest_version=str(profile.get("eg.digest_version") or "digest-lite-2b"),
     )
 
 

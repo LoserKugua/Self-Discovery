@@ -14,6 +14,12 @@ eg:
                     edge.latency]
   digest_max_lines: 6
   digest_max_deviations: 3
+  # digest-lite-1 | 2a (absolute levels) | 2b (lookahead) | 3 (both) | 2 (full rewrite).
+  # 2b is the accepted default: vs 1 it gives +7.33pp ad_f1 (P=0.995), +4.92pp
+  # ati_macro_f1 (P=0.926), +2.50pp ad_acc and +5.62pp ati_acc on D_val 360 rows.
+  # 2a is also accepted but loses the fixed secondary order on ati_macro_f1.
+  # See docs/improvements.md IMP-002 for the full candidate table.
+  digest_version: digest-lite-2b
   signal_ablation: true
   # "prev3" = compare the window minute with the 3 preceding points, which is what
   # scripts/analysis/diagnose_self_disc_eval.py does for the surrounding window.

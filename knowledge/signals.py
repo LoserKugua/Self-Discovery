@@ -160,7 +160,7 @@ class EgConfig:
     digest_max_lines: int = 6
     digest_max_deviations: int = 3
     weak_auc_margin_abs: float = 0.10
-    digest_version: str = "digest-lite-1"
+    digest_version: str = "digest-lite-2b"
 
     def baseline_slice(
         self, values: Sequence[float], index: int

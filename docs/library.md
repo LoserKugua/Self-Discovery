@@ -139,7 +139,19 @@ python -m library.profile --dump results/lib/r0/run_meta.json
 
 `digest-lite-1`（默认）槽位：top-3 指标偏离（按相对幅度）→ top-1 边时延 → top-1 self-time（仅当 ≥1.5 倍 p95）→ 错误计数。
 
-`digest-lite-2` 槽位固定为六个关注点，不再是「谁偏离最多就给谁三行」：
+`digest-lite-2b`（当前默认）在 v1 的槽位结构上**只加一行**：窗口后一分钟的上升。判定见 IMP-002：`Δad_f1 +7.33pp`（`P(Δ>0)=0.995`）、`Δati_macro_f1 +4.92pp`（0.926）、`Δad_acc +2.50pp`、`Δati_acc +5.62pp`。
+
+另外四个候选都保留在同一实现里，由 `eg.digest_version` 选择，便于重复判定：
+
+| 版本 | 改动 | 状态 |
+|---|---|---|
+| `digest-lite-1` | 三条资源偏离（按相对幅度）+ 边时延 + self-time + 错误计数 | 基线，可复现 |
+| `digest-lite-2a` | 行内补 `baseline -> value` 与 z | 通过接受谓词，按次级准则落选 |
+| `digest-lite-2b` | 追加一条「窗口后一分钟的上升」 | **默认** |
+| `digest-lite-3` | 2a + 2b，保留 v1 三条槽位 | 未通过（`ad_acc` −2.50pp 超过容差） |
+| `digest-lite-2` | 2a + 2b + 槽位压到 2 条 + 按 z 排序 | 未通过（`ati_macro_f1` 概率 0.785） |
+
+`digest-lite-2` 的六个关注点槽位是：
 
 | 槽位 | 内容 |
 |---|---|
@@ -149,9 +161,9 @@ python -m library.profile --dump results/lib/r0/run_meta.json
 | 5 | 错误计数，含零值 |
 | 6 | 离散度：几个资源族移动超过 50%，是否集中在同一实体 |
 
-排序用 z 而非相对幅度：`+300% of 0.01` 与 `+300% of a loaded node` 不是同一件事。
+该版本的槽位压缩会让 29% 的 MEMORY 窗口丢掉 `node.M.mem` 那一行（`node.M.mem` 按 z 排第 3 或第 4 的窗口比例），因此没有被采纳。
 
-隔离验证用 `python -m library.coverage_runner --stage digest-ab --variant digest-lite-1|2`：只跑 group E、只改 digest 文本，其余全部固定。结论与未通过的判定见 `docs/analysis/lib_p0_lite_gate_a.md` §7 与 `docs/improvements.md` IMP-002。
+隔离验证用 `python -m library.coverage_runner --stage digest-ab --variant <版本>`：只跑 group E、只改 digest 文本，其余全部固定。结论与未通过的判定见 `docs/analysis/lib_p0_lite_gate_a.md` §7 与 `docs/improvements.md` IMP-002。
 
 `node.T.self_time` 引用的是提示里渲染出来的 `[T07]` 标签，不是行内的十六进制 `span_id`。后者不可引用，引用它就是伪造 ID。
 
@@ -270,6 +282,7 @@ P0 只验证「库 + 路由 + 数据闭环能不能涨预测指标」。**不验
 |---|---|---|
 | `coverage.samples_per_cell=1` + `temperature=0` | 温度为 0 时重复采样得到相同输出，不提供信息；格子噪声交给分层 bootstrap | 本节 + `coverage_*_summary.json` |
 | 覆盖矩阵预填退化为指令约束 | 提示词末尾的 `[Select]` 只是文本，不是 assistant 预填。覆盖率只看「这条 strategy 能否解对」，不受影响；`prefill_miss` 如实记录 | `coverage_*_summary.json` 的 `prefill_miss_rate` |
-| `digest-lite-2` 未过接受门槛 | 四个 Δ 都满足阈值，但 `ati_macro_f1` 的 `P(Δ>0)=0.785 < 0.8`。默认仍用 `digest-lite-1`，v2 只作为候选记录 | `docs/improvements.md` IMP-002 |
+| `digest-lite-2`/`-3` 不采用 | 合并改动在 360 行上判不出显著（`ati_macro_f1` 概率 0.785），`-3` 还把 `ad_acc` 压掉 2.50pp | `docs/improvements.md` IMP-002 |
+| `digest-lite-2b` 成为默认 | 相对 v1 的 `Δad_f1 +7.33pp`（`P=0.995`）已过接受谓词；`ablation.json` 里的五组数字仍是 v1 下产出，重判 Gate A 需重跑消融 | `results/lib/r0/digest_selection.json` |
 | `G` 的 9 步折成 8 步 | 现有全局 meta-cot 是 9 步，超过 8 步上限。`G` 必须与历史基线可比，因此把相邻的核查步骤合并，而不是删内容 | `library_stats.json` |
 | `validation_llm_path` 指向不存在的 122B | 122B 只用于阶段 ② 的证据一致性校验，该产物已有缓存；库版流水线不重跑数据准备 | `run_meta.json` 的 `model_paths` |
