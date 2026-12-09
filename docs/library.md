@@ -135,7 +135,23 @@ python -m library.profile --dump results/lib/r0/run_meta.json
 
 **两处必须知道的数据格式**：证据里同时有两种指标行。分组行是 `values={M00 a: <ts><ts/>; M01 b: <ts><ts/>}`，单行是 `values=<ts><ts/>`，且单行的前缀是 `timestamp=` 而不是 `timestamps=`。只解析分组行会静默丢掉全部 container CPU / system.load / disk 行，并且因为占位符游标推进不足，后面所有序列都会错位。解析后 `timeseries` 长度必须与序列数一致，这是 V1 的检查项之一。
 
-**digest**：≤6 行，带 ID。槽位固定：top-3 指标偏离 → top-1 边时延 → top-1 self-time（仅当 ≥1.5 倍 p95）→ 错误计数。digest 里出现的每个 ID 都必须能在证据里查到，否则该行被丢弃。
+**digest** 有两个版本，由 `eg.digest_version` 选择，默认 `digest-lite-1`。两个版本共用行数预算 `eg.digest_max_lines`，digest 里出现的每个 ID 都必须能在证据里查到，否则该行被丢弃。
+
+`digest-lite-1`（默认）槽位：top-3 指标偏离（按相对幅度）→ top-1 边时延 → top-1 self-time（仅当 ≥1.5 倍 p95）→ 错误计数。
+
+`digest-lite-2` 槽位固定为六个关注点，不再是「谁偏离最多就给谁三行」：
+
+| 槽位 | 内容 |
+|---|---|
+| 1–2 | 资源族按 robust z 排序的前两名，含 `baseline -> value`、相对变化与 z；基线无离散时渲染 `z=flat` |
+| 3 | 窗口后一分钟的上升（仅正值，且强于窗口分钟；同一序列时替换而非重复） |
+| 4 | 最强调平边时延 |
+| 5 | 错误计数，含零值 |
+| 6 | 离散度：几个资源族移动超过 50%，是否集中在同一实体 |
+
+排序用 z 而非相对幅度：`+300% of 0.01` 与 `+300% of a loaded node` 不是同一件事。
+
+隔离验证用 `python -m library.coverage_runner --stage digest-ab --variant digest-lite-1|2`：只跑 group E、只改 digest 文本，其余全部固定。结论与未通过的判定见 `docs/analysis/lib_p0_lite_gate_a.md` §7 与 `docs/improvements.md` IMP-002。
 
 `node.T.self_time` 引用的是提示里渲染出来的 `[T07]` 标签，不是行内的十六进制 `span_id`。后者不可引用，引用它就是伪造 ID。
 
@@ -253,6 +269,7 @@ P0 只验证「库 + 路由 + 数据闭环能不能涨预测指标」。**不验
 | 偏离 | 理由 | 记录位置 |
 |---|---|---|
 | `coverage.samples_per_cell=1` + `temperature=0` | 温度为 0 时重复采样得到相同输出，不提供信息；格子噪声交给分层 bootstrap | 本节 + `coverage_*_summary.json` |
-| 覆盖矩阵预填退化为指令约束 | 提示词末尾的 `[Select]` 只是文本，不是 assistant 预填，模型不会照抄。覆盖率只看「这条 strategy 能否解对」，不受影响；`prefill_miss` 如实记录 | `coverage_*_summary.json` 的 `prefill_miss_rate` |
+| 覆盖矩阵预填退化为指令约束 | 提示词末尾的 `[Select]` 只是文本，不是 assistant 预填。覆盖率只看「这条 strategy 能否解对」，不受影响；`prefill_miss` 如实记录 | `coverage_*_summary.json` 的 `prefill_miss_rate` |
+| `digest-lite-2` 未过接受门槛 | 四个 Δ 都满足阈值，但 `ati_macro_f1` 的 `P(Δ>0)=0.785 < 0.8`。默认仍用 `digest-lite-1`，v2 只作为候选记录 | `docs/improvements.md` IMP-002 |
 | `G` 的 9 步折成 8 步 | 现有全局 meta-cot 是 9 步，超过 8 步上限。`G` 必须与历史基线可比，因此把相邻的核查步骤合并，而不是删内容 | `library_stats.json` |
 | `validation_llm_path` 指向不存在的 122B | 122B 只用于阶段 ② 的证据一致性校验，该产物已有缓存；库版流水线不重跑数据准备 | `run_meta.json` 的 `model_paths` |

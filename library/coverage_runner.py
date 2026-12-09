@@ -450,6 +450,131 @@ def run_ablation(
     return payload
 
 
+def run_digest_ab(
+    run_dir: pathlib.Path,
+    profile: Any,
+    version: str,
+    limit: int = 0,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Group E only: task + guidance + digest + evidence, no strategy block.
+
+    This isolates the digest. Same samples, same executor, same decoding, and the only
+    difference between two runs is ``eg.digest_version``, which is also part of the
+    coverage cache key, so a v1 cell can never be reused for a v2 run.
+    """
+    from knowledge.eg_lite import EvidenceGraph, eg_config_from_profile, render_digest
+    from library.coverage import ExecutorConfig, parse_output
+    from library.metrics import SamplePrediction, evaluate as evaluate_metrics, save_preds
+    from library.prompts import build_group_prompt
+    from library.split import SplitManifest
+
+    # The digest version is a property of this run, not of the profile file: the A/B
+    # deliberately varies it while everything else stays fixed.
+    eg_config = eg_config_from_profile(profile)
+    eg_config.digest_version = version
+
+    from library.coverage_runner import build_sample_index
+
+    manifest = SplitManifest.load(run_dir / "split_manifest.json")
+    index = build_sample_index(run_dir)
+    entries = stratify_entries(manifest.by_split("val"), limit or 0, manifest.seed)
+
+    digests: Dict[str, str] = {}
+    graphs: Dict[str, Any] = {}
+    with (run_dir / "eg.jsonl").open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            graph = EvidenceGraph.from_dict(json.loads(line))
+            graphs[graph.sample_id] = graph
+    # eg.jsonl does not carry the raw record, so rebuild the graph from the evidence to
+    # render a v2 digest (which re-reads series at the lookahead minute).
+    from knowledge import signals as S
+    from knowledge.eg_lite import build_eg
+    from knowledge.eg_lite import _default_evidence_path, load_records, sample_id_for
+
+    by_id = {sample_id_for(record): record for record in load_records(
+        _default_evidence_path("aiops2022", "train"), "train")}
+    for entry in entries:
+        record = by_id.get(entry.sample_id)
+        if record is None:
+            continue
+        digests[entry.sample_id] = render_digest(build_eg(record, eg_config), eg_config)
+    _ = S
+
+    guidance = assemble_guidance()
+    from library.prompts import PromptSpec
+    spec = PromptSpec(
+        block_order="eval", select_mode="self", template_hash=template_hash(),
+        digest_version=version,
+    )
+    prompts: List[str] = []
+    sample_order: List[str] = []
+    for entry in entries:
+        record = index.get(entry.sample_id)
+        if record is None:
+            continue
+        sample_order.append(entry.sample_id)
+        prompts.append(
+            build_group_prompt(
+                "E", record, guidance, ALLOWED_ANOMALY_TYPES, SITUATION, spec,
+                library_text="", r0_text="", digest_text=digests[entry.sample_id],
+            )
+        )
+    print(f"[digest-ab] version={version} samples={len(prompts)}")
+    if dry_run:
+        return {"version": version, "samples": len(prompts), "dry_run": True}
+
+    executor = _make_executor(profile)
+    try:
+        outputs = executor.generate(prompts)
+    finally:
+        executor.close()
+
+    preds: List[SamplePrediction] = []
+    for entry, output in zip(entries, outputs):
+        predicted, pred_type, _, _ = parse_output(output)
+        preds.append(
+            SamplePrediction(
+                sample_id=entry.sample_id,
+                pred_is_anomaly=predicted,
+                pred_type=pred_type,
+                gt_is_anomaly=entry.label_has_anomaly,
+                gt_type=entry.anomaly_type,
+                date=entry.date,
+                block_order="eval",
+                select_mode="self",
+                source=f"digest_{version}",
+            )
+        )
+    report = evaluate_metrics(preds, normal_weight=manifest.normal_weight)
+    save_preds(run_dir / f"preds_digest_{version}.jsonl", preds)
+    payload = {
+        "digest_version": version,
+        "profile": profile.name,
+        "n": report.n,
+        "quad": report.primary.to_dict(),
+        "per_type": report.per_type,
+        "precision": report.precision,
+        "recall": report.recall,
+        "normal_false_positives": report.normal_false_positives,
+        "digest_lines_mean": round(
+            sum(len(d.split(chr(10))) for d in digests.values()) / max(len(digests), 1), 2
+        ),
+    }
+    (run_dir / f"digest_ab_{version}.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"[digest-ab] {version}: " + report.primary.show())
+    print(
+        f"[digest-ab] precision={report.precision:.3f} recall={report.recall:.3f} "
+        f"FP={report.normal_false_positives}"
+    )
+    return payload
+
+
 def _make_executor(profile: Any, executor_config: Any = None) -> Any:
     from library.coverage import Executor, ExecutorConfig
 
@@ -468,7 +593,10 @@ def _make_executor(profile: Any, executor_config: Any = None) -> Any:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", required=True, choices=("cover", "ablation"))
+    parser.add_argument(
+        "--stage", required=True, choices=("cover", "ablation", "digest-ab")
+    )
+    parser.add_argument("--variant", default=None, help="digest version for digest-ab")
     parser.add_argument("--split", default="probe", choices=("probe", "val"))
     parser.add_argument("--run-dir", default="results/lib/r0")
     parser.add_argument("--profile", default=None)
@@ -485,6 +613,11 @@ def main() -> int:
         profile.require_gpu(args.stage)
     run_dir = pathlib.Path(args.run_dir)
     library_path = pathlib.Path(args.library) if args.library else None
+    if args.stage == "digest-ab":
+        if not args.variant:
+            parser.error("--variant digest-lite-1|digest-lite-2 is required for digest-ab")
+        run_digest_ab(run_dir, profile, args.variant, args.limit, args.dry_run)
+        return 0
     if args.stage == "cover":
         run_cover(run_dir, profile, args.split, args.limit, args.dry_run,
                   library_path=library_path)

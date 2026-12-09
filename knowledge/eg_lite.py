@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import statistics
 import sys
 from dataclasses import dataclass, asdict, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -31,9 +32,12 @@ from knowledge.signals import (  # noqa: E402
     EgConfig,
     SignalResult,
     available_signals,
+    deviation,
     extract,
+    parse_metric_series,
     sig_dimension_names,
     sig_vector,
+    window_minute_index,
 )
 
 # Signal -> which deviation rows may enter the digest, in priority order.
@@ -72,9 +76,15 @@ class EvidenceGraph:
     metric_ids: List[str] = field(default_factory=list)
     log_ids: List[str] = field(default_factory=list)
     span_ids: List[str] = field(default_factory=list)
+    # The raw record, kept in memory only so the digest can re-read a series at a
+    # different minute (the lookahead). Never serialised: it is the input, and duplicating
+    # it into eg.jsonl would multiply the file size for no gain.
+    source: Dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        payload = asdict(self)
+        payload.pop("source", None)
+        return payload
 
     @classmethod
     def from_dict(cls, raw: Mapping[str, Any]) -> "EvidenceGraph":
@@ -135,6 +145,7 @@ def build_eg(
         metric_ids=metric_ids,
         log_ids=log_ids,
         span_ids=span_ids,
+        source=record,
     )
     return graph
 
@@ -150,7 +161,292 @@ def _signal_dict(result: SignalResult) -> Dict[str, Any]:
     }
 
 
+METRIC_FAMILY_SIGNALS = (
+    "node.M.cpu",
+    "node.M.mem",
+    "node.M.disk_io",
+    "node.M.latency",
+)
+# A series above this relative move counts as "moving" in the spread line. It is a
+# presentation threshold for a count, not a decision.
+MOVING_SERIES_THRESHOLD = 0.5
+
+
+def _fmt_value(value: float) -> str:
+    magnitude = abs(value)
+    if magnitude >= 1000:
+        return f"{value:.0f}"
+    if magnitude >= 10:
+        return f"{value:.1f}"
+    if magnitude >= 1:
+        return f"{value:.2f}"
+    return f"{value:.4f}".rstrip("0").rstrip(".")
+
+
+def _family_line(graph: EvidenceGraph, name: str) -> Optional[str]:
+    """One resource row: what moved, from what level to what, and how many sigma.
+
+    The absolute level is the part the earlier digest omitted, and it is what lets the
+    reader separate "0.004 -> 0.05 per second, still idle" from "12 -> 48 cores busy".
+    """
+    entry = graph.signals.get(name) or {}
+    if not entry.get("present"):
+        return None
+    extras = entry.get("extras") or {}
+    entity = str(entry.get("entity") or "")
+    series = str(entry.get("metric_name") or name.split(".")[-1])
+    value = float(extras.get("value_at_window", 0.0))
+    baseline = float(extras.get("baseline_median", 0.0))
+    relative = float(extras.get("signed_relative", 0.0))
+    z_score = float(extras.get("robust_z", 0.0))
+    ids = entry.get("evidence_ids") or []
+    label = f"{ids[0]} " if ids else ""
+    return (
+        f"- resource {entity} {series}: {_fmt_value(baseline)} -> {_fmt_value(value)} "
+        f"({relative * 100:+.0f}%, {_fmt_z(z_score)}) [{label.strip()}]"
+    )
+
+
+def _fmt_z(z_score: float) -> str:
+    """``z=flat`` when the baseline has no spread.
+
+    A flat baseline makes the robust z divide by ~0, and printing "z=0.0" next to
+    "+92%" reads as "nothing happened". Saying "flat" is the honest rendering.
+    """
+    if z_score <= 1e-9:
+        return "z=flat"
+    return f"z={z_score:.1f}"
+
+
+def _lookahead_line(
+    graph: EvidenceGraph,
+    config: EgConfig,
+    shown_series: Optional[set] = None,
+) -> Optional[str]:
+    """The strongest deviation in the minute *after* the window.
+
+    The type guidance is explicit: a CPU anomaly is a rise "at or just after the window
+    start". Several training windows put the spike one minute later than the window
+    minute -- the sampled CPU window at 01:06:53 moves 33.6 -> 79.0 pct_usage at 01:07 and
+    is flat at 01:06. A digest that only reads the window minute is silent exactly when the
+    evidence is loudest, which is the likeliest cause of the MEMORY/DISK recall gap.
+    """
+    best: Optional[Tuple[float, str]] = None
+    for name in METRIC_FAMILY_SIGNALS:
+        entry = graph.signals.get(name) or {}
+        if not entry.get("present"):
+            continue
+        series_id = (entry.get("evidence_ids") or [""])[0]
+        target_entity = str(entry.get("entity") or "")
+        target_name = str(entry.get("metric_name") or "")
+        for item in parse_metric_series(graph.source):
+            if item.metric_id != series_id:
+                continue
+            index = window_minute_index(graph.source, item.timestamps)
+            if index is None or index + 1 >= len(item.values):
+                continue
+            z_score, relative = deviation(item.values, index + 1, config)
+            # Only a *rise* is anomaly evidence for "at or just after the window start";
+            # a drop one minute later is usually recovery, and reporting it invites the
+            # model to call a settling window anomalous.
+            if relative <= 0 or relative <= float(entry.get("value", 0.0)):
+                continue
+            baseline = item.values[: index + 1]
+            median = statistics.median(baseline) if baseline else 0.0
+            minute = ""
+            if index + 1 < len(item.timestamps):
+                stamp = item.timestamps[index + 1]
+                minute = stamp.split("T")[-1] if "T" in stamp else ""
+            line = (
+                f"- resource {target_entity} {target_name or item.name}: next minute "
+                f"{_fmt_value(median)} -> {_fmt_value(item.values[index + 1])} "
+                f"({relative * 100:+.0f}%, {_fmt_z(z_score)}) [{item.metric_id}"
+                + (f" @{minute}" if minute else "") + "]"
+            )
+            if best is None or abs(relative) > best[0]:
+                best = (abs(relative), line, item.metric_id)
+            break
+    if best is None:
+        return None
+    # The same series can be reported twice: a drop at the window minute and a rise one
+    # minute later is exactly the "just after" case. Prefer the lookahead then, and drop
+    # the duplicate so the row is not shown twice.
+    return best[1], best[2]
+
+
+def _spread_line(graph: EvidenceGraph) -> str:
+    """How many series move, and whether the movement is entity-local.
+
+    A normal window shows a handful of small moves; a real fault concentrates them on one
+    entity. This is a count, not a verdict -- the reader still decides.
+    """
+    moving = 0
+    total = 0
+    entities: Dict[str, int] = {}
+    for name in METRIC_FAMILY_SIGNALS:
+        entry = graph.signals.get(name) or {}
+        if not entry.get("present"):
+            continue
+        total += 1
+        if abs(float(entry.get("value", 0.0))) >= MOVING_SERIES_THRESHOLD:
+            moving += 1
+            entity = str(entry.get("entity") or "")
+            if entity:
+                entities[entity] = entities.get(entity, 0) + 1
+    if not total:
+        return ""
+    if not moving:
+        return f"- spread: none of the {total} resource families move more than {int(MOVING_SERIES_THRESHOLD * 100)}%"
+    where = ", ".join(f"{entity} x{count}" for entity, count in sorted(entities.items()))
+    return (
+        f"- spread: {moving} of {total} resource families move more than "
+        f"{int(MOVING_SERIES_THRESHOLD * 100)}%" + (f", on {where}" if where else "")
+    )
+
+
+def _error_line(graph: EvidenceGraph) -> str:
+    """Error counts, including the zero.
+
+    Omitting the zero was a real defect: a digest that only lists deviations reads as
+    "something is deviating" even when every trace status is healthy and no log line is
+    above INFO.
+    """
+    spans = graph.signals.get("node.T.err_span") or {}
+    logs = graph.signals.get("node.L.severity") or {}
+    parts: List[str] = []
+    if spans.get("present"):
+        ratio = float(spans.get("extras", {}).get("err_span_ratio", 0.0))
+        count = int(spans.get("extras", {}).get("err_span_count", 0.0))
+        parts.append(
+            f"traces: {count} spans with a non-healthy status"
+            + ("" if count else " (all healthy)")
+        )
+        _ = ratio
+    if logs.get("present"):
+        errors = int(logs.get("extras", {}).get("err_log_count", 0.0))
+        keywords = int(logs.get("extras", {}).get("kw_hits", 0.0))
+        parts.append(
+            f"logs: {errors} WARN+, {keywords} keyword hits"
+            + ("" if errors or keywords else " (quiet)")
+        )
+    if not parts:
+        return ""
+    return "- errors: " + "; ".join(parts)
+
+
+def _self_time_line(graph: EvidenceGraph) -> Optional[str]:
+    entry = graph.signals.get(SELF_TIME_SIGNAL) or {}
+    if not entry.get("present"):
+        return None
+    ratio = float(entry.get("value", 0.0))
+    if ratio < SELF_TIME_DIGEST_MIN_RATIO:
+        return None
+    return str(entry.get("digest_line") or "").strip() or None
+
+
+def render_digest_v2(
+    graph: EvidenceGraph,
+    config: EgConfig,
+    max_lines: Optional[int] = None,
+) -> str:
+    """digest-lite-2: same line budget, different content.
+
+    Slots, in order, one per concern instead of three rows from whichever family happened
+    to deviate most:
+
+    1-3  the three strongest resource families, each with the absolute level it moved from
+         and to, its relative move and its z score
+    4    the strongest flattened edge
+    5    error counts, including the zeros
+    6    the spread: how many families move and whether they are entity-local
+
+    The previous version ranked all resource rows by magnitude, so one noisy family could
+    take every slot, no line carried an absolute level, and a window with zero errors
+    printed nothing about errors at all. Those three omissions are what let the model read
+    ordinary jitter as a fault.
+    """
+    budget = max_lines if max_lines is not None else config.digest_max_lines
+    if budget <= 0:
+        return ""
+    known = set(graph.metric_ids) | set(graph.log_ids) | set(graph.span_ids)
+    lines: List[str] = []
+
+    families: List[Tuple[float, str, str]] = []
+    for name in METRIC_FAMILY_SIGNALS:
+        entry = graph.signals.get(name) or {}
+        if not entry.get("present"):
+            continue
+        line = _family_line(graph, name)
+        if not line:
+            continue
+        ids = set(entry.get("evidence_ids") or [])
+        if ids and not ids & known:
+            continue
+        # Rank by z, not by the relative move: +300% of 0.01 -> 0.04 is noise, while the
+        # same percentage on a loaded node is a fault. z normalises by the baseline's own
+        # spread, so it orders "how surprising" rather than "how large a ratio".
+        z_score = float((entry.get("extras") or {}).get("robust_z", 0.0))
+        salience = z_score if z_score > 1e-9 else abs(float(entry.get("value", 0.0)))
+        families.append((salience, name, line, set(entry.get("evidence_ids") or [])))
+    families.sort(key=lambda item: -item[0])
+    shown_series: set = set()
+    for _, _, line, ids in families[:2]:
+        lines.append(line)
+        shown_series |= ids
+
+    lookahead = _lookahead_line(graph, config, shown_series)
+    if lookahead and len(lines) < budget:
+        line, series_id = lookahead
+        lines = [
+            existing for existing in lines
+            if f"[{series_id}" not in existing
+        ]
+        lines.append(line)
+
+    edge = graph.signals.get(EDGE_SIGNAL) or {}
+    if edge.get("present"):
+        line = str(edge.get("digest_line") or "").strip()
+        ids = set(edge.get("evidence_ids") or [])
+        if line and (not ids or ids & known):
+            lines.append(f"- edge {line}")
+
+    self_time = _self_time_line(graph)
+    if self_time and len(lines) < budget:
+        lines.append(f"- self-time {self_time}")
+
+    error = _error_line(graph)
+    if error:
+        lines.append(error)
+
+    spread = _spread_line(graph)
+    if spread:
+        lines.append(spread)
+
+    deduped: List[str] = []
+    for line in lines:
+        if line not in deduped:
+            deduped.append(line)
+    return "\n".join(deduped[:budget])
+
+
 def render_digest(
+    graph: EvidenceGraph,
+    config: EgConfig,
+    max_lines: Optional[int] = None,
+) -> str:
+    """Dispatch on ``config.digest_version``."""
+
+    version = getattr(config, "digest_version", "digest-lite-1")
+    if version == "digest-lite-2":
+        return render_digest_v2(graph, config, max_lines)
+    if version != "digest-lite-1":
+        raise ValueError(
+            f"unknown digest version {version!r}; expected digest-lite-1 or digest-lite-2"
+        )
+    return _render_digest_v1(graph, config, max_lines)
+
+
+def _render_digest_v1(
     graph: EvidenceGraph,
     config: EgConfig,
     max_lines: Optional[int] = None,
@@ -238,6 +534,7 @@ def eg_config_from_profile(profile: Any) -> EgConfig:
         digest_max_lines=int(profile.get("eg.digest_max_lines") or 6),
         digest_max_deviations=int(profile.get("eg.digest_max_deviations") or 3),
         weak_auc_margin_abs=float(profile.get("eg.weak_auc_margin_abs") or 0.10),
+        digest_version=str(profile.get("eg.digest_version") or "digest-lite-1"),
     )
 
 

@@ -33,6 +33,7 @@
 | 编号 | 名称 | 状态 | 作用域 |
 |---|---|---|---|
 | IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | validated（保留） | Step 4 → Step 5 的 CoT 代表路径选择 |
+| IMP-002 | digest-lite-2：绝对量、自拟计划缺口通道、受控块修正 | implemented（未过接受门槛） | 库版 P0 lite 的证据层与消融 |
 
 ---
 
@@ -418,3 +419,77 @@ End-to-end（FP 计入，用于看误报代价）：
   `select_cluster_paths` / 多簇 prompt / schema v2 / CLI / 单元测试 / 真实数据 dry run / 单次 pattern mining。
 - 2026-12-07 端到端：复用同一候选池重建数据 + 339 步 SFT + 2 次评测；F1 −2.0/−2.2（n.s.），
   类型 acc +5.2/+4.3（n.s.），per-type 上 DISK/NETWORK/CPU 升、MEMORY 降。见 §6.4。
+
+---
+
+## IMP-002：digest-lite-2 与 P0 lite 的三个实现修正
+
+- **编号**：IMP-002
+- **状态**：implemented（增益未过预注册接受门槛，见「验证证据」）
+- **作用域**：库版 P0 lite 的证据层 digest；库版消融的受控变量
+- **关联**：`knowledge/eg_lite.py`、`knowledge/signals.py`、`library/prompts.py`、`library/explore.py`、分支 `lib`
+
+### 问题与证据
+
+digest-lite-1 把全部槽位用于按相对幅度排序的偏离行。在 D_val（360 行）上，组 A（无 digest）precision 0.944 / recall 0.319，组 E（只有 digest）precision 0.900 / recall 0.450：
+recall 提升的代价是误报，且类型识别受限。逐样本检查 2000 训练池后定位到三个缺陷，都可复现：
+
+1. 只给百分比，不给绝对量。`+300%` 可能是 `0.01 -> 0.04`。
+2. 只报有偏离的信号，不报零。`errors: 0` 从不出现，于是「6 行偏离」在安静窗口读起来仍像在报故障。
+3. 只读窗口那一分钟。CPU 类型指南写的是 "at or just after the window start"，而样例窗口 `2022-05-01 01:06:53` 的 `pct_usage` 在 01:06 是 33.65、在 01:07 才升到 79.03。
+
+### 机制
+
+`eg.digest_version` 选择渲染器，默认 `digest-lite-1`（旧行为逐字保留），`digest-lite-2` 的行槽位固定为：
+
+| 槽位 | 内容 |
+|---|---|
+| 1–2 | 资源族按 robust z 排序的前两名，含 `baseline -> value`、相对变化、z；基线无离散时渲染 `z=flat` |
+| 3 | 窗口后一分钟的上升（仅 `relative > 0` 且强于窗口分钟），同一序列时替换而非重复 |
+| 4 | 最强调平边时延 |
+| 5 | 错误计数，含零值 |
+| 6 | 离散度：几个资源族移动超过 50%，是否集中在同一实体 |
+
+行数预算不变（`eg.digest_max_lines`）。排序改用 z 而非相对幅度：`+300% of 0.01` 与 `+300% of a loaded node` 不是同一件事，z 按基线自身离散度归一。
+
+`digest_version` 已在覆盖矩阵缓存键中，两个版本的行不会互相复用。
+
+### 接口与数据
+
+- `EgConfig.digest_version: str = "digest-lite-1"`；`render_digest()` 按版本分派，未知版本报错。
+- `SignalResult` 新增 `metric_name`；指标族信号的 `extras` 新增 `value_at_window`、`baseline_median`。
+- `EvidenceGraph.source` 保留原始 record（不序列化），供渲染器在另一分钟重读序列。
+- `python -m library.coverage_runner --stage digest-ab --variant digest-lite-1|2` 是隔离实验入口。
+
+### 兼容与回退
+
+`digest-lite-1` 的实现、行序与阈值未改，`eg.digest_version` 置回即完全复现旧结果。两个版本共用同一行数预算。
+
+### 验证证据（端到端，D_val 360 行，同一 prompt 形态、同一执行器、temperature 0）
+
+`--stage digest-ab` 两次运行，配对分层 bootstrap 1000 次：
+
+| 指标 | v1 | v2 | Δ | P(Δ>0) | 95% CI |
+|---|---|---|---|---|---|
+| ad_f1 | 60.83 | 66.90 | **+6.07pp** | 0.943 | −0.97, +13.16 |
+| ati_macro_f1 | 42.43 | 46.31 | +3.89pp | 0.785 | −4.85, +13.00 |
+| ati_acc | 33.12 | 39.38 | +6.25pp | 0.927 | −1.25, +14.37 |
+| ad_acc | 73.89 | 73.61 | −0.28pp | 0.441 | −5.00, +4.17 |
+
+per-type recall：CPU 0.45→0.50，NETWORK 0.60→0.725，DISK 0.15→0.275，MEMORY 0.125→0.075。
+
+**接受判定：不通过。** 四个指标的 Δ 都满足谓词（两个 F1 ≥ +0.005，两个 acc ≥ −0.005），但 `ati_macro_f1` 的 `P(Δ>0)=0.785` 低于 0.8。三个指标的概率在 0.93 左右，卡住的是一个指标。D_val 固定 360 行，要提高该指标的概率只能扩大 D_val 或减小该指标的方差，二者都超出本轮范围。
+
+### 同批修正（都属于「受控变量」而不是新方法）
+
+1. **cover 形态的 prompt 丢掉了策略块**：切分点放在 `### Strategy Selection`（在库槽之后），head 保留了槽位又被清空，1920 个格子测的是同一个无策略 prompt。改为在 `{digest_block}` 处切分。
+2. **group E 收到强制预填**：E 组没有策略块，却带着 `[Select] primary S0` 预填，等于告诉模型「你必须用 S0」。E 组因此从 60.00pp 抬到 66.97pp，直接污染 H3。预填现在与策略块同生共死，并纳入 `strip_controlled_blocks`。
+3. **D_probe 与受限消融按文件顺序取前 N**：D_probe 只有 13% 异常（应为 44%），120 行消融子集几乎全 NORMAL，E 组 ad_f1 一度在 28pp 与 67pp 间摆动。两处改为按层分层抽样。
+
+### 已知限制与未决问题
+
+- 资源族排序在基线完全平坦时退化为按相对幅度，`+300% of 0.01` 仍可能占一个槽位。
+- 「窗口后一分钟」只认上升；对「先升后落」的窗口可能给出误导性的强证据。是否要同时看两侧各一分钟，未验证。
+- MEMORY 的 per-type recall 在 v2 下降（0.125→0.075），原因未定位，标注 `待验证`。
+- digest v2 与库的交互未测：本轮只在 group E（无库）上做了隔离实验。
+

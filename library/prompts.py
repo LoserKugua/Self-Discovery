@@ -117,6 +117,7 @@ def build_prompt(
     library_block: str = "",
     digest_block: str = "",
     label_block: str = "",
+    has_strategy_block: bool = True,
 ) -> str:
     """Render one prompt. ``spec`` decides the order and the forced-select prefill."""
     template = _select_template(label_block)
@@ -137,6 +138,7 @@ def build_prompt(
             select_mode=spec.select_mode,
             strategy_id=spec.strategy_id,
             fallback_id=spec.fallback_id,
+            has_strategy_block=has_strategy_block,
         )
     else:
         raise ValueError(f"block_order must be one of {BLOCK_ORDERS}, got {spec.block_order!r}")
@@ -195,6 +197,7 @@ def _order_eval(
     select_mode: str,
     strategy_id: str,
     fallback_id: str,
+    has_strategy_block: bool = True,
 ) -> str:
     """Deployment order: task + guidance, digest, library, then evidence."""
     head = _fill_slots(task, library_block, digest_block, label_block)
@@ -202,7 +205,11 @@ def _order_eval(
     # is appended last so the long machine-rendered text never separates the request
     # from the instructions.
     text = f"{head}\n\n{_fill_slots(EVIDENCE_MARKER + chr(10) + evidence, '', '', '')}"
-    if select_mode == "forced" and strategy_id:
+    # A forced-selection prefill only makes sense when a strategy block is actually
+    # present. Emitting it for the group that carries no strategy told the model "you are
+    # forced to use S0" while S0's block was absent -- an uncontrolled difference that
+    # inflated the digest-only group and therefore H3.
+    if select_mode == "forced" and strategy_id and has_strategy_block:
         text = text.rstrip() + "\n\n" + LIB_FORCED_PREFILL.format(
             strategy_id=strategy_id, fallback_id=fallback_id or strategy_id
         )
@@ -277,6 +284,10 @@ def build_group_prompt(
         spec,
         library_block=library_block,
         digest_block=digest_block,
+        # Group E carries no strategy, so forced selection has nothing to force. The flag
+        # keeps the instruction tail identical while suppressing a prefill that would
+        # otherwise claim a strategy exists.
+        has_strategy_block=group != "E",
     )
 
 
@@ -304,6 +315,9 @@ def strip_controlled_blocks(
     text = prompt
     for block in candidates:
         text = text.replace(block.strip(), "")
+    # The forced-selection prefill belongs to the same controlled variable as the library
+    # block: it only exists when a strategy block does.
+    text = re.sub(r"\n*\[Select\] primary \S+ \(forced by the router\); fallback \S+\n*", "\n", text)
     if digest_text:
         text = text.replace(digest_text.strip(), "")
         if not digest_text.lstrip().startswith("###"):
@@ -339,8 +353,9 @@ def assert_controlled(
         "mismatched_groups": mismatched,
         "reference_group": "A",
         "note": (
-            "A and B render R0 only; C and D render the library; E renders neither. "
-            "After removing those blocks the five prompts must be byte-identical."
+            "A and B render R0 only; C and D render the library; E renders the explicit "
+            "none block and no forced-selection prefill. After removing those blocks and "
+            "the prefill line, the five prompts must be byte-identical."
         ),
     }
 

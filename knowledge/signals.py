@@ -132,6 +132,7 @@ class SignalResult:
     value: float = 0.0
     extras: Dict[str, float] = field(default_factory=dict)
     entity: str = ""
+    metric_name: str = ""
     evidence_ids: Tuple[str, ...] = ()
     digest_line: str = ""
     present: bool = False
@@ -159,6 +160,7 @@ class EgConfig:
     digest_max_lines: int = 6
     digest_max_deviations: int = 3
     weak_auc_margin_abs: float = 0.10
+    digest_version: str = "digest-lite-1"
 
     def baseline_slice(
         self, values: Sequence[float], index: int
@@ -373,14 +375,22 @@ def _best_metric_deviation(
     config: EgConfig,
     patterns: Sequence[str],
     skip_edges: bool = True,
-) -> Tuple[float, float, MetricSeries, str, int]:
+) -> Tuple[float, float, MetricSeries, str, int, float, float]:
     """Largest deviation over the series of one metric family.
 
-    Returns ``(z, signed_relative, series, entity, index)``. Non-edge rows are
-    preferred: a *.source./.destination. row measures an edge, and mixing the two
-    would make "node resource deviation" mean two different things.
+    Returns ``(z, signed_relative, series, entity, index, value_at_t0, baseline_median)``. The
+    absolute level matters as much as the relative move: the type guidance asks for a
+    "pronounced rise reaching a high level", and +300% of 0.004 is still nothing. A digest
+    that prints only percentages invites the model to call ordinary jitter an anomaly,
+    which is exactly what the ablation showed (recall 0.31 -> 0.93 while precision fell
+    0.96 -> 0.53).
+
+    Non-edge rows are preferred: a *.source./.destination. row measures an edge, and mixing
+    the two would make "node resource deviation" mean two different things.
     """
-    best: Tuple[float, float, Optional[MetricSeries], str, int] = (0.0, 0.0, None, "", -1)
+    best: Tuple[float, float, Optional[MetricSeries], str, int, float, float] = (
+        0.0, 0.0, None, "", -1, 0.0, 0.0,
+    )
     for item in parse_metric_series(record):
         if skip_edges and item.is_edge:
             continue
@@ -393,7 +403,12 @@ def _best_metric_deviation(
         if abs(relative) > abs(best[1]) or (
             abs(relative) == abs(best[1]) and z_score > best[0]
         ):
-            best = (z_score, relative, item, item.entity, index)
+            baseline = item.values[:index]
+            median = statistics.median(baseline) if baseline else 0.0
+            best = (
+                z_score, relative, item, item.entity, index,
+                float(item.values[index]), float(median),
+            )
     return best
 
 
@@ -414,7 +429,7 @@ def _node_metric_signal(
     name: str, patterns: Sequence[str]
 ) -> SignalFn:
     def extractor(record: Mapping[str, Any], config: EgConfig) -> SignalResult:
-        z_score, relative, item, entity, index = _best_metric_deviation(
+        z_score, relative, item, entity, index, at_t0, baseline = _best_metric_deviation(
             record, config, patterns
         )
         if item is None:
@@ -425,7 +440,10 @@ def _node_metric_signal(
             extras={
                 "robust_z": float(z_score),
                 "signed_relative": float(relative),
+                "value_at_window": float(at_t0),
+                "baseline_median": float(baseline),
             },
+            metric_name=item.name,
             entity=entity,
             evidence_ids=(item.metric_id,),
             digest_line=_family_series_label(item, relative, index),
