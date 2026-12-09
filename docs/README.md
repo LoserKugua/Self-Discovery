@@ -14,6 +14,8 @@ Self-Discovery 用同一个 LLM 完成三件事：从遥测证据中**自己采�
 | [library.md](library.md) | Meta-CoT 库（P0 lite）：profile、划分、指标、消融、产物、验证边界 | 跑库版流水线 / 改库方法 |
 | [analysis/](analysis/) | 2022 四分类、POD_FAILURE 与 P0 lite Gate A 的实测报告 | 想复现分析结论 |
 
+进度与待办（做到哪个阶段、还缺什么）在仓库根的 [`Implement.md`](../Implement.md) §0；本目录只放已完成部分的细节。
+
 ---
 
 ## 最短路径
