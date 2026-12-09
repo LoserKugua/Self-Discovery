@@ -445,11 +445,15 @@ def render_digest(
         "digest-lite-1": (False, False),
         "digest-lite-2a": (True, False),
         "digest-lite-2b": (False, True),
+        # 2d and 4 are handled below with a third flag (all_families).
         # 3 is the two accepted switches on the *v1* skeleton: v1's three resource slots
         # and its selection order are untouched. v2 mixed these two changes with two more
         # (two slots instead of three, and ranking by z), which is what cost MEMORY recall.
         "digest-lite-3": (True, True),
         "digest-lite-2": (True, True),
+        # 2d and 4 keep v1's slot structure and only list every resource family.
+        "digest-lite-2d": (False, False, True),
+        "digest-lite-4": (False, True, True),
     }
     if version == "digest-lite-2":
         return render_digest_v2(graph, config, max_lines)
@@ -458,10 +462,13 @@ def render_digest(
             f"unknown digest version {version!r}; expected one of "
             f"{sorted(switches)} or digest-lite-2"
         )
-    with_levels, include_lookahead = switches[version]
+    flags = switches[version]
+    with_levels, include_lookahead = flags[0], flags[1]
+    all_families = flags[2] if len(flags) > 2 else False
     return _render_digest_v1(
         graph, config, max_lines,
         with_levels=with_levels, include_lookahead=include_lookahead,
+        all_families=all_families,
     )
 
 
@@ -471,6 +478,7 @@ def _render_digest_v1(
     max_lines: Optional[int] = None,
     with_levels: bool = False,
     include_lookahead: bool = False,
+    all_families: bool = False,
 ) -> str:
     """At most ``digest_max_lines`` evidence lines with real IDs.
 
@@ -491,8 +499,16 @@ def _render_digest_v1(
     ``include_lookahead``
         append one line for a rise in the minute after the window, which is what the type
         guidance calls "at or just after the window start". Adds one line, nothing else.
+    ``all_families``
+        list all four resource families instead of the top three, so the family that
+        actually matters is never the one dropped. Measured on D_tr: the top three keep the
+        anomaly's own family in 93.5% of anomaly windows, all four in 99.4%; per type
+        1.00 / 1.00 / 0.97 / 1.00 against 1.00 / 0.94 / 0.84 / 0.96. The extra row needs a
+        slot, so this variant also raises the line budget to at least 8.
     """
     budget = max_lines if max_lines is not None else config.digest_max_lines
+    if all_families:
+        budget = max(budget, 8)
     if budget <= 0:
         return ""
     known = set(graph.metric_ids) | set(graph.log_ids) | set(graph.span_ids)
@@ -503,6 +519,10 @@ def _render_digest_v1(
         entry = graph.signals.get(name)
         if not entry or not entry.get("present") or not gate:
             return False
+        # Only per-series rows are deduplicated against each other. An error *count* and a
+        # self-time row can mention the same span while saying different things, so keying
+        # them together silently dropped the "0 errors" line on healthy windows.
+        dedupe = name in METRIC_DEVIATION_SIGNALS or name == EDGE_SIGNAL
         line = (
             _family_line(graph, name)
             if with_levels and name in METRIC_DEVIATION_SIGNALS
@@ -514,10 +534,11 @@ def _render_digest_v1(
         ids = set(entry.get("evidence_ids") or [])
         if ids and not ids & known:
             return False
-        if ids & seen_ids:
+        if dedupe and ids & seen_ids:
             return False
         chosen.append(line)
-        seen_ids.update(ids)
+        if dedupe:
+            seen_ids.update(ids)
         _ = sort_value
         return True
 
@@ -528,7 +549,12 @@ def _render_digest_v1(
             continue
         metric_rows.append((name, float(entry.get("value", 0.0))))
     metric_rows.sort(key=lambda pair: -pair[1])
-    for name, value in metric_rows[: config.digest_max_deviations]:
+    limit = (
+        len(METRIC_DEVIATION_SIGNALS)
+        if all_families
+        else config.digest_max_deviations
+    )
+    for name, value in metric_rows[:limit]:
         try_add(name, value)
 
     try_add(EDGE_SIGNAL, 0.0)
@@ -578,7 +604,7 @@ def eg_config_from_profile(profile: Any) -> EgConfig:
         digest_max_lines=int(profile.get("eg.digest_max_lines") or 6),
         digest_max_deviations=int(profile.get("eg.digest_max_deviations") or 3),
         weak_auc_margin_abs=float(profile.get("eg.weak_auc_margin_abs") or 0.10),
-        digest_version=str(profile.get("eg.digest_version") or "digest-lite-2b"),
+        digest_version=str(profile.get("eg.digest_version") or "digest-lite-4"),
     )
 
 
