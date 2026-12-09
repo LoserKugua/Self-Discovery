@@ -22,6 +22,27 @@
 
 ---
 
+## 0.9 库版方法的代码位置
+
+库版是一条并行方法，不替代本文的七步，而是把「一条全局 meta-cot」换成「一个策略库 + 路由」。推导与参数见 [library.md](library.md)，实测见 [analysis/lib_p0_lite_gate_a.md](analysis/lib_p0_lite_gate_a.md)。
+
+| 环节 | 代码 | 说明 |
+|---|---|---|
+| 证据图与签名 | `knowledge/signals.py`、`knowledge/eg_lite.py` | 8 个可开关信号；`sig` 15 维；digest 五个版本（默认 `digest-lite-4`） |
+| 信号效用 | `knowledge/signal_report.py` | 两阶段；stage 1 只读 `D_tr` |
+| 步骤模态 | `library/typing_lite.py` | 只看引用的证据 ID 前缀，判不了落 `X` |
+| 挖掘核心 | `library/gvm.py` | IMP-001 的多簇后验/LCB + 配额 + MMR，从构建器逐字搬来 |
+| 库 schema | `library/strategy.py` | 条目上限、8 步、8 词、1.5k token；截断顺序 |
+| 覆盖矩阵 | `library/coverage.py`、`library/coverage_runner.py` | `CoverageRecord`；`S[m,x]` 只是 `composite_score` 视图 |
+| 路由 | `library/router.py`、`library/router_fit.py` | K 个独立 sigmoid head（不是 softmax）；guard/abstain/routed 三分支 |
+| 规则 | `library/rules.py` | `normal_guard` + `applicability(m)`，树优先于文本 |
+| 消融与判定 | `library/ablation.py`、`library/gate_a.py` | 五组实跑；H1/H2/H3 四元组 + `P(Δ>0)` |
+| 外循环 | `library/explore.py` | S0 自拟计划 + ADD；MERGE/PRUNE 未实现 |
+
+关键约定：库条目不进 `models/`，指标只有 `library/metrics.py` 一份，非加权口径与 `utils/metrics` 逐位一致。
+
+---
+
 ## 1. 全流程七步
 
 主入口 `run_pipeline()`（`:1968`），按顺序：

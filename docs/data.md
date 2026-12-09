@@ -70,6 +70,41 @@ readlink -f dataset     # /root/autodl-tmp/dataset
 
 ---
 
+## 1.9 库版产物布局
+
+库版流水线的产物全部在 `results/lib/r<round>/`，不进 `dataset/`：
+
+```text
+results/lib/r0/
+├── run_meta.json            profile / git sha / 库 hash / test_eval_calls / w
+├── split_manifest.json      sample_id / date / type / split / rollout / normal_weight
+├── split_check.md           20 条硬门
+├── eg.jsonl                 sig（15 维）+ digest 源，1800 行
+├── signal_report.{json,md}  两阶段信号效用
+├── typed_rollouts.jsonl     步骤模态标注
+├── library_it0.json         R1 库（G + S1–S5）
+├── library_it1.json         R2 库（+ A1 与常驻 S0），含 applicability_pred 与覆盖字段
+├── coverage_{probe,val}.jsonl   CoverageRecord 逐格记录
+├── coverage_{probe,val}.npz     S[m,x] 矩阵视图（NaN = 无记录）
+├── library_diagnostics_val.json 覆盖统计 + PRUNE 顺序
+├── router.json              heads + guard + τ + 维度名
+├── rules.json / rules_audit.md   normal_guard + applicability(m) 与审计
+├── r0_choice.json           冻结的 best-single
+├── ablation.json            五组四元组（含 n_val_rows 与 R0）
+├── exploration.jsonl / exploration_report.json   S0 自拟计划与 ADD
+├── digest_{ab,bootstrap}_*.json  digest 候选判定
+├── preds_digest_*.jsonl / preds_group_*.jsonl    逐样本预测
+├── gate_a.md / gate_a_verdict.json
+├── subset_ceiling_analysis.json  缩小库规模的上界分析
+└── checks/v*.md              算法级验收
+```
+
+**`sample_id` 的定义**：现有划分没有 id 字段，取 `hash(window_start, traces)`。`window_start` 在 1800 行里有 1 个重复，渲染出的 trace 块把那一对分开，因此拼接后唯一。
+
+**`split_manifest.json` 里的 `normal_weight`**：由 `D_test` 实测标签算一次（`857/115 = 7.452174`），全流程只有这一个 `w`。
+
+---
+
 ## 2. 四层数据
 
 | 层 | 路径 | 一行是什么 | 产生方式 | 重建代价 |

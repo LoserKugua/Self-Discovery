@@ -192,12 +192,47 @@ def fit(
                   f"ati_macro_f1={quad['ati_macro_f1']:.4f}")
     print(f"[router]   oracle coverage={variants['oracle_coverage']}")
 
-    rules = RuleSet(rules=[guard_to_rule(guard)], dimensions=names)
+    # applicability_pred: distilled from the routing head, not learned by the tree from
+    # labels. The tree does not route -- the heads do -- it only produces a decidable
+    # predicate for the rule audit. Per Implement.md the tree wins over the mined prose.
+    from library.router import distill_applicability
+    from library.rules import predicate_to_rule
+
+    rules_list = [guard_to_rule(guard)]
+    predicates = {}
+    for strategy in library.strategies:
+        strategy_id = strategy.strategy_id
+        head = oof.probabilities.get(strategy_id) or {}
+        if len(head) < 10:
+            continue
+        predicate = distill_applicability(
+            strategy_id,
+            [features[sid] for sid in sample_ids],
+            [head.get(sid, 0.0) for sid in sample_ids],
+            names,
+            max_depth=int(profile.get("route.distill_max_depth") or 3),
+        )
+        predicates[strategy_id] = predicate
+        if predicate.conditions:
+            strategy.applicability_pred = predicate.text
+            rules_list.append(predicate_to_rule(strategy_id, predicate, strategy.applicability))
+    # Written back to the same file: applicability_pred and the coverage fields are not
+    # part of prompt_signature(), so the library hash is unchanged and the ablation on disk
+    # still refers to the same library.
+    library.save(library_path or (run_dir / "library_it0.json"))
+    rules = RuleSet(rules=rules_list, dimensions=names)
     rules.save(run_dir / "rules.json")
-    print(f"[router] wrote {run_dir / 'rules.json'} ({len(rules.rules)} rule)")
+    print(
+        f"[router] wrote {run_dir / 'rules.json'} "
+        f"({len(rules_list)} rules: 1 guard + {len(rules_list) - 1} applicability)"
+    )
 
     summary = {
         "probe_samples": len(sample_ids),
+        "applicability": {
+            strategy_id: predicate.to_dict()
+            for strategy_id, predicate in predicates.items()
+        },
         "oof_auc": oof.auc,
         "oof_variance": oof.variance,
         "top1_agreement": agreement,

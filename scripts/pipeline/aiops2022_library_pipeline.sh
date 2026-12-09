@@ -33,9 +33,12 @@ RUN_DIR="${RUN_DIR:-results/lib/r0}"
 ROLLOUTS="${ROLLOUTS:-dataset/data/aiops_align/aiops2022/pos1_neg6/.aiops2022_self_disc_llm_Qwen3.5-9B_1800_no_discovery_work.jsonl.tmp}"
 DRY_RUN="${DRY_RUN:-0}"
 
-STEPS=()
+# DRY_RUN follows Implement.md 3.2: 20 samples, 5 max steps, tiny ablation. Each stage
+# receives the flags it actually understands; a stage without --limit is skipped in dry
+# mode rather than silently run at full size.
+DRY_LIMIT=""
 if [ "${DRY_RUN}" = "1" ]; then
-    STEPS=(--limit 20 --max-steps 5)
+    DRY_LIMIT="--limit 20"
 fi
 
 log() { printf '[lib-pipeline] %s\n' "$*"; }
@@ -47,6 +50,12 @@ die() {
 
 # Profile is resolved once and passed to every stage, so a run is internally consistent.
 PROFILE_NAME="$("$PY" -m library.profile --print ${PROFILE:+--profile "$PROFILE"})"
+mkdir -p logs
+LOG_FILE="${LIB_LOG:-logs/aiops2022_lib_${PROFILE_NAME}_$(date +%Y%m%d_%H%M%S).log}"
+# Everything this pipeline prints also lands in one profile-tagged log, so a run can be
+# handed over as a single file.
+exec > >(tee -a "$LOG_FILE") 2>&1
+echo "[lib-pipeline] log=${LOG_FILE}"
 log "profile=${PROFILE_NAME} run_dir=${RUN_DIR} dry_run=${DRY_RUN}"
 "$PY" -m library.profile ${PROFILE:+--profile "$PROFILE"}
 mkdir -p "$RUN_DIR" logs
@@ -103,7 +112,7 @@ fi
 if [ "${SKIP_COVER:-0}" != "1" ] && { [ "${FORCE_COVER:-0}" = "1" ] || [ ! -f "$RUN_DIR/coverage_probe.jsonl" ]; }; then
     log "stage 3: coverage matrix on D_probe"
     "$PY" -m library.coverage_runner --stage cover --split probe --run-dir "$RUN_DIR" \
-        ${PROFILE:+--profile "$PROFILE"} ${SKIP_VALIDATION:+}
+        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT}
 fi
 if [ "${SKIP_ROUTER:-0}" != "1" ] && { [ "${FORCE_COVER:-0}" = "1" ] || [ ! -f "$RUN_DIR/router.json" ]; }; then
     log "stage 3: router + guard + R0"
@@ -112,7 +121,7 @@ fi
 if [ "${SKIP_VAL_COVER:-0}" != "1" ] && { [ "${FORCE_COVER:-0}" = "1" ] || [ ! -f "$RUN_DIR/coverage_val.jsonl" ]; }; then
     log "stage 3: coverage matrix on D_val (read-only for fitting)"
     "$PY" -m library.coverage_runner --stage cover --split val --run-dir "$RUN_DIR" \
-        ${PROFILE:+--profile "$PROFILE"}
+        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT}
 fi
 "$PY" scripts/checks/lib_validation.py --stage v3 --run-dir "$RUN_DIR" || die "V3 failed"
 

@@ -244,3 +244,21 @@ python scripts/data/drop_pod_failure.py \
 # 跑完整四分类流水线
 bash scripts/pipeline/aiops2022_4class_pipeline.sh
 ```
+
+
+---
+
+## 11. 库版流水线排错
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `stage 'cover' needs a GPU but the 'cpu' profile is active` | `LIB_PROFILE=cpu` 或 `CUDA_VISIBLE_DEVICES` 为空 | `CUDA_VISIBLE_DEVICES=0,1 LIB_PROFILE=2gpu` |
+| `cannot import name 'build_sampling_params' from 'utils.llm_utils'` | 该函数定义在挖掘模块里，不在 `utils` | 从 `library.gvm` 导入；这是重构后的唯一出处 |
+| 挖掘反复报 `invalid optimized-pattern section structure` | 模型把答案草稿写在思考块里，解析读到的是草稿 | 已改为预填闭合 think 块（`closed_think_template`）；不要重新打开思考 |
+| `AttributeError: 'ForkAwareLocal' object has no attribute 'connection'` / `BrokenPipe` | 同一进程里拆掉一个 `LLMClient` 再建第二个，multiprocessing manager 无法重建 | 探索与挖掘分两个进程：`--stage explore` 与 `--stage add` |
+| `AssertionError: ... rows are split=val; D_val is read-only` | 拟合入口读到了验证集 | 正确行为。判定读 val 请用 `for_fitting=False` 或 `library.gate_a` |
+| `ablation groups differ outside the controlled blocks` | 某一组多了或少了一个受控块（含强制预填） | 用 `library.prompts.assert_controlled` 定位；预填与策略块同生共死 |
+| `digest-ab` 两次结果完全相同 | `digest_version` 未进缓存键或提示未变 | 版本已进键；确认 `--variant` 与 `eg.digest_version` 不同 |
+| 五组消融的数字与报告不一致 | `ablation.json` 是在另一个 digest 版本下产出的 | 看 `run_meta.json: ablation_used_digest_version`，需要一致就重跑消融 |
+| `check_split_manifest.py` 报某条硬门失败 | 划分与 rollouts 不对应 | 直接停，先修划分；不要绕过 |
+| 122B 缺失导致某阶段失败 | 只有阶段 ②（证据一致性校验）需要 122B | 该阶段产物已有缓存；库版流水线不重跑数据准备，不需要 122B |

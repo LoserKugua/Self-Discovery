@@ -629,6 +629,44 @@ def load_records(path: pathlib.Path, split: Optional[str] = None) -> List[Dict[s
 VAL_SPLIT_NAMES = ("val", "test")
 
 
+def tag_splits(graphs: Iterable[Any], manifest: Any) -> Dict[str, int]:
+    """Replace the ``split`` field of EG rows with the manifest's D_tr / D_val / D_test.
+
+    ``eg.jsonl`` is built from the whole training pool, so every row carries the evidence
+    file's own ``split: train`` -- including the 360 rows that belong to D_val. That makes
+    ``assert_no_val`` useless on those rows: it cannot see a difference. This function
+    rewrites the field from ``split_manifest.json``, which is the only authority on the
+    split, and reports how many rows went to each.
+    """
+    val_ids = {entry.sample_id for entry in manifest.by_split("val")}
+    test_ids = {entry.sample_id for entry in manifest.by_split("test")}
+    counts = {"train": 0, "val": 0, "test": 0, "unknown": 0}
+    for graph in graphs:
+        if graph.sample_id in val_ids:
+            graph.split = "val"
+        elif graph.sample_id in test_ids:
+            graph.split = "test"
+        elif getattr(graph, "split", None) in ("train", None):
+            graph.split = "train"
+        else:
+            counts["unknown"] += 1
+            continue
+        counts[graph.split] += 1
+    return counts
+
+
+def load_eg_split(path: pathlib.Path, manifest: Any) -> List["EvidenceGraph"]:
+    """Load ``eg.jsonl`` and tag every row with its real split."""
+    graphs: List[EvidenceGraph] = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                graphs.append(EvidenceGraph.from_dict(json.loads(line)))
+    tag_splits(graphs, manifest)
+    return graphs
+
+
 def assert_no_val(rows: Iterable[Any], context: str = "") -> None:
     """Refuse to fit anything on validation rows.
 

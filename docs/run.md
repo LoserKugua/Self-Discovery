@@ -29,6 +29,40 @@ bash scripts/pipeline/nezha_pipeline.sh
 bash scripts/pipeline/aiops2022_4class_pipeline.sh   # 2022 去掉 POD_FAILURE 的四分类版本
 ```
 
+### 1.0 库版流水线（独立）
+
+Meta-CoT 库版是一条独立流水线，从已有 `context_evidence` 与 rollouts 开始，不重跑阶段 ①②。方法与参数见 [library.md](library.md)，判定见 [analysis/lib_p0_lite_gate_a.md](analysis/lib_p0_lite_gate_a.md)。
+
+```bash
+PROFILE=$(python -m library.profile --print)          # 2gpu | 4gpu | cpu
+bash scripts/pipeline/aiops2022_library_pipeline.sh    # 阶段 0 → Gate A
+DRY_RUN=1 bash scripts/pipeline/aiops2022_library_pipeline.sh   # 20 样本校准
+```
+
+Gate A 不通过时脚本在判定后 `exit 0` 并打印原因，不进入训练。日志写在 `logs/aiops2022_lib_<profile>_<ts>.log`。
+
+单独跑某一阶段：
+
+```bash
+python -m library.split --rollouts "<rollouts.jsonl>"
+python scripts/checks/check_split_manifest.py --markdown results/lib/r0/split_check.md
+python -m knowledge.eg_lite --split train --out results/lib/r0/eg.jsonl
+python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl --out results/lib/r0/signal_report.json
+python -m library.typing_lite
+python -m library.build_initial_library
+python -m library.coverage_runner --stage cover --split probe
+python -m library.coverage_runner --stage cover --split val
+python -m library.router_fit --library results/lib/r0/library_it1.json
+python -m library.explore --stage explore               # 缺口样本上的自拟计划
+python -m library.explore --stage add                   # ADD，必须另起进程
+python -m library.diagnostics --split val               # 覆盖统计 + coverage_*.npz
+python -m library.coverage_runner --stage ablation --library results/lib/r0/library_it1.json
+python -m library.gate_a --library results/lib/r0/library_it1.json
+python -m library.coverage_runner --stage digest-ab --variant digest-lite-4   # digest 隔离实验
+```
+
+`--stage digest-ab` 只跑 group E、只改 digest 文本，用来判定 digest 改动。
+
 ### 1.1 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

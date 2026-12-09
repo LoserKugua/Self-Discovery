@@ -14,6 +14,8 @@
 | [dryrun_4class_pos1_neg6.md](dryrun_4class_pos1_neg6.md) | 删除 POD_FAILURE 后的 4 分类证据 dry-run |
 | [drop_pod_failure_pos1_neg6.md](drop_pod_failure_pos1_neg6.md) | 删除前后的行数、正负样本、注入数对比 |
 | [distribution_4class_pos1_neg6.md](distribution_4class_pos1_neg6.md) | 4 分类 train split 的类别/日期/注入分布与泄漏检查 |
+| [lib_p0_lite_gate_a.md](lib_p0_lite_gate_a.md) | Meta-CoT 库 P0 lite 的 Gate A：两轮实验、H1/H2/H3、digest 候选判定、阶段结论 |
+| [lib_p0_lite_gap_audit.md](lib_p0_lite_gap_audit.md) | P0 lite 缺口审计：未做完的工程项、未达标的判定、文档欠账 |
 
 重新生成：
 

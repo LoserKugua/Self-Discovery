@@ -15,6 +15,18 @@ import pathlib
 import sys
 from typing import Any, Dict, List, Mapping, Optional
 
+def _pred(sample_id: str, predicted: Any, pred_type: Any, truth: bool, gt_type: Any) -> Any:
+    from library.metrics import SamplePrediction
+
+    return SamplePrediction(
+        sample_id=sample_id,
+        pred_is_anomaly=predicted,
+        pred_type=pred_type,
+        gt_is_anomaly=truth,
+        gt_type=gt_type,
+    )
+
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -74,8 +86,59 @@ def judge_from_artifacts(
     n_val_rows = ablation.get("n_val_rows") or ablation_limit or 0
     print(f"[gate-a] ablation groups on {n_val_rows or 'all'} D_val rows: {sorted(groups)}")
 
+    # The gate requires P(delta > 0) on both F1s for every comparison. Computing it here,
+    # rather than accepting ``bootstrap=None``, is what stops a verdict from being written
+    # on deltas alone -- which is exactly what happened once and had to be re-judged.
+    from library.bootstrap import paired_bootstrap
+
+    def sim_preds(selector: Any) -> List[Any]:
+        out = []
+        for sample_id in sample_ids:
+            strategy_id = selector(sample_id)
+            value = score.get((sample_id, strategy_id)) or 0.0
+            is_anomaly, gt_type = gt[sample_id]
+            if value >= 1.0:
+                out.append(_pred(sample_id, True, gt_type, is_anomaly, gt_type))
+            elif value >= 0.5:
+                out.append(_pred(sample_id, True, "__WRONG__", is_anomaly, gt_type))
+            else:
+                out.append(_pred(sample_id, False, None, is_anomaly, gt_type))
+        return out
+
+    from library.metrics import load_preds
+
+    def group_preds(name: str) -> List[Any]:
+        path = run_dir / f"preds_group_{name}.jsonl"
+        if not path.exists():
+            raise SystemExit(
+                f"[gate-a] missing {path}\n"
+                f"fix: python -m library.coverage_runner --stage ablation"
+            )
+        return load_preds(path)
+
+    r0_sim = sim_preds(lambda sample_id: r0_id)
+    oracle_sim = sim_preds(
+        lambda sample_id: max(
+            strategy_ids, key=lambda m: score.get((sample_id, m)) or 0.0
+        )
+    )
+    bootstrap: Dict[str, Dict[str, float]] = {
+        "H1": paired_bootstrap(r0_sim, oracle_sim, draws=1000).prob_gain()
+    }
+    if (run_dir / "preds_group_A.jsonl").exists():
+        bootstrap["H2"] = paired_bootstrap(
+            group_preds("A"), group_preds("D"), draws=1000
+        ).prob_gain()
+        bootstrap["H3"] = paired_bootstrap(
+            group_preds("E"), group_preds("D"), draws=1000
+        ).prob_gain()
+
     gates = dict(profile.section("gates"))
-    verdict = judge(groups, simulated, gates, bootstrap=None, profile=profile.name)
+    verdict = judge(groups, simulated, gates, bootstrap=bootstrap, profile=profile.name)
+    verdict["bootstrap"] = {
+        name: {key: round(value, 4) for key, value in prob.items()}
+        for name, prob in bootstrap.items()
+    }
     verdict["n_val_rows"] = n_val_rows or len(sample_ids)
     verdict["per_strategy_on_val"] = per_strategy
     verdict["r0"] = r0_id
@@ -111,12 +174,20 @@ def render(verdict: Mapping[str, Any], simulated: Mapping[str, Any]) -> str:
     lines.append(f"- R0 (frozen on D_probe): `{verdict['r0']}`")
     lines.append(f"- verdict: **{'PASS' if verdict['gate_a_pass'] else 'FAIL'}**")
     lines.append("")
-    lines.append("| comparison | delta ad_f1 | delta ati_macro_f1 | delta ad_acc | delta ati_acc | pass |")
-    lines.append("|---|---|---|---|---|---|")
+    lines.append(
+        "| comparison | delta ad_f1 | P(>0) | delta ati_macro_f1 | P(>0) | delta ad_acc | delta ati_acc | pass |"
+    )
+    lines.append("|---|---|---|---|---|---|---|---|")
+    prob = verdict.get("bootstrap") or {}
     for name, comparison in verdict["comparisons"].items():
         delta = comparison["delta"]
+        p_ad = prob.get(name, {}).get("ad_f1")
+        p_ati = prob.get(name, {}).get("ati_macro_f1")
         lines.append(
-            f"| {name} | {delta['ad_f1']:+.4f} | {delta['ati_macro_f1']:+.4f} | "
+            f"| {name} | {delta['ad_f1']:+.4f} | "
+            f"{'n/a' if p_ad is None else f'{p_ad:.3f}'} | "
+            f"{delta['ati_macro_f1']:+.4f} | "
+            f"{'n/a' if p_ati is None else f'{p_ati:.3f}'} | "
             f"{delta['ad_acc']:+.4f} | {delta['ati_acc']:+.4f} | "
             f"{'yes' if comparison['pass'] else 'NO'} |"
         )
