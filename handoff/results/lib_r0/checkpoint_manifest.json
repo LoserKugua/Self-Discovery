@@ -1,0 +1,10 @@
+{
+  "checkpoint": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114",
+  "merged": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114-merged",
+  "adapter": {
+    "path": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114/adapter_model.safetensors",
+    "bytes": 58233376,
+    "sha256": "652fdffffda11453fcac5a0c1bef39a5d4679910f1756470628d423261376b65"
+  },
+  "note": "LoRA adapter is 58 MB; the 18 GB merged model can be rebuilt with swift export. The adapter is not copied into this bundle."
+}

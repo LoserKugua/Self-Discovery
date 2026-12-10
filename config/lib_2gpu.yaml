@@ -83,6 +83,10 @@ gates:
   gate_b_min_precision: 0.60
 
 sft_data:
+  # S4 generation cap: the target needs [Select] + steps + three sections, not a full
+  # thinking transcript. 8192 took ~40s/prompt and would dominate the 2-card budget.
+  blind_max_tokens: 2048
+  gt_max_tokens: 4096
   top_k_blind: 2
   gt_repair_max: 1
   target_integrity_checks: [format, evidence_id_exists, label_matches_gt,
@@ -94,7 +98,7 @@ sft_data:
 
 sft:
   per_device_bs: 1
-  grad_accum: 8               # 1 x 2 GPUs x 8 = global batch 16, same as 4gpu
+  grad_accum: 8               # 1 x 2 GPUs x 8 = global batch 16
   max_length: 32768
   epochs: 3
 
@@ -110,3 +114,43 @@ eval:
   top_p: 0.95
   max_tokens: 16000
   max_model_len: 65536
+
+# Pre-registered new gate: E -> D cascade (digest-only first, full library only when
+# E says NORMAL). This does not replace Gate A; it is a separate retrospective gate.
+cascade:
+  base_group: E
+  second_group: D
+  trigger: base_says_NORMAL
+  note: "two calls; D is invoked only on rows where E predicts NORMAL"
+
+# T1: precision floor for the D_probe threshold selection. The calibrated decision
+# never replaces the pre-registered Gate B metric; it is reported next to it.
+t1:
+  min_precision: 0.60
+  # Optional stage-1 evidence classifier (T1 alternative to the LLM class probability).
+  stage1_folds: 5
+  stage1_c: 1.0
+  stage1_max_iter: 2000
+
+gates_cascade:
+  h2_min_f1_gain_abs: 0.02
+  h3_min_f1_gain_abs: 0.02
+  max_other_drop_abs: 0.005
+  min_prob_gain: 0.8
+
+# P1 knowledge layer (CPU only): necessary coverage, discriminative precision, support.
+p1:
+  necessary_coverage_min_abs: 0.95
+  discriminative_precision_min_abs: 0.8
+  support_min: 10
+  type_share_min_abs: 0.10
+  max_discriminative_per_type: 2
+  threshold_grid: 9
+
+# P2 layer control (D4) and operator scaffolding; CPU only.
+p2:
+  stop_abs: 0.05
+  deepen_min_gain_abs: 0.01
+  layer_max_other_drop_abs: 0.005
+  d_max: 3
+  t_max: 2

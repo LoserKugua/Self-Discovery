@@ -1,0 +1,166 @@
+{
+  "checks": [
+    {
+      "name": "train_and_val_disjoint",
+      "ok": true,
+      "detail": "|train&val|=0"
+    },
+    {
+      "name": "pool_and_test_disjoint",
+      "ok": true,
+      "detail": "|pool&test|=0"
+    },
+    {
+      "name": "val_and_test_disjoint",
+      "ok": true,
+      "detail": "|val&test|=0"
+    },
+    {
+      "name": "probe_subset_of_train",
+      "ok": true,
+      "detail": "|probe-train|=0"
+    },
+    {
+      "name": "train_plus_val_equals_pool",
+      "ok": true,
+      "detail": "|train|+|val|=1800 |pool|=1800"
+    },
+    {
+      "name": "every_entry_has_split",
+      "ok": true,
+      "detail": "0 entries without a split"
+    },
+    {
+      "name": "no_pod_failure",
+      "ok": true,
+      "detail": "0 POD_FAILURE rows"
+    },
+    {
+      "name": "rollout_file_unique_per_sample",
+      "ok": true,
+      "detail": "0 samples map to more than one rollout file"
+    },
+    {
+      "name": "rollouts_resolve_to_a_split",
+      "ok": true,
+      "detail": "0 rollout starts match no split entry"
+    },
+    {
+      "name": "one_date_per_sample",
+      "ok": true,
+      "detail": "0 samples carry more than one date"
+    },
+    {
+      "name": "count_train_pool",
+      "ok": true,
+      "detail": "rows=1800 expected=1800"
+    },
+    {
+      "name": "count_train",
+      "ok": true,
+      "detail": "rows=1440 expected=1440"
+    },
+    {
+      "name": "count_val",
+      "ok": true,
+      "detail": "rows=360 expected=360"
+    },
+    {
+      "name": "count_probe",
+      "ok": true,
+      "detail": "rows=480 expected=480"
+    },
+    {
+      "name": "count_test",
+      "ok": true,
+      "detail": "rows=972 expected=972"
+    },
+    {
+      "name": "strata_train_pool",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "strata_train",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "strata_val",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "strata_test",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "normal_weight_single_source",
+      "ok": true,
+      "detail": "w=7.452174 from D_test 857neg/115pos"
+    }
+  ],
+  "passed": true,
+  "counts": {
+    "train": {
+      "rows": 1440,
+      "anomaly": 640,
+      "normal": 800,
+      "NORMAL": 800,
+      "CPU": 160,
+      "MEMORY": 160,
+      "NETWORK": 160,
+      "DISK": 160
+    },
+    "val": {
+      "rows": 360,
+      "anomaly": 160,
+      "normal": 200,
+      "NORMAL": 200,
+      "CPU": 40,
+      "MEMORY": 40,
+      "NETWORK": 40,
+      "DISK": 40
+    },
+    "test": {
+      "rows": 972,
+      "anomaly": 115,
+      "normal": 857,
+      "NORMAL": 857,
+      "CPU": 29,
+      "MEMORY": 29,
+      "NETWORK": 29,
+      "DISK": 28
+    },
+    "train_pool": {
+      "rows": 1800,
+      "anomaly": 800,
+      "normal": 1000,
+      "NORMAL": 1000,
+      "CPU": 200,
+      "MEMORY": 200,
+      "NETWORK": 200,
+      "DISK": 200
+    },
+    "probe": {
+      "rows": 480,
+      "anomaly": 213,
+      "normal": 267,
+      "NORMAL": 267,
+      "CPU": 54,
+      "MEMORY": 53,
+      "NETWORK": 53,
+      "DISK": 53
+    }
+  },
+  "normal_weight": 7.452174,
+  "id_set_sizes": {
+    "train_pool": 1800,
+    "train": 1440,
+    "probe": 480,
+    "val": 360,
+    "test": 972,
+    "train_minus_probe": 960
+  }
+}

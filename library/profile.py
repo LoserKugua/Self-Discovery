@@ -2,8 +2,8 @@
 
 A profile only carries budget values (how many probe samples, how many samples per
 coverage cell, how many SFT epochs). Method logic -- operator set, acceptance
-predicate, metric definition -- must stay identical across profiles, otherwise a
-2-GPU run cannot be cross-checked against a 4-GPU run.
+predicate, metric definition -- is identical for every profile. The project keeps the
+2-GPU and CPU profiles.
 
     python -m library.profile --print
     python -m library.profile --dump results/lib/r0/run_meta.json
@@ -28,7 +28,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG_DIR = REPO_ROOT / "config"
 DATAGEN_CONFIG_PATH = CONFIG_DIR / "datagen_config.yaml"
 
-PROFILE_NAMES = ("4gpu", "2gpu", "cpu")
+PROFILE_NAMES = ("2gpu", "cpu")
 
 # Stages that need text generation. The cpu profile may not run them.
 GENERATION_STAGES = (
@@ -101,8 +101,6 @@ def detect_profile_name(explicit: Optional[str] = None) -> str:
     devices = _visible_device_count()
     if devices is None:
         devices = _fallback_device_count()
-    if devices >= 4:
-        return "4gpu"
     if devices >= 1:
         return "2gpu"
     return "cpu"
@@ -332,7 +330,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Resolve the library pipeline profile and its budget parameters."
     )
-    parser.add_argument("--profile", default=None, help="4gpu | 2gpu | cpu")
+    parser.add_argument("--profile", default=None, help="2gpu | cpu")
     parser.add_argument(
         "--print",
         dest="do_print",
@@ -387,12 +385,11 @@ def main() -> int:
 
 def _selftest() -> int:
     """Detection rules and the invariants the two profiles must share."""
-    for name, probe in (("2gpu", 240), ("4gpu", 480)):
-        profile = load_profile(name)
-        assert profile.get("coverage.probe_size") == probe, (name, profile.get("coverage.probe_size"))
-        assert profile.get("coverage.val_size") == 360, (name, "val_size must stay 360")
-        assert profile.global_batch() == 16, (name, profile.global_batch())
-    for name in ("4gpu", "2gpu", "cpu"):
+    profile = load_profile("2gpu")
+    assert profile.get("coverage.probe_size") == 240, profile.get("coverage.probe_size")
+    assert profile.get("coverage.val_size") == 360, "val_size must stay 360"
+    assert profile.global_batch() == 16, profile.global_batch()
+    for name in ("2gpu", "cpu"):
         assert load_profile(name).name == name
     cpu = load_profile("cpu")
     try:
@@ -405,7 +402,6 @@ def _selftest() -> int:
     assert detect_profile_name("2gpu") == "2gpu"
     print("library.profile selftest: ok")
     print("  2gpu probe=240 val=360 global_batch=16")
-    print("  4gpu probe=480 val=360 global_batch=16")
     print("  cpu refuses cover, allows report")
     return 0
 

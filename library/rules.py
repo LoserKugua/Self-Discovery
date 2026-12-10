@@ -47,10 +47,13 @@ class Rule:
     """One rule. ``conditions`` are EG-predicate terms over ``sig`` dimensions."""
 
     rule_id: str
-    role: str                        # normal_guard | applicability
+    role: str                        # normal_guard | applicability | necessary | discriminative
     text: str                        # human-readable rendering
     conditions: List[Dict[str, Any]] = field(default_factory=list)
     strategy_id: Optional[str] = None
+    anomaly_type: Optional[str] = None
+    required_signals: List[str] = field(default_factory=list)
+    support: Optional[int] = None
     source: str = ""                 # fit | mined_draft | distilled_tree | manual
     precision: Optional[float] = None
     coverage: Optional[float] = None

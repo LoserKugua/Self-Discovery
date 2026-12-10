@@ -290,6 +290,10 @@ def run_cover(
     summary = summarize(run, library)
     summary["elapsed_seconds"] = round(time.time() - started, 1)
     summary["split"] = split
+    summary["digest_version"] = eg_config.digest_version
+    summary["executor_model"] = str(
+        profile.get("dataset_llm_path") or "LLMs/Qwen3.5-9B"
+    )
     (run_dir / f"coverage_{split}_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -433,6 +437,16 @@ def run_ablation(
         "n_val_rows": len(sample_order),
         "r0": r0.strategy_id,
         "library_hash": library.hash(),
+        "digest_version": eg_config.digest_version,
+        "executor_model": str(
+            profile.get("dataset_llm_path") or "LLMs/Qwen3.5-9B"
+        ),
+        "decoding": {
+            "temperature": float(profile.get("coverage.temperature") or 0.0),
+            "top_p": float(profile.get("eval.top_p") or 1.0),
+            "max_tokens": int(profile.get("eval.max_tokens") or 4096),
+            "samples_per_cell": int(profile.get("coverage.samples_per_cell") or 1),
+        },
         "groups": results,
         "control": control,
         "group_definition": {
@@ -446,7 +460,21 @@ def run_ablation(
     (run_dir / "ablation.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"[ablation] wrote {run_dir / 'ablation.json'}")
+    meta_path = run_dir / "run_meta.json"
+    if meta_path.exists():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            meta = {}
+        meta["ablation_used_digest_version"] = eg_config.digest_version
+        meta["ablation_library_hash"] = library.hash()
+        meta_path.write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    print(
+        f"[ablation] wrote {run_dir / 'ablation.json'} "
+        f"(digest={eg_config.digest_version})"
+    )
     return payload
 
 
@@ -604,11 +632,15 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--library", default=None,
                         help="library json; default results/lib/r0/library_it0.json")
+    parser.add_argument("--model-path", default=None,
+                        help="executor override for outer rounds (pi_r)")
     args = parser.parse_args()
 
     from library.profile import load_profile
 
     profile = load_profile(args.profile)
+    if args.model_path:
+        profile.params["dataset_llm_path"] = args.model_path
     if not args.dry_run:
         profile.require_gpu(args.stage)
     run_dir = pathlib.Path(args.run_dir)

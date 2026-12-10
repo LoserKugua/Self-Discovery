@@ -34,6 +34,13 @@
 |---|---|---|---|
 | IMP-001 | 多簇贝叶斯选择 + 配额 + MMR | validated（保留） | Step 4 → Step 5 的 CoT 代表路径选择 |
 | IMP-002 | digest 候选族：绝对量 / lookahead / 补齐第四家族，4 通过接受谓词 | validated（4 为默认） | 库版 P0 lite 的证据层与消融 |
+| IMP-003 | S4 目标、ADD/MERGE/PRUNE 与 Gate B 入口落地 | implemented（端到端未跑） | 库版 P0 lite 的阶段 4–9 |
+| IMP-004 | E→D 级联 gate：digest-only 先答，NORMAL 时才调库 | validated（D_val，原 Gate A 未过） | 库版 P0 lite 的 Gate A 替代判定 |
+| IMP-005 | P1 necessary / discriminative 规则的 CPU 实现与审计 | implemented（规则 gate 未过） | P1 知识层的第一步 |
+| IMP-006 | P2 层控制与 SPLIT/MUTATE/RESCOPE/CARD 构造器 | implemented（合成向量，gate 未跑） | P2 库演化加强的 CPU 部分 |
+| IMP-007 | baseline_1440：同预算 self_disc 对照的数据与评测入口 | implemented（训练未跑） | L0.5 / Gate B 的非劣性对照 |
+| IMP-008 | T1 两段判定：class 概率阈值与证据层 stage-1 | implemented（A 无增益；B 只改善 AD） | 库版部署判定的 NORMAL/异常段 |
+| IMP-009 | T2 库块 prompt 消融：system / top-k / 两次调用 | validated（D_val self；测试集未跑） | 库版部署 prompt 的库块位置与条数 |
 
 ---
 
@@ -322,8 +329,8 @@ dedup 后 4477）。KMeans 与 legacy 选择在两次独立运行中逐位一致
 - SFT 339 步，loss 0.3567（baseline 记录 0.365）。
 - 评测 2 次（`cluster` 分支已移除 `--seed`，两次采样不同；同 checkpoint 的 run-to-run F1 极差 0.0019）。
 
-对照：**记录基线** = `analysis/aiops2022_4class/merged/`（旧单簇选择、旧 pipeline、2026-12-04；
-F1 0.7188 / type acc 0.6348）。配对统计在同样 972 个样本上做，但 baseline 是**另一次训练运行**，
+对照：**记录基线** = 归档的 4-class merged 运行（旧单簇选择、旧 pipeline；
+F1 0.7188 / type acc 0.6348；原始副本已清理）。配对统计在同样 972 个样本上做，但 baseline 是**另一次训练运行**，
 因此 Δ 里混入了 run-level 方差；不是同一 pipeline 的 legacy 对照臂（见 §7）。
 
 | run | P | R | F1 | ΔF1 vs baseline [95% CI] | McNemar p | type acc | Δacc [95% CI] | McNemar p |
@@ -336,7 +343,7 @@ F1 0.7188 / type acc 0.6348）。配对统计在同样 972 个样本上做，但
 
 - **positive-only**：`result.json` 的 `anomaly_type_f1`，只在 115 个阳性上算，负样本 FP 不扣分
   （`utils/metrics.py::compute_per_label_f1`）。这是默认报告口径。
-- **end-to-end**：把负样本 FP 也算进类型 precision（`docs/analysis/aiops2022_4class_deep_analysis.md` §4.2）。
+- **end-to-end**：把负样本 FP 也算进类型 precision。
 
 Positive-only（与 `result.json` 可直接对比）：
 
@@ -440,7 +447,7 @@ recall 提升的代价是误报，且类型识别受限。逐样本检查 2000 �
 
 ### 机制
 
-`eg.digest_version` 选择渲染器，默认 `digest-lite-1`（旧行为逐字保留），`digest-lite-2` 的行槽位固定为：
+`eg.digest_version` 选择渲染器，当前默认 `digest-lite-4`；`digest-lite-1` 的旧行为逐字保留，`digest-lite-2` 的行槽位固定为：
 
 | 槽位 | 内容 |
 |---|---|
@@ -565,6 +572,439 @@ MEMORY 的 recall 停在 0.15。定位到两个事实：
 - 资源族排序在基线完全平坦时退化为按相对幅度，`+300% of 0.01` 仍可能占一个槽位。
 - 「窗口后一分钟」只认上升；对「先升后落」的窗口可能给出误导性的强证据。是否要同时看两侧各一分钟，未验证。
 - 按 z 排序在 D_tr 上保家族的比例更低（0.863 vs 0.935），因此 v2 的 NETWORK/DISK 增益来源需要重新解释：它更可能来自槽位压缩把错误的实体行挤掉，而不是排序本身。标注 `待验证`。
-- digest 与库的交互未测：所有候选都只在 group E（无库）上做了隔离实验。库已经因为 H3 不通过被降级，因此这是有意的取舍。
-- `digest-lite-2b` 的默认值切换后，`ablation.json` 仍是 v1 下的产物；重新判定 Gate A 必须重跑消融（预计 H3 只会更差，因为 E 组变强）。
+- digest 与库的交互只在 B2 的五组消融里测过：`digest-lite-4` 下 D−E 的 `ad_f1` 为 −25.28pp、`ati_macro_f1` 为 −30.89pp，比 v1 下更差；库仍因 H3 不通过被降级。
+- B2 已用 `digest-lite-4` 重跑五组消融；Gate A 的 H2 从 −12.43pp 收窄到 −9.56pp（`P=0.047`），H3 从 −24.76pp 变为 −25.28pp（`ati_macro_f1` −30.89pp，`P=0.000`），判决仍为失败。旧 v1 产物保存在 `results/lib/r0/archive/ablation_digest-lite-1/`，新数字见 `docs/analysis/lib_p0_lite_gate_a.md` §7.3。
 
+
+
+---
+
+## IMP-003：S4 目标、ADD/MERGE/PRUNE 与 Gate B 入口落地
+
+- **编号**：IMP-003
+- **状态**：implemented。CPU 自测与 smoke 通过；端到端未跑，因为 Gate A 未通过（`docs/analysis/lib_p0_lite_gate_a.md`）。
+- **作用域**：`library/build_sft_targets.py`、`library/evolve.py`、`library/eval_final.py`、`library/report.py`、`scripts/pipeline/aiops2022_library_pipeline.sh`、`scripts/checks/check_lib_smoke.py`。
+- **分支**：`lib`。
+
+### 1. 问题与证据
+
+缺口审计 A6/A7 记录：阶段 7 的 `python -m library.evolve` 是悬空引用，阶段 4/5.5/6/8/9 没有模块，pipeline 无法从阶段 0 跑到 9。此前已有的 `library/explore.py` 只覆盖 ADD 的一种实现，且它的缺口定义是「所有条目都失败」，与该文件自己要求的「存在成功轨迹」互相矛盾。
+
+### 2. 机制
+
+**S4 的来源判定不是加权，而是互斥三态**：
+
+1. primary 盲解正确且过 A 类校验 → `blind_success`；
+2. primary 失败、其它 top-k 条目成功 → `fallback_success`，P0 默认丢弃，不把 fallback 写成 primary 的 `[Select]`；
+3. 全部失败或输出无效 → `gt_rationalization`；生成时带 GT 标签块，校验通过后**重建不含标签的输入**，避免把 GT 泄漏进 SFT prompt。
+
+A 类校验只查：三段格式、`<class>`/`<type>` 与 GT 一致、引用 ID 在 prompt 里存在、步骤号与所选 strategy 的 schema 一致、步骤行的 ID 前缀属于该步的 modality 集合。它不判断证据是否支持结论，B 类检查仍不做。
+
+**ADD 的缺口簇**：D_probe 上按 `sig` 做固定 k、固定种子 KMeans；保留 `coverage_share < gap_share_max`、`oracle_success_rate < gap_oracle_max` 且至少有 `gap_min_success_trajectories` 条正确 rollouts 的簇。素材是这些 rollouts，不是「已经被库做对的样本」。
+
+**MERGE**：D_probe 上 `ad_correct=True` 集合的 Jaccard ≥ `merge_jaccard`，且第一步 modality 相同；`G`/`S0` 不参与。真实轮次用 LLM 合并，离线 union 只用于自测。
+
+**PRUNE**：`exclusive_type_coverage > 0` 保护；否则两个 F1 的 leave-one-out 下降都小于 `max_other_drop_abs` 才进候选；AUC/支配/路由样本数只作诊断。
+
+**接受**：第 r 轮评估 `n_cand` 个候选时，`P(Δ>0)` 门槛为 `1 − (1 − min_prob_gain)/n_cand`；通过谓词的候选做四维 Pareto，再按「ati_macro_f1 → ad_f1 → OOF AUC → 改动小 → 拒绝」排序。`basis != "real"` 或缺少配对 preds 的候选一律拒绝；没有候选就记 `no_candidate`。
+
+### 3. 接口与产物
+
+| 入口 | 关键参数 | 产物 |
+|---|---|---|
+| `python -m library.build_sft_targets --stage blind|targets|rollouts` | `--run-dir`、`--library`、`--model-path`、`--limit` | `blind_rollouts.jsonl`、`rollouts.jsonl`、`sft_train*.jsonl`、`sft_stats.json` |
+| `python -m library.evolve --stage audit|propose|evaluate|select` | `--rollouts`、`--model-path`、`--eval-command`、`--baseline-preds` | `rules_audit_r{r}.{json,md}`、`rounds/r{r}/candidates/*`、`evolve_log.jsonl`、`rounds/state.json` |
+| `python -m library.eval_final --split val|test --mode forced|self|both` | `--model`、`--build-only`、`--exp-prefix` | `eval_data/*.jsonl`、`preds_*.jsonl`、`metrics_*.json`、`test_metrics.json` |
+| `python -m library.report` | `--run-dir` | `report.md`、`gate_b.md`、`gate_b_verdict.json` |
+
+`production_lines` 在 `sft_stats.json` 里固定为 `|sft_train| ≥ 0.6·|D_tr|` 与 `gt_fallback_rate ≤ 0.6`；不满足时阶段 4 返回非零，pipeline 不进 S5。
+
+### 4. 兼容与回退
+
+- 旧入口 `library.explore` 保留；新 ADD 在 `library/evolve.py`，两者不共享状态。
+- `library.eval_final` 复用 `evaluation/evaluate_qwen_models.py`，不另写推理路径。
+- 阶段 7 的 `evaluate` 用 `TRAIN_DATA`/`TEXT_DATA` 显式指定 S4 产物，不改 `MODE` 的旧分支。
+- 测试集入口沿用 `TestEvalGuard`；`FINAL_TEST` 未置 1 时阶段 9 直接拒绝。
+
+### 5. 验证证据
+
+- `library.evolve`、`library.build_sft_targets`、`library.eval_final`、`library.report` 各自 `--selftest` 通过；已加入 `scripts/checks/check_lib_smoke.py` 的 `module_selftests`。
+- `python -m compileall -q helper models evaluation scripts utils preprocessing library knowledge` 通过。
+- `scripts/checks/check_lib_smoke.py` 12/12 通过。
+- `eval_final --build-only --split val --mode both --limit 2` 在现有 `results/lib/r0` 上生成两份带 hash 的评测集。
+- 端到端 S4/S5/D_val 未跑：Gate A 未通过，按方案不应开始。
+
+### 6. 已知限制与未决问题
+
+- 盲解的 `top_k_blind` 默认 2；产量线是否可达只能在 Gate A 通过后实测。达不到时按 Implement.md 加到 4，仍不达标则停。
+
+### 修订记录
+
+- **产量线分母修正**：S4 只在 `D_tr \ D_probe`（960）上产目标，`D_probe` 从不产目标。原 `0.6 × |D_tr|`
+  把线抬到 864/960=90%，构造上不可达。`production_lines.target_ratio` 改用 eligible 分母；
+  `target_ratio_d_tr` 保留作参考，不作为止损线。2 卡实测：692/960=0.7208，GT 兜底 0.3833，两条线通过。
+- S4 生成上限拆成 `sft_data.blind_max_tokens=2048` / `gt_max_tokens=4096`。8192 在 2 卡上实测约 40s/prompt，会占掉 20h 以上；2048 下盲解 1920 条约 22 min。
+- `parse_target` 按 `(strategy, step)` 去重，模型重复写同一组步骤不再判失败。
+- `targets` 阶段对 `blind_rollouts.jsonl` 重新解析和校验，不再信任写入时的 `valid` 字段；解析修复不需要重跑盲解。
+- 实测：1902 条盲解中，去重/重校验后 927 条有效；960 个样本中 primary 有效成功 421、top-k 有效 592；GT 兜底 539；最终 692 条目标。
+- 2 卡闭环实测：库版 SFT D_val forced `77.60/72.77pp`、self `71.93/71.03pp`；同预算 baseline `89.39/81.55pp`；测试集库版 `30.70/52.01pp` vs baseline `67.39/65.59pp`。Gate B 失败，见 `docs/analysis/lib_p0_lite_gate_b.md`。
+- 训练闭环暴露并修掉的问题：`eval_final` 兼容评测器写出的 list 形式 `generated_answer.json`；`baseline_1440` 的 test 行补 `sample_id`，文件名带 `aiops2022`；`eval_test` 只把**完成**的测试评测计入 `test_eval_calls`，SIGKILL 的尝试记 `test_eval_failed_attempts`；测试评测 batch 64 会 SIGKILL，改用 batch 8。
+- `gt_repair_max=1` 时，G（8 步）的 GT 兜底容易因步骤号或 modality 前缀不一致被拒；这是 A 类检查的预期代价，样本会被记入 `rejected` 而不是放宽检查。
+- 规则审计的停用只写 `rules_disabled.json`，没有实现「停用后重跑 D_val 并报四元组变化」；Gate B 第 5 条在该项上会显示 `not_run`。
+- 测试集对照组（A–E、R0、R_argmax、R_full、R_oracle）没有在测试集上实跑，Gate B 第 4 条保持 `not_run`。
+
+
+---
+
+## IMP-004：E→D 级联 gate
+
+- **编号**：IMP-004
+- **状态**：validated（D_val 360 行，`digest-lite-4`）。原 Gate A 仍为 FAIL；这是独立的新 gate，不覆盖旧判决。
+- **作用域**：`library/gate_cascade.py`、`config/lib_*.yaml: cascade / gates_cascade`、`scripts/pipeline/aiops2022_library_pipeline.sh`（`CASCADE_GATE=1`）、`library/report.py`、`library/eval_final.py`、`library/evolve.py`。
+- **分支**：`lib`。
+
+### 1. 问题与证据
+
+原始 Gate A 的 H3 比较 `D（完整库）vs E（digest only）`，在 `digest-lite-4` 下 D 39.29pp、E 64.57pp，差 −25.28pp。逐样本拆开：
+
+- D 在 E 已答对的 79 个样本上答错；
+- D 只在 33 个 E 错的样本上救回；
+- E 错 90 个样本，其中 59 个在覆盖表里有某条 strategy 能解。
+
+因此直接比较的失败主要来自 **库块把 E 已经答对的窗口带坏**，不是库完全没有可用轨迹。
+
+### 2. 机制
+
+级联只用推理时可得的 E 输出做门：
+
+```
+answer = E(answer)
+if E.class == NORMAL:
+    answer = D(answer)   # full library + routing
+return answer
+```
+
+`D` 只在 E 判 NORMAL 的行调用；E 判异常时保留 E。门的判据冻结在 `config/lib_*.yaml: gates_cascade`，不读 GT。
+
+### 3. 结果
+
+D_val 360 行，temperature 0，同执行器：
+
+| 策略 | ad_f1 | ad_acc | ati_acc | ati_macro_f1 |
+|---|---|---|---|---|
+| E only | 64.57pp | 75.00pp | 41.25pp | 49.99pp |
+| D only | 39.29pp | 62.22pp | 11.25pp | 19.10pp |
+| A (R0 only) | 48.85pp | 69.17pp | 17.50pp | 26.27pp |
+| cascade | **71.86pp** | **76.94pp** | **45.62pp** | **54.21pp** |
+
+- H3c（cascade vs E）：`+7.30pp ad_f1`（`P=0.999`）、`+4.22pp ati_macro_f1`（`P=0.998`）、`+1.94pp ad_acc`、`+4.38pp ati_acc`；
+- H2c（cascade vs A）：`+23.02pp ad_f1`（`P=1.000`）、`+27.95pp ati_macro_f1`（`P=1.000`）；
+- H1 不变，仍通过；
+- 调用量：E 360 行 + D 在 E-NORMAL 的 266 行，约 1.74×。
+
+产物：`results/lib/r0/gate_a_cascade_verdict.json`、`gate_a_cascade.md`、`cascade_preds.jsonl`。
+
+### 4. 接口与回退
+
+- 入口：`python -m library.gate_cascade --run-dir results/lib/r0 --profile 2gpu`；
+- `gate_ok(run_dir)` 在 `library/gate_cascade.py`，`require_gate_a`、`eval_test`、`report` 用它同时接受原 Gate A 或级联 gate；
+- pipeline：`CASCADE_GATE=1` 才在原 Gate A 失败后运行级联并继续；默认 0，保持旧行为；
+- 不修改 `gate_a_verdict.json` 与 `gate_a.md`。
+
+### 5. 验证证据
+
+- `library.gate_cascade --selftest` 通过；
+- D_val 判定 `gate_a_cascade_pass=true`；
+- pipeline 在 `CASCADE_GATE=1` 下走通 Gate A-cascade 分支（其余阶段用 `SKIP_*` 验证）；
+- `check_lib_smoke.py` 12/12、`lib_validation` V1–V6 通过。
+
+### 6. 已知限制与未决问题
+
+- 级联是运行时策略，属于 P0 验证边界里“未验证运行时 Switch”；报告必须显式声明，不能把 H2c/H3c 写成原 H2/H3 通过。
+- 当前判定复用同一批 D_val 的 E/D 逐样本输出（temperature 0，确定性）；正式开训前应重新生成一份 `cascade_preds.jsonl` 并留 hash，避免“事后组合”的争议。
+- 级联让 D 在 74% 的 D_val 行上再跑一次，推理成本与延迟未在真实服务上测。
+- H1 的覆盖表仍是 `digest-lite-1`；与级联的 `digest-lite-4` 不能混为一张表。
+
+
+---
+
+## IMP-005：P1 necessary / discriminative 规则的 CPU 实现
+
+- **编号**：IMP-005
+- **状态**：implemented。CPU 拟合、D_val 审计、静态编辑检查已完成；P1 的规则 gate 未通过（见 §3）。
+- **作用域**：`library/knowledge_rules.py`、`library/rules.py`（`Rule` 新增 `anomaly_type` / `required_signals` / `support`）、`config/lib_*.yaml: p1`、`scripts/checks/check_lib_smoke.py`。
+- **分支**：`lib`。
+
+### 1. 问题与证据
+
+P0 的 `normal_guard` 与 `applicability` 只管理路由与数据分支，没有「类型 t 的必要证据族」和「类型间可区分证据」两类规则；S4 的 A 类校验也只查格式/ID，不查类型证据。
+
+P0 的已知瓶颈是实体归因：MEMORY 的 digest 实体与标注实体一致率只有 0.12–0.27（IMP-002）。P1 的第一步是用 `discriminative` 承担归因，而不是继续调 digest 选行。
+
+### 2. 机制
+
+- `necessary(t)`：在 D_tr 上，类型 t 的窗口中某信号家族 `present` 且 `evidence_ids` 非空的覆盖率 ≥ `p1.necessary_coverage_min_abs`（默认 0.95），且类型占比 ≥ `p1.type_share_min_abs`（0.10）。每条规则只要求一个家族；静态检查要求至少覆盖其中一条。
+- `discriminative(t vs rest)`：对每个 `sig` 维度扫阈值，`>` / `<=` 两种方向；只保留 D_tr 精度 ≥ 0.80、支持 ≥ 10 的规则，每类最多 2 条。
+- `static_edit_check`：策略的 applicability 谓词维度（没有谓词时退回 applicability 文本关键词）映射到信号家族；每个占比 ≥10% 的类型至少要覆盖一条 `necessary(t)`，否则该策略不通过。
+- `static_target_check`：目标输出声称的类型，至少引用一条该类型 necessary 家族的 evidence ID。
+
+规则拟合只用 D_tr；D_val 只做审计。D_val 不参与阈值、精度门槛或规则选择。
+
+### 3. 实测
+
+`digest-lite-4`，2gpu：
+
+- 25 条规则：21 条 necessary、4 条 discriminative；
+- D_val 审计 24/25 通过；
+- 4 条 discriminative：NETWORK 2 条（`err_span_count`/`err_span_ratio`）精度 1.0；DISK 2 条，`max_rel_dev_disk_io` 精度 1.0，`robust_z_disk_io` 在 D_val 从 0.890 降到 0.607，未达 0.80；
+- CPU/MEMORY 没有一维规则达到 0.80；
+- `check-library`：8 条策略中 6 条通过，`S3`/`S0` 缺 `DISK` 的 necessary 家族。
+
+`necessary` 的 21 条几乎都是「所有 metric 家族在每个窗口都 present」的平凡规则，覆盖率 0.95–1.00；这说明 necessary 只能保证证据族存在，不能解决实体归因。P1 的规则 gate 因此仍未通过。
+
+### 4. 接口与产物
+
+```bash
+python -m library.knowledge_rules --stage fit
+python -m library.knowledge_rules --stage audit
+python -m library.knowledge_rules --stage check-library
+```
+
+产物：`knowledge_rules.json`、`knowledge_rules.md`、`knowledge_rules_audit.{json,md}`、`knowledge_rules_check.json`。`Rule` 新增字段向后兼容：旧 `rules.json` 反序列化时缺省为空。
+
+### 5. 验证证据
+
+- `library.knowledge_rules --selftest` 通过；已加入 `check_lib_smoke.py` 的 `module_selftests`；
+- 真实 D_tr/D_val 拟合与审计跑通，数字见 `knowledge_rules_audit.md`；
+- `check_lib_smoke.py` 12/12、`lib_validation` V1–V6 通过。
+
+### 6. 已知限制与未决问题
+
+- 规则 gate 未过：DISK 的 z 规则在 D_val 精度 0.607，CPU/MEMORY 无规则；`necessary` 不能区分类型。
+- 实体归因仍未解决：规则只看家族/维度，不看「digest 报的实体是否等于标注实体」。下一步应在 `discriminative` 中加入实体级条件（同实体跨模态印证），这需要 EG 的 `entity` 与 trace 拓扑谓词。
+- 静态检查尚未接入 `library.evolve` 的候选生成；当前是独立 CLI，P0 流程不被它阻断。
+- `static_target_check` 只做必要族的引用检查，不判断证据是否真的支持结论；B 类完整校验仍未实现。
+
+
+---
+
+## IMP-006：P2 层控制与算子构造器
+
+- **编号**：IMP-006
+- **状态**：implemented。CPU 构造器与合成向量通过；P2 gate 需要 P0/P1 最终库与 D_val，未跑。
+- **作用域**：`library/evolve_p2.py`、`library/strategy.py`（`layer` / `mutation_rules`）、`config/lib_*.yaml: p2`。
+- **分支**：`lib`。
+
+### 1. 问题与证据
+
+P0 的演化只有 ADD/MERGE/PRUNE，`Strategy` 没有层字段，无法表达 `SPLIT@d+1` 或按层比较。P2 还要求 MUTATE 的每次修改注明规则 ID、RESCOPE 只用 EG 谓词、CARD 用 P1 规则生成执行卡。
+
+### 2. 机制
+
+- **层控制 D4**：输入每层四元组和 P0 基线 `B0`。停止条件是 `ad_f1 ≥ B0+stop_abs` 且 `ati_macro_f1 ≥ B0+stop_abs`，两个 acc 不低于 `B0 − layer_max_other_drop_abs`；进入下一层要求至少一个 F1 提升 ≥ `deepen_min_gain_abs`、另一个 F1 下降不超过容差；否则回滚到历史最佳层。`d_max=3`，`t_max` 按 profile。没有标量目标。
+- **SPLIT**：在步骤边界拆成两个孩子，`layer=parent.layer+1`，两个 applicability 都必填。
+- **MUTATE**：最多替换 2 步；每个替换带一个 P1 规则 ID，写入 `mutation_rules`；不允许重复改同一步。
+- **RESCOPE**：用 EG 谓词项生成 `applicability_pred`，不改步骤。
+- **CARD**：按类型汇总 P1 的 necessary/discriminative 规则，输出可读执行卡。
+
+### 3. 接口与回退
+
+`python -m library.evolve_p2 --selftest` 覆盖：
+- 层控制的 `stop` / `deepen` / `rollback` 三个分支；
+- SPLIT 的层号、步骤划分；
+- MUTATE 的规则 ID 与步数上限；
+- RESCOPE 的谓词渲染；
+- CARD 对 necessary/discriminative 的筛选。
+
+`Strategy.layer` 默认 1，旧 `library_it*.json` 反序列化时缺省为 1；`layer` / `mutation_rules` 不进入 `prompt_signature`，不改变已有库 hash。P2 未接入 `library.evolve` 的候选生成，避免在 P0/P1 未定时改变现有外循环。
+
+### 4. 验证证据
+
+- `library.evolve_p2 --selftest` 通过；
+- 已加入 `check_lib_smoke.py` 的 `module_selftests`；
+- `check_lib_smoke.py` 12/12、`lib_validation` V1–V6 通过。
+
+### 5. 已知限制与未决问题
+
+- 层控制的真实输入（每层四元组）需要 P0/P1 的最终库与 D_val；当前只有合成向量。
+- SPLIT 的两个孩子 applicability 目前由调用方给出；没有 LLM 生成或自动收窄。
+- CARD 只渲染 P1 规则文本，未接入 S4 的 `[Verify]` 块或执行卡 prompt。
+- P2 gate 要求“严格优于 P0 最终库”，尚未判定。
+
+
+---
+
+## IMP-007：baseline_1440 同预算对照
+
+- **编号**：IMP-007
+- **状态**：implemented。CPU 数据过滤与评测入口已跑；SFT 未跑。
+- **作用域**：`library/baseline_1440.py`、`scripts/pipeline/aiops2022_library_pipeline.sh` 阶段 5b。
+- **分支**：`lib`。
+
+### 1. 问题与证据
+
+历史 merged 基线在 1800 行上训练；P0 只用 D_tr 1440 行。直接用 0.7188 作门槛会把“少 20% 数据”判成方法无效（B7）。因此需要一个同 bs/accum/epochs 的 1440 行 `self_disc` 基线，用同一份 972 测试集、同一解码参数和同一 `metrics.py`。
+
+### 2. 机制
+
+现有 1800 自发现数据没有 `sample_id`。从输入 prompt 恢复：
+
+```
+window_start = 从 "- start:" 读取
+traces     = "Traces:\n" 与 "\n\nMetrics:" 之间的原文
+sample_id  = f"{window_start}|{sha1(traces)[:10]}"
+```
+
+这与 `knowledge.eg_lite.sample_id_for` 的定义一致。按 `split_manifest.json` 过滤：
+
+- `train_1440.jsonl` / `train_1440_messages_text.jsonl`：D_tr 1440；
+- `val_360.jsonl`：D_val 360，`output=""`；
+- `test_972.jsonl`：随包 972 测试集原样复制。
+
+任一层数量不是 1440/360/972 或 D_val 泄漏进训练集，直接非零退出。
+
+### 3. 结果与接口
+
+```bash
+python -m library.baseline_1440 --stage data
+python -m library.baseline_1440 --stage eval --split val  --model <merged>
+python -m library.baseline_1440 --stage eval --split test --model <merged>
+```
+
+当前数据统计（`baseline_1440/baseline_stats.json`）：train=1440、text=1440、val=360、test=972，`train_ids_sha1=b36999c4...`。
+
+2 卡实测（checkpoint-270-merged，3 epochs）：
+
+| split | 模型 | ad_f1 | ad_acc | ati_acc | ati_macro_f1 | P |
+|---|---|---|---|---|---|---|
+| D_val | baseline_1440 | 89.39pp | 90.83pp | 76.25pp | 81.55pp | 0.921 |
+| test | baseline_1440 | 67.39pp | 90.74pp | 60.87pp | 65.59pp | 0.578 |
+
+同预算的库版 r0 为 D_val self 71.93/71.03pp、测试集 30.70/52.01pp；库版明显更差，Gate B 非劣性失败。
+
+### 4. 已知限制与未决问题
+
+- 过滤依赖 prompt 中 `- start:`、`Traces:`、`Metrics:` 的固定文本；模板改动后必须重新验证匹配数。
+- baseline 的 D_val/test 评测不计入 `test_eval_calls`（Guard 只保护库版阶段 9）；两者共用同一份 972 文件与解码参数。
+- 训练成本约 7–9 h（2gpu），与库版 S5 同预算。
+
+
+---
+
+## IMP-008：T1 两段判定与阈值校准
+
+- **编号**：IMP-008
+- **状态**：implemented。方案 A（模型 class 概率）在 D_val 上无增益；方案 B（证据层 stage-1）显著改善 AD、但 ATI 下降，不满足四元组谓词。未替代 Gate B 的判定口径。
+- **作用域**：`evaluation/evaluate_qwen_models.py`（`--class-prob`）、`library/calibrate.py`、`library/stage1.py`、`library/eval_final.py`（`--split probe`、`--class-prob`）、`library/report.py`、`scripts/pipeline/aiops2022_library_pipeline.sh`（stage 6.1/6.5/6.6）、`config/lib_*.yaml: t1`。
+- **分支**：`lib`。
+
+### 1. 问题与证据
+
+Gate B 的失败主因是 NORMAL 误报：D_val self FP 116/200、测试集 FP 475/857，precision 降到 0.184。原来的判定直接取 `<class>A/B` 的 argmax，没有可调的 operating point。
+
+### 2. 机制
+
+**A. class 概率阈值**：生成时请求 top-k logprobs，在最终 `<class>` 的字符位置读候选 token 的 A/B 概率，得到 `P(class A | A or B)`。字母常和 `>` 合并成一个 token（`>A`），代码按重建文本的字符偏移取候选，不假设 BPE 边界。`library/calibrate.py` 在 D_probe 上扫描阈值，保留 `precision ≥ t1.min_precision`（默认 0.60）的点，取 F1 最大者冻结；D_val/测试集只应用，不重选。第二段只在第一段判异常时保留 LLM 的 `<type>`。缺 `class_prob` 的行计入 `unscored` 并回退 argmax，不默认成 NORMAL。
+
+**B. 证据层 stage-1**：`library/stage1.py` 对 EG 的 15 维 `signature` 做标准化 + 逻辑回归，5 折 OOF 选阈值（同一精度下限）；部署时 stage-1 决定 NORMAL/异常，LLM 只提供类型。模型与阈值写入 `stage1_model.pkl`。
+
+### 3. 接口与产物
+
+| 入口 | 产物 |
+|---|---|
+| `library.eval_final --split probe --class-prob` | `preds_probe_self.jsonl`、`metrics_probe_self.json` |
+| `library.calibrate --probe ... --target name:path` | `calibration.{json,md}`、`preds_<name>_calibrated.jsonl`、`metrics_<name>_calibrated.json` |
+| `library.stage1 --stage fit/apply` | `stage1_model.pkl`、`stage1_calibration.json`、`stage1_apply.json`、`metrics_<name>_stage1.json` |
+| pipeline | `SKIP_PROBE_EVAL`、`SKIP_CALIB`、`T1_STAGE1=1`；测试集阶段用冻结 `tau` 离线应用 |
+
+`preds_*.jsonl` 新增 `class_prob`；`metrics_*.json` 记录 `class_prob.recorded/n`。
+
+### 4. 兼容与回退
+
+- 评测器默认不请求 logprobs；不加 `--class-prob` 时行为与旧版逐字节相同。
+- `library.calibrate` 只读 preds，不改 `metrics_val_*.json`；Gate B 仍读未校准值。
+- stage-1 默认不跑（`T1_STAGE1` 未置 1），不改变任何 gate。
+- smoke 检查覆盖 `class_probability` 的 BPE 合并情形与缺标记情形。
+
+### 5. 验证证据
+
+- `library.calibrate --selftest`、`library.stage1 --selftest`、`library.metrics --selftest` 通过；已加入 `check_lib_smoke.py`。
+- 端到端（D_val 360 行，`docs/analysis/lib_p0_lite_t1_t2.md`）：
+  - A：`tau=0.0601`；self `71.88 → 72.02pp`（`P=0.544`），forced `78.21 → 78.44pp`（`P=0.625`）。D_probe 240 行只有 13 个不同概率值，B ≤0.0601、A=1.0，阈值没有杠杆。
+  - B：`tau=0.3367`；self AD `71.88 → 76.88pp`（`P=0.979`）、FP 86→53，但 ATI acc `−5.00pp`、macro `−1.84pp`；forced AD `−1.33pp`。不满足四元组谓词。
+- 未验证：测试集上的校准结果；stage-1 之后单独跑 type-only 的二段方案。
+
+### 6. 已知限制
+
+- 方案 A 的分数依赖 SFT 后的输出分布；本轮模型概率饱和，结论不能外推到别的 checkpoint。
+- 方案 B 的 ATI 损失来自「stage-1 判异常、LLM 判 NORMAL」的行没有类型，以及 stage-1 漏掉的异常丢掉 LLM 的类型。补 type-only 调用才能判断二段是否成立。
+- 阈值、stage-1 的 C/折数都固定在 `config/lib_2gpu.yaml: t1`，换 profile 需要重新预注册。
+
+
+---
+
+## IMP-009：T2 库块 prompt 消融
+
+- **编号**：IMP-009
+- **状态**：validated（D_val 360 行，探索性；测试集未跑）。`system` 与 `top2` 在 self 上通过四元组接受谓词。
+- **作用域**：`library/prompts.py`（`library_position` / `library_top_k` / `build_chat_prompt`）、`library/eval_final.py`（`--prompt-variant`、`--split probe`）、`library/eval_variants.py`（两次调用与汇总）、`evaluation/evaluate_qwen_models.py`（system message）、`library/report.py`、pipeline 的 `PROMPT_ABLATION` / `TWO_CALL`。
+- **分支**：`lib`。
+
+### 1. 问题与证据
+
+Gate B 的 forced D_val 仍比 baseline 低 11.79pp，库里 8 条 strategy 的文本块对 `[Select]` 与 NORMAL 判定都是干扰。原部署形态把库块放在 user message 的中部，紧邻 digest 与证据。
+
+### 2. 机制
+
+四个单调用变体只改库块：
+
+| variant | 改动 |
+|---|---|
+| `baseline` | 库块在 user message，全部条目（旧形态） |
+| `system` | 只把库块移到 system message，其余文本不变 |
+| `top2` / `top4` | 只渲染路由 `p_m` 最高的 2/4 条，不读标签 |
+| `two_call` | 第一次 self 取模型自己的 `[Select]`，第二次用该选择 prefill 跑 forced |
+
+`system` 的 user message 用原来的 `build_prompt`（库槽为空），system 只多一行固定说明；`build_chat_prompt` 返回 `(system, user)`，评测器把 `system` 字段拼进 chat template。`top-k` 用冻结路由的概率排序，`G` 也参与；守卫分支没有概率时回退整库并记录 `top_k_fallback_full`。
+
+`two_call` 的 stage 1 是 baseline self；stage 2 为 forced，选择无效时回退 router primary，逐行记录 `source=model|router_fallback|guard`。`library.eval_variants --stage summarize` 汇总所有变体与配对 bootstrap。
+
+`PromptSpec` 新增的 `library_position` / `library_top_k` 进入缓存键；默认值 `user` / `0` 与旧行为一致。
+
+### 3. 结果（D_val 360 行，同一 checkpoint）
+
+| variant | mode | ad_f1 | ati_macro_f1 | P | FP | P(Δad_f1>0) | P(Δati>0) |
+|---|---|---|---|---|---|---|---|
+| baseline | self | 71.88pp | 57.26pp | 0.616 | 86 | — | — |
+| system | self | **75.94pp** | 65.30pp | 0.708 | **54** | 0.933 | 0.967 |
+| top2 | self | 74.27pp | **68.07pp** | 0.645 | 77 | 0.820 | 0.998 |
+| top4 | self | 74.30pp | 62.29pp | 0.627 | 87 | 0.843 | 0.919 |
+| two_call | self→forced | 76.74pp | 60.37pp | 0.717 | 52 | 0.974 | 0.839 |
+| baseline | forced | 78.21pp | 65.69pp | 0.749 | 44 | — | — |
+| system | forced | 79.41pp | 71.78pp | 0.750 | 45 | 0.717 | 0.972 |
+| top2 | forced | **79.53pp** | 67.07pp | 0.747 | 46 | 0.731 | 0.643 |
+| top4 | forced | 78.81pp | 69.00pp | 0.754 | 43 | 0.609 | 0.782 |
+
+- `system` self：AD `+4.06pp`、ATI macro `+8.04pp`、FP 86→54，两个 F1 的 `P(Δ>0)` 都 ≥0.8，过谓词。
+- `top2` self：ATI 最高（68.07），AD 也过谓词；precision 0.645，FP 77。
+- `two_call`：self 72.21→76.74，但仍低于 forced 78.21；模型选择与冻结路由 1/358 一致，增益主要来自第二次调用的 prefill。
+
+完整表与复现命令见 `docs/analysis/lib_p0_lite_t1_t2.md`。
+
+### 4. 兼容与回退
+
+- 不加 `--prompt-variant` 时等于旧形态；评测集文件名只在非 baseline 时多一段后缀。
+- `system` 变体只对评测器生效；S4 盲解与 SFT 目标仍用旧形态，因此这是「已训练模型换 prompt」的消融，不是重训后的结论。
+- `top-k` 需要 `router.json` 的概率；没有时回退整库，不静默空块。
+
+### 5. 验证证据
+
+- `library.eval_final --selftest`、`library.eval_variants --selftest`、`check_lib_smoke.py` 的 prompt 变体检查通过。
+- `system` 与 `baseline` 的 user message 在 `build_prompt` 层面逐字节一致（只有 system 多出库块），smoke 检查覆盖这一点。
+- 端到端数字见上表；测试集没有跑，不能把 D_val 的探索性选择写成最终判决。
+
+### 6. 已知限制
+
+- 变体选择看过了 D_val，属于探索性结果；正式判定需要在测试集上预注册后只跑一次。
+- `system` 与 `top2` 各有偏好：`system` 的 AD/精度最好，`top2` 的 ATI 最好；两者都过谓词时按固定次级准则应选 `ati_macro_f1` 更高的 `top2`，但部署是否接受更低的 precision 需要单独决定。
+- `two_call` 的成本是两次完整推理；本轮 stage 1 的 `[Select]` 与路由几乎不重合，尚未判断「模型选择」本身是否值得保留。

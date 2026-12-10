@@ -1,0 +1,121 @@
+{
+  "eligible": 960,
+  "n_targets": 596,
+  "source_counts": {
+    "blind_success": 348,
+    "fallback_success": 207,
+    "gt_rationalization": 248,
+    "rejected": 364
+  },
+  "branch_counts": {
+    "guard": 1,
+    "abstain": 0,
+    "routed": 595
+  },
+  "blind_pass_rate_at_1": 0.6396,
+  "blind_repaired": 82,
+  "topk_pass_rate": 0.8115,
+  "primary_blind_success_rate": 0.3625,
+  "fallback_success_rate": 0.2156,
+  "gt_fallback_rate": 0.4219,
+  "validation_rejection_rate": {
+    "blind": 0.6351,
+    "gt": 0.3827
+  },
+  "per_type_target_coverage": {
+    "CPU": {
+      "targets": 68,
+      "rejected": 38,
+      "total": 106
+    },
+    "MEMORY": {
+      "targets": 74,
+      "rejected": 33,
+      "total": 107
+    },
+    "NETWORK": {
+      "targets": 69,
+      "rejected": 38,
+      "total": 107
+    },
+    "DISK": {
+      "targets": 73,
+      "rejected": 34,
+      "total": 107
+    },
+    "NORMAL": {
+      "targets": 312,
+      "rejected": 221,
+      "total": 533
+    }
+  },
+  "select_distribution": {
+    "probe": {
+      "n": 480,
+      "branch_counts": {
+        "guard": 6,
+        "abstain": 0,
+        "routed": 474
+      },
+      "branch_share": {
+        "guard": 0.0125,
+        "abstain": 0.0,
+        "routed": 0.9875
+      },
+      "primary_counts": {
+        "S4": 451,
+        "S3": 19,
+        "__none__": 6,
+        "S1": 2,
+        "S5": 2
+      }
+    },
+    "train_minus_probe": {
+      "n": 960,
+      "branch_counts": {
+        "guard": 18,
+        "abstain": 0,
+        "routed": 942
+      },
+      "branch_share": {
+        "guard": 0.0187,
+        "abstain": 0.0,
+        "routed": 0.9812
+      },
+      "primary_counts": {
+        "S4": 889,
+        "S3": 43,
+        "__none__": 18,
+        "S2": 2,
+        "S5": 4,
+        "S1": 4
+      }
+    },
+    "branch_share_delta": {
+      "guard": 0.0062,
+      "abstain": 0.0,
+      "routed": -0.0063
+    },
+    "warning": false,
+    "rule": "any branch share difference above 10 pp is flagged"
+  },
+  "production_lines": {
+    "min_target_ratio_abs": 0.6,
+    "max_gt_fallback_rate_abs": 0.6,
+    "denominator": "D_tr \\ D_probe (S4-eligible)",
+    "eligible": 960,
+    "n_d_tr": 1440,
+    "target_ratio": 0.6208,
+    "target_ratio_d_tr": 0.4139,
+    "gt_fallback_rate": 0.4219,
+    "target_ratio_ok": true,
+    "gt_fallback_rate_ok": true,
+    "passed": true,
+    "note": "target_ratio uses D_tr \\ D_probe, the only S4-eligible set; target_ratio_d_tr is the same count over the full D_tr and is not the line"
+  },
+  "library_hash": "2d39f49f81ae39d1c49f7ecc45016196f3542d83",
+  "library_version": 0,
+  "round_index": 0,
+  "n_d_tr": 1440,
+  "split_policy": "targets are built on D_tr \\ D_probe; the [Select] label is the frozen router's out-of-sample decision, never a label read"
+}

@@ -37,6 +37,10 @@ COVERAGE_SCHEMA_VERSION = 1
 CLASS_PATTERN = re.compile(r"<class>\s*([AB])\.", re.IGNORECASE | re.DOTALL)
 TYPE_PATTERN = re.compile(r"<type>\s*([^<>\n]+?)\s*</type>", re.IGNORECASE)
 SELECT_PATTERN = re.compile(r"\[Select\]\s*primary\s+(\w+)", re.IGNORECASE)
+SELECT_FALLBACK_PATTERN = re.compile(
+    r"\[Select\]\s*primary\s+(\w+).*?fallback\s+(\w+)",
+    re.IGNORECASE | re.DOTALL,
+)
 
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 
@@ -92,6 +96,24 @@ def parse_output(text: str) -> Tuple[Optional[bool], Optional[str], Optional[str
     if not predicted:
         pred_type = None
     return predicted, pred_type, selected, parse_ok
+
+
+def parse_selection(text: str) -> Tuple[Optional[str], Optional[str]]:
+    """``(primary, fallback)`` from one ``[Select]`` line.
+
+    ``primary`` alone is enough for the forced prefill; ``fallback`` is optional
+    because older SFT targets omit it. Both ids are returned verbatim and validated
+    against the library by the caller.
+    """
+    if not text:
+        return None, None
+    match = SELECT_FALLBACK_PATTERN.search(text)
+    if match:
+        return match.group(1), match.group(2)
+    match = SELECT_PATTERN.search(text)
+    if match:
+        return match.group(1), None
+    return None, None
 
 
 def normalize_type(value: Any) -> Optional[str]:

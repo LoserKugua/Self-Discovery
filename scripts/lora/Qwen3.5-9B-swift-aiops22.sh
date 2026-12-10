@@ -8,10 +8,11 @@
 #   RESUME_FROM=checkpoint-125 bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh
 #
 # Overrides (all optional):
-#   MODE=self_disc|free|full|ad   selects the dataset filename
+#   MODE=self_disc|free|full|ad|lib   selects the dataset filename
 #   MODEL_PATH=LLMs/Qwen3.5-9B
 #   ATTN_IMPL=flash_attn|sdpa     auto-detected, falls back to sdpa
 #   MAX_STEPS=5                   smoke test
+#   SAVE_STEPS=5                  checkpoint interval for a smoke test
 #   NUM_TRAIN_EPOCHS=3
 #   PER_DEVICE_BS=1 GRAD_ACCUM=8  recommended (removes padding)
 #   MAX_LENGTH=32768
@@ -25,7 +26,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 VARIANT="${1:-pos1_neg6}"
-# Data mode: self_disc / free / full / ad
+# Data mode: self_disc / free / full / ad / lib
 MODE="${MODE:-free}"
 # SFT_NAME derives from TAG + MODE so ablations never share a checkpoint dir.
 SFT_NAME="${2:-${SFT_NAME:-aiops2022_ad_ati_${MODE}}}"
@@ -42,14 +43,22 @@ DATA_DIR="dataset/data/aiops_align/aiops2022/${VARIANT}"
 ALLOWED_TYPES="${ALLOWED_TYPES:-CPU,MEMORY,NETWORK,DISK}"
 
 # 1) which dataset file is the 4-class one? (label-aware)
+# MODE=lib reads the stage-4 artifacts directly. The library pipeline writes them
+# under results/lib/r0, not under the dataset directory, so the default glob is tried
+# first and LIB_RUN_DIR is the fallback.
+LIB_RUN_DIR="${LIB_RUN_DIR:-results/lib/r0}"
 TRAIN_DATA="${TRAIN_DATA:-}"
 if [ -z "$TRAIN_DATA" ]; then
     TRAIN_DATA=$(python "$REPO_ROOT/scripts/data/pick_dataset_file.py" \
         --glob "$DATA_DIR/aiops2022_${MODE}_llm_*_no_train.jsonl" \
         --types "$ALLOWED_TYPES" --quiet) || {
-        echo "[lora] ERROR: no 4-class training set under $DATA_DIR" >&2
-        echo "[lora]        run stage 3+4 of the pipeline first" >&2
-        exit 1
+        if [ "$MODE" = "lib" ] && [ -f "$LIB_RUN_DIR/sft_train.jsonl" ]; then
+            TRAIN_DATA="$LIB_RUN_DIR/sft_train.jsonl"
+        else
+            echo "[lora] ERROR: no 4-class training set under $DATA_DIR" >&2
+            echo "[lora]        run stage 3+4 of the pipeline first" >&2
+            exit 1
+        fi
     }
 fi
 EXPECTED_ROWS=$(wc -l < "$TRAIN_DATA")
@@ -74,9 +83,13 @@ if [ -z "$TEXT_DATA" ]; then
             fi
         done
         if [ "${#matched[@]}" -eq 0 ]; then
-            echo "[lora] ERROR: no messages_text.jsonl with $EXPECTED_ROWS rows under $DATA_DIR" >&2
-            echo "[lora]        rerun stage 4 (rationalization) for the 4-class dataset" >&2
-            exit 1
+            if [ "$MODE" = "lib" ] && [ -f "$LIB_RUN_DIR/sft_train_messages_text.jsonl" ]; then
+                TEXT_DATA="$LIB_RUN_DIR/sft_train_messages_text.jsonl"
+            else
+                echo "[lora] ERROR: no messages_text.jsonl with $EXPECTED_ROWS rows under $DATA_DIR" >&2
+                echo "[lora]        rerun stage 4 (rationalization) for the 4-class dataset" >&2
+                exit 1
+            fi
         fi
         if [ "${#matched[@]}" -gt 1 ]; then
             printf '[lora] ERROR: multiple candidates, set TEXT_DATA explicitly:\n' >&2
@@ -100,6 +113,7 @@ if [ -z "${ATTN_IMPL:-}" ]; then
     fi
 fi
 NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-3}"
+SAVE_STEPS="${SAVE_STEPS:-125}"
 PER_DEVICE_BS="${PER_DEVICE_BS:-4}"
 GRAD_ACCUM="${GRAD_ACCUM:-2}"
 MAX_LENGTH="${MAX_LENGTH:-32768}"
@@ -141,8 +155,14 @@ if [ "${PACKING}" = "true" ]; then
     echo "[lora] packing enabled (binpack to max_length)"
 fi
 
+echo "[lora] mode=${MODE}"
 echo "[lora] dataset=${TEXT_DATA}"
 echo "[lora] out=checkpoints/Qwen3.5-9B-swift/${SFT_NAME}  attn=${ATTN_IMPL} bs=${PER_DEVICE_BS} ga=${GRAD_ACCUM}"
+
+if [ "${SFT_DRY_RUN:-0}" = "1" ]; then
+    echo "[lora] dry run: no training executed"
+    exit 0
+fi
 
 # MASTER_PORT: a fixed port hits EADDRINUSE after an interrupted run, so pick a free one.
 # The block below is one line-continued command; do not insert comments inside it.
@@ -173,7 +193,7 @@ swift sft \
     --gradient_accumulation_steps "${GRAD_ACCUM}" \
     --output_dir "checkpoints/Qwen3.5-9B-swift/${SFT_NAME}" \
     --add_version false \
-    --save_steps 125 \
+    --save_steps "${SAVE_STEPS}" \
     --save_total_limit 3 \
     --logging_steps 5 \
     --max_length "${MAX_LENGTH}" \

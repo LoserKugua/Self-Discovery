@@ -1,20 +1,40 @@
-# External / large artifacts (symlinked to /root/autodl-tmp)
-LLMs
-dataset
-checkpoints/
-results/
-logs/
+# ---------------------------------------------------------------------------
+# Large / machine-local artifacts. Everything here lives on the data disk and is
+# reached through a symlink; nothing in this list belongs in git.
+# ---------------------------------------------------------------------------
+/LLMs
+/dataset
+/checkpoints/
+/results/
+/logs/
+/keep/
 
-# Large per-run evaluation artifacts (keep the .md reports and small summaries)
-analysis/**/generated_answer.json
-analysis/**/*.log
-analysis/**/error_cases.jsonl
-analysis/**/test_scores.jsonl
-docs/**/generated_answer.json
-docs/**/*.log
-docs/**/error_cases.jsonl
+# Model weights and archives, even if a path rule is missed.
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.7z
 
-# Build / cache
+# Per-run analysis output. The write-ups that should be kept live in docs/analysis/.
+/analysis/
+**/generated_answer.json
+**/error_cases.jsonl
+**/test_scores.jsonl
+*.log
+
+# Handoff logs are intentionally tracked (small, text-only).
+!handoff/logs/
+!handoff/logs/*.log
+
+# ---------------------------------------------------------------------------
+# Build and editor caches
+# ---------------------------------------------------------------------------
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/

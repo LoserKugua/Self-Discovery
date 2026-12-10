@@ -95,9 +95,35 @@ results/lib/r0/
 ├── digest_{ab,bootstrap}_*.json  digest 候选判定
 ├── preds_digest_*.jsonl / preds_group_*.jsonl    逐样本预测
 ├── gate_a.md / gate_a_verdict.json
+├── gate_a_cascade.md / gate_a_cascade_verdict.json / cascade_preds.jsonl
+├── archive/ablation_digest-lite-1/  B2 重跑前的消融与 Gate A 快照
 ├── subset_ceiling_analysis.json  缩小库规模的上界分析
+├── eg_test.jsonl           测试集 EG（阶段 9 首次构建后缓存）
+├── blind_rollouts.jsonl    S4 盲解逐次输出（含 ad_correct / valid / errors）
+├── rollouts.jsonl          每轮 ADD 素材（π_r，T=1.0）
+├── sft_train.jsonl         每样本一条目标：input / output / select_primary / source
+├── sft_train_messages_text.jsonl  SFT 输入（占位符已填）
+├── sft_stats.json          来源、分支、产量线与 select 分布
+├── eval_data/aiops2022_lib_{split}_{mode}[_{variant}]_{hash8}.jsonl  库版评测集
+├── preds_{val,test}_{forced,self}[_{variant}].jsonl / metrics_{val,test}_{mode}[_{variant}].json
+├── preds_probe_self.jsonl / metrics_probe_self.json        T1 阈值选择集
+├── calibration.{json,md} / preds_*_calibrated.jsonl         T1 冻结阈值与校准结果
+├── t2_ablation_val.{json,md} / two_call_val.json            T2 汇总
+├── rounds/r{r}/candidates/{id}/   每个候选的 coverage/router/S4/S5/D_val
+├── rounds/state.json       轮次、接受/回滚、停止原因
+├── rules_audit_r{r}.json   规则审计（D_probe）
+├── rules_disabled.json     被停用的规则
+├── knowledge_rules.{json,md} / knowledge_rules_audit.{json,md} / knowledge_rules_check.json
+│                           P1 necessary/discriminative 规则与 D_val 审计
+├── baseline_1440/          同预算 self_disc 对照：train_1440、aiops2022_baseline_val_360、
+│                           aiops2022_baseline_test_972、preds_{val,test}、metrics_{val,test}
+├── report.md / gate_b.md / gate_b_verdict.json
 └── checks/v*.md              算法级验收
 ```
+
+库版评测集的文件名必须带 `library_hash` 前 8 位；`eval_data/*_meta.json` 记录 `block_order=eval`、`select_mode`、分支占比与 prompt token 估计。T2 变体在文件名里多一段 `system|top2|top4`；system 变体的数据集行带 `system` 字段，评测器把它拼成 system message。`preds_*.jsonl` 的 `class_prob` 是最终 `<class>` 位置的 `P(A|A or B)`，只在 `--class-prob` 时写入，缺失记为 `null`。
+
+独立入口：`python -m data.build_lib_eval_dataset` 生成 `eval_data/`，`python -m models.build_ad_llm_library_dataset` 生成 S4 文件，`python -m evaluation.collect_preds` 把 `generated_answer.json` 转成 `preds_*.jsonl`。三者都复用 `library.eval_final` / `library.build_sft_targets`，不另写格式。
 
 **`sample_id` 的定义**：现有划分没有 id 字段，取 `hash(window_start, traces)`。`window_start` 在 1800 行里有 1 个重复，渲染出的 trace 块把那一对分开，因此拼接后唯一。
 

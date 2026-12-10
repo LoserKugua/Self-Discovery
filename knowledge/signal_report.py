@@ -46,7 +46,7 @@ from knowledge.eg_lite import (  # noqa: E402
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 
 # Historical univariate AUC on D_test, from
-# analysis/aiops2022_4class/base/diagnosis/summary.md. Magnitude reference only:
+# Historical AUC values from the archived 4-class diagnosis (copy removed). Magnitude only:
 # a different split or negative mix legitimately lands 0.15 away.
 HISTORICAL_REL_AUC = {"CPU": 0.97, "DISK": 0.79, "MEMORY": 0.89, "NETWORK": 0.55}
 HISTORICAL_TOLERANCE = 0.15
@@ -204,7 +204,7 @@ def stage1(
         "verdicts": verdicts,
         "weak_auc_margin_abs": weak_auc_margin_abs,
         "baseline_note": (
-            "historical AUC values in analysis/aiops2022_4class/base/diagnosis/summary.md "
+            "historical AUC values in the archived 4-class diagnosis (copy removed) "
             "were measured on D_test and are a magnitude reference, not a reproduction target"
         ),
     }
@@ -429,7 +429,7 @@ def render_markdown(report: Mapping[str, Any]) -> str:
     lines.append(f"- deviation baseline: `{report.get('deviation_baseline', 'n/a')}`")
     lines.append("")
     lines.append(
-        "Historical AUC values below are from `analysis/aiops2022_4class/base/diagnosis/summary.md` "
+        "Historical AUC values below are from the archived 4-class diagnosis (copy removed) "
         "measured on **D_test**; they are a magnitude reference, not a reproduction target."
     )
     lines.append("")

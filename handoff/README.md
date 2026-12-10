@@ -1,0 +1,103 @@
+# 交接包
+
+这个目录是给接手的人用的：代码之外，只保留能复算结论的小体积结果与运行日志。大权重、原始数据集、vLLM 评测中间集不在这里。
+
+## 先读什么
+
+1. [../docs/design.md](../docs/design.md)：系统分层、数据划分、两条流水线、指标与 gate。
+2. [../docs/README.md](../docs/README.md)：最短路径与文档索引。
+3. [../Implement.md](../Implement.md) §0：当前进度、已完成项、TODO。
+4. [results/lib_r0/README.md](results/lib_r0/README.md)：这一轮 r0 的结果包与复算命令。
+5. [../docs/analysis/](../docs/analysis/)：Gate A、Gate B、T1/T2 的实测报告。
+
+## 当前状态
+
+| 项 | 结果 |
+|---|---|
+| Gate A | 失败（H2/H3 未过） |
+| Gate A-cascade（E→D） | 通过：`ad_f1 71.86pp`、`ati_macro_f1 54.21pp` |
+| Gate B | 失败：测试集库版 `30.70pp` vs baseline `67.39pp` |
+| r0 重建（本轮 T1/T2 用） | S4 `596/960`；D_val self `71.88pp`、forced `78.21pp` |
+| T1-A（class 概率阈值） | 无增益：`tau=0.0601`，self `+0.15pp`（`P=0.544`） |
+| T1-B（证据 stage-1） | AD `+5.00pp`（`P=0.979`）、FP 86→53，但 ATI `−5.00pp`，未过四元组谓词 |
+| T2（库块消融） | `system`/`top2`/`top4` 在 D_val self 过四元组谓词；`system +4.06/+8.04pp`，`top2 +2.39/+10.81pp` |
+
+这些数字的来源、口径与 bootstrap 见 [../docs/analysis/lib_p0_lite_t1_t2.md](../docs/analysis/lib_p0_lite_t1_t2.md)。Gate A/B 的原始产物在归档轮已清理，只剩报告；本轮没有跑测试集。
+
+## 结果包
+
+`results/lib_r0/`（约 24 MB）包含：
+
+- `preds/`：所有 D_val 逐样本预测（baseline、system/top2/top4、calibrated、stage1、two-call）。
+- `metrics_*.json`：四元组、per-type、per-date、select agreement。
+- `calibration.*`、`stage1_*`、`t2_ablation_val.*`、`two_call_val.json`：T1/T2 的判定与 bootstrap。
+- `compressed/`：覆盖矩阵、S4 盲解/GT、596 条 SFT 目标（gzip）。
+- `dval_generated/`：probe/baseline/system/top2 的 D_val 原始回答（gzip）。
+- `run_meta.json`、`split_manifest.json`、`library_it0.json`、`router.json`、`rules.json`、`sft_stats.json`、`checkpoint_manifest.json`。
+- `report.md`：`library.report` 的 D_val 报告。
+
+复算：
+
+```bash
+RUN=handoff/results/lib_r0
+python -m library.metrics --preds "$RUN/preds/preds_val_self.jsonl"
+python -m library.calibrate --probe "$RUN/preds/preds_probe_self.jsonl" \
+    --target val_self:"$RUN/preds/preds_val_self.jsonl" --out-dir /tmp/cal
+python -m library.eval_variants --stage summarize --run-dir "$RUN"
+```
+
+## 日志
+
+| 日志 | 内容 |
+|---|---|
+| `logs/aiops2022_lib_2gpu_20261210_101144.log` | 划分、EG、typing、初始库挖掘、D_probe 覆盖矩阵、路由 |
+| `logs/aiops2022_lib_2gpu_20261210_112916.log` | S4 盲解、GT 兜底、SFT、D_val、probe、T1 校准 |
+| `logs/t1t2_run.out` | 裁剪版 pipeline 的完整 stdout，含 OOM、V4 拒绝、`profile_get` 等问题的原始报错 |
+| `logs/t1_val_classprob.out` | D_val 带 `--class-prob` 的重跑 |
+| `logs/t2_ablation.out` | T2 三个变体与两次调用的评测输出 |
+| `logs/pipeline_2gpu_clean.log` | 归档轮的 r0 全流程（Gate B 之前） |
+| `logs/lib_test_final.log` | 归档轮的测试集评测（Gate B 的 `30.70pp`） |
+| `logs/lib_ablation4.log` / `logs/lib_cover_probe4.log` | `digest-lite-4` 的五组消融与 D_probe 覆盖矩阵 |
+
+这些日志是原始文本，没有做脱敏；里面只有路径、指标和模型输出，没有凭据。
+
+## 不在这里的东西
+
+- **merged 权重**（18 GB/个）：用 `swift export --use-hf true --adapters <checkpoint> --merge_lora true` 从 adapter 重建。
+- **LoRA adapter**（58 MB）：`checkpoint_manifest.json` 记录路径与 SHA256；本机归档在 `/root/autodl-tmp/keep/lib_p0_lite_r0_adapter/`，不进 git。
+- **`eval_data/`**（99 MB）：`python -m library.eval_final --build-only --split val --mode both` 可重建。
+- **`eg.jsonl` / `typed_rollouts.jsonl`**：CPU 重算，约 1 分钟。
+- **原始数据与模型**：`dataset/`、`LLMs/` 不在仓库；按 [../docs/setup.md](../docs/setup.md) 准备。
+- **D_val 的其它变体原始回答**（top4、two-call 等）：只有 preds；需要原文时按 `run.md` 重跑对应变体。
+
+## 复现整轮
+
+```bash
+cd <repo>
+bash scripts/setup/autodl_setup.sh && source scripts/env.sh
+python scripts/checks/check_env.py
+python scripts/checks/check_prepared.py --dataset aiops2022
+
+# 重建 r0（跳过 Gate A/消融/baseline/外循环）
+SKIP_VALIDATION=1 SKIP_VAL_COVER=1 SKIP_ABLATION=1 SKIP_GATEA=1 \
+SKIP_BASELINE=1 SKIP_OUTER=1 SKIP_REPORT=1 \
+bash scripts/pipeline/aiops2022_library_pipeline.sh
+
+# T1 + T2
+python -m library.eval_final --split probe --mode self --model <merged> --class-prob
+python -m library.calibrate --probe results/lib/r0/preds_probe_self.jsonl \
+    --target val_self:results/lib/r0/preds_val_self.jsonl
+for V in system top2 top4; do
+  python -m library.eval_final --split val --mode both --model <merged> \
+      --prompt-variant $V --class-prob
+done
+python -m library.eval_variants --stage two-call --split val --model <merged> --class-prob
+python -m library.eval_variants --stage summarize --split val
+```
+
+## 交接时注意
+
+- 数据、权重、checkpoint、`results/`、`logs/` 在 `.gitignore` 里；只有本目录与 `docs/analysis/` 的精选结果进 git。
+- 测试集纪律：一个 phase 只评一次，且必须对应最终 checkpoint；`TestEvalGuard` 会拒绝第二次。
+- `results/`、`checkpoints/`、`LLMs/`、`dataset/` 是数据盘软链；换机器后先跑 `scripts/setup/autodl_setup.sh`。
+- 本轮修过的四个阻塞问题写在 [../docs/operations.md](../docs/operations.md) §9：阶段 2 OOM、`ApplicabilityPredicate.reason`、pipeline `profile_get` 的 `"None"`、V4 的 `select_primary` 类型名。

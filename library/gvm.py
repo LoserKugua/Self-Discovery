@@ -861,7 +861,12 @@ class RationaleEmbedder:
     release the model; nothing here initialises CUDA at import time.
     """
 
-    def __init__(self, model_path: str, max_length: int = 8192) -> None:
+    def __init__(
+        self,
+        model_path: str,
+        max_length: int = 8192,
+        device: str = "auto",
+    ) -> None:
         import torch
         from transformers import AutoModel, AutoTokenizer
 
@@ -871,12 +876,18 @@ class RationaleEmbedder:
             model_path,
             padding_side="left",
         )
+        # ``device="cpu"`` keeps the 8B embedder off the cards while the mining LLM
+        # holds a vLLM KV cache. On 96 GiB cards the two processes otherwise leave
+        # less headroom than vLLM's torch reservation needs and generation OOMs.
+        use_cuda = device != "cpu" and torch.cuda.is_available()
         model_kwargs: Dict[str, Any] = {
-            "torch_dtype": torch.bfloat16 if torch.cuda.is_available() else torch.float32,
+            "torch_dtype": torch.bfloat16 if use_cuda else torch.float32,
         }
-        if torch.cuda.is_available():
-            model_kwargs["device_map"] = "auto"
+        if use_cuda:
+            model_kwargs["device_map"] = "auto" if device == "auto" else device
         self.model = AutoModel.from_pretrained(model_path, **model_kwargs)
+        if not use_cuda:
+            self.model = self.model.cpu()
         self.model.eval()
 
     def encode(self, texts: Sequence[str], batch_size: int = 512) -> Any:

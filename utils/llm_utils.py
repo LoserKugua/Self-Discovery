@@ -165,7 +165,7 @@ def worker_llama_cpp(input_queue, output_queue, gpu_id, batch_size, sample_n, fi
         logger.error(f"[worker {gpu_id}] {err}")
         time.sleep(5)
 
-def worker_vllm(input_queue, output_queue, gpu_id, batch_size, sample_n, finished_flag, ready_cnt, model_path=MODEL_PATH, ctx_length=None, max_generation_tokens=None):
+def worker_vllm(input_queue, output_queue, gpu_id, batch_size, sample_n, finished_flag, ready_cnt, model_path=MODEL_PATH, ctx_length=None, max_generation_tokens=None, gpu_memory_utilization=None):
     os.environ['CUDA_VISIBLE_DEVICES'] = str(gpu_id)
 
     resolved_ctx, resolved_max_new = resolve_llm_limits(model_path)
@@ -182,7 +182,7 @@ def worker_vllm(input_queue, output_queue, gpu_id, batch_size, sample_n, finishe
             f"dtype={LLM_DTYPE} enforce_eager={ENFORCE_EAGER} "
             f"disable_custom_all_reduce={DISABLE_CUSTOM_ALL_REDUCE}"
         )
-        llm = LLM(model=model_path, trust_remote_code=True, max_model_len=resolved_ctx, tensor_parallel_size=len(gpu_id.split(',')), gpu_memory_utilization=GPU_MEMORY_UTILIZATION, dtype=LLM_DTYPE, enforce_eager=ENFORCE_EAGER, disable_custom_all_reduce=DISABLE_CUSTOM_ALL_REDUCE)
+        llm = LLM(model=model_path, trust_remote_code=True, max_model_len=resolved_ctx, tensor_parallel_size=len(gpu_id.split(',')), gpu_memory_utilization=float(gpu_memory_utilization if gpu_memory_utilization is not None else GPU_MEMORY_UTILIZATION), dtype=LLM_DTYPE, enforce_eager=ENFORCE_EAGER, disable_custom_all_reduce=DISABLE_CUSTOM_ALL_REDUCE)
         print(f"[worker {gpu_id}] Initialization finished.")
         ready_cnt.value = ready_cnt.value + 1
         
@@ -322,7 +322,7 @@ def worker_dryrun(input_queue: multiprocessing.Queue, output_queue, gpu_id, batc
 
 
 class LLMClient:
-    def __init__(self, model_path=MODEL_PATH, engine=ENGINE, num_gpus=NUM_GPUS, gpu_range: Optional[List[int]]=None, gpus_per_model=GPUS_PER_MODEL, batch_size=BATCH_SIZE, sample_n: int=1, chat_template: Optional[str]=None, system_prompt: str="You are a helpful assistant.", max_model_len: Optional[int]=None, max_generation_tokens: Optional[int]=None):
+    def __init__(self, model_path=MODEL_PATH, engine=ENGINE, num_gpus=NUM_GPUS, gpu_range: Optional[List[int]]=None, gpus_per_model=GPUS_PER_MODEL, batch_size=BATCH_SIZE, sample_n: int=1, chat_template: Optional[str]=None, system_prompt: str="You are a helpful assistant.", max_model_len: Optional[int]=None, max_generation_tokens: Optional[int]=None, gpu_memory_utilization: Optional[float]=None):
         # Must run before Manager()/Process(): forking after CUDA init breaks the
         # TP workers with "Cannot re-initialize CUDA in forked subprocess".
         ensure_spawn_start_method()
@@ -336,6 +336,7 @@ class LLMClient:
         self.engine = engine
         self.sample_n = sample_n
         self.model_path = model_path
+        self.gpu_memory_utilization = gpu_memory_utilization
 
         # Per-model context budget (see resolve_llm_limits).
         resolved_ctx, resolved_max_new = resolve_llm_limits(model_path)
@@ -380,7 +381,7 @@ class LLMClient:
             if engine == 'llama':
                 p = multiprocessing.Process(target=worker_llama_cpp, args=(self.input_queue, self.output_queue, gpu_id_str, batch_size, sample_n, self.finished_flag, self.ready_cnt, model_path))
             elif engine == 'vllm':
-                p = multiprocessing.Process(target=worker_vllm, args=(self.input_queue, self.output_queue, gpu_id_str, batch_size, sample_n, self.finished_flag, self.ready_cnt, model_path, self.ctx_length, self.max_generation_tokens))
+                p = multiprocessing.Process(target=worker_vllm, args=(self.input_queue, self.output_queue, gpu_id_str, batch_size, sample_n, self.finished_flag, self.ready_cnt, model_path, self.ctx_length, self.max_generation_tokens, self.gpu_memory_utilization))
             elif engine == 'vllm-ts':
                 p = multiprocessing.Process(target=worker_vllm_ts, args=(self.input_queue, self.output_queue, gpu_id_str, batch_size, sample_n, self.finished_flag, self.ready_cnt, model_path, self.ctx_length, self.max_generation_tokens))
             elif engine == 'dryrun':

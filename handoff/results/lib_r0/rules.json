@@ -1,0 +1,180 @@
+{
+  "dimensions": [
+    "max_rel_dev_cpu",
+    "robust_z_cpu",
+    "max_rel_dev_mem",
+    "robust_z_mem",
+    "max_rel_dev_disk_io",
+    "robust_z_disk_io",
+    "max_rel_dev_latency",
+    "robust_z_latency",
+    "err_span_ratio",
+    "err_span_count",
+    "max_self_time_ratio",
+    "err_log_count",
+    "kw_hits",
+    "max_edge_lat_dev",
+    "robust_z_edge_lat"
+  ],
+  "rules": [
+    {
+      "rule_id": "G0",
+      "role": "normal_guard",
+      "text": "max_rel_dev_cpu <= 0.177683",
+      "conditions": [
+        {
+          "dimension": "max_rel_dev_cpu",
+          "op": "<=",
+          "value": 0.177683
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": null,
+      "required_signals": [],
+      "support": null,
+      "source": "fit",
+      "precision": 1.0,
+      "coverage": null,
+      "trigger_rate": 0.0125,
+      "admitted": true,
+      "reason": "trigger rate 0.013 >= 0.01 and P(NORMAL|trigger) 1.000 >= 0.95",
+      "round_index": 0
+    },
+    {
+      "rule_id": "A_G",
+      "role": "applicability",
+      "text": "always applicable; the incumbent chain",
+      "conditions": [
+        {
+          "dimension": "max_edge_lat_dev",
+          "op": ">",
+          "value": 64.138744
+        },
+        {
+          "dimension": "robust_z_cpu",
+          "op": "<=",
+          "value": 0.949879
+        }
+      ],
+      "strategy_id": "G",
+      "anomaly_type": null,
+      "required_signals": [],
+      "support": null,
+      "source": "distilled_tree",
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "distilled from the routing head; the tree wins over the mined draft",
+      "round_index": 0
+    },
+    {
+      "rule_id": "A_S1",
+      "role": "applicability",
+      "text": "Applies when telemetry data covers the anomaly window with sufficient resolution for baseline comparison.",
+      "conditions": [
+        {
+          "dimension": "max_edge_lat_dev",
+          "op": "<=",
+          "value": 705.107147
+        }
+      ],
+      "strategy_id": "S1",
+      "anomaly_type": null,
+      "required_signals": [],
+      "support": null,
+      "source": "distilled_tree",
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "distilled from the routing head; the tree wins over the mined draft",
+      "round_index": 0
+    },
+    {
+      "rule_id": "A_S2",
+      "role": "applicability",
+      "text": "This path applies when analyzing short-duration trace windows with multi-modal telemetry data to detect infrastructure or service anomalies.",
+      "conditions": [
+        {
+          "dimension": "max_rel_dev_latency",
+          "op": "<=",
+          "value": 644.645599
+        },
+        {
+          "dimension": "robust_z_mem",
+          "op": "<=",
+          "value": 2490.050888
+        },
+        {
+          "dimension": "robust_z_edge_lat",
+          "op": "<=",
+          "value": 2104.42218
+        }
+      ],
+      "strategy_id": "S2",
+      "anomaly_type": null,
+      "required_signals": [],
+      "support": null,
+      "source": "distilled_tree",
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "distilled from the routing head; the tree wins over the mined draft",
+      "round_index": 0
+    },
+    {
+      "rule_id": "A_S4",
+      "role": "applicability",
+      "text": "Applies when logs and traces are clean but resource metrics show deviations requiring classification.",
+      "conditions": [
+        {
+          "dimension": "robust_z_mem",
+          "op": "<=",
+          "value": 2490.050888
+        }
+      ],
+      "strategy_id": "S4",
+      "anomaly_type": null,
+      "required_signals": [],
+      "support": null,
+      "source": "distilled_tree",
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "distilled from the routing head; the tree wins over the mined draft",
+      "round_index": 0
+    },
+    {
+      "rule_id": "A_S5",
+      "role": "applicability",
+      "text": "Applies when LTM evidence contains mixed signals where immediate resource spikes are not present but service degradation or entity-specific growth occurs.",
+      "conditions": [
+        {
+          "dimension": "err_span_ratio",
+          "op": "<=",
+          "value": 0.375
+        },
+        {
+          "dimension": "max_self_time_ratio",
+          "op": ">",
+          "value": 1.000166
+        }
+      ],
+      "strategy_id": "S5",
+      "anomaly_type": null,
+      "required_signals": [],
+      "support": null,
+      "source": "distilled_tree",
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "distilled from the routing head; the tree wins over the mined draft",
+      "round_index": 0
+    }
+  ],
+  "disabled": []
+}

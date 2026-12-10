@@ -277,6 +277,13 @@ def build(
         embedder: Optional[Any] = None
         model_path = str(profile.get("dataset_llm_path") or "LLMs/Qwen3.5-9B")
         try:
+            if eligible:
+                # Claim the embedding working set before vLLM reserves 92% of each
+                # card. The 8B embedder needs ~15 GiB; when it loaded after the vLLM
+                # engine had sized its KV cache it OOM'd on 96 GiB cards.
+                embedder = RationaleEmbedder(
+                    "LLMs/Qwen3-Embedding-8B", device="cpu"
+                )
             for index, summary in enumerate(eligible, start=1):
                 material = groups.get(summary.key, [])
                 if len(material) < 2:
@@ -289,10 +296,16 @@ def build(
                 if client is None:
                     # Mining is a format-following task: pre-fill the closed thinking
                     # block so the budget goes to the answer instead of to reasoning.
+                    # Mining runs the 9B LLM and the 8B embedder in the same process
+                    # group. vLLM's default 0.92 of total GPU memory leaves no room
+                    # for the embedder's activations on 96 GiB cards, so this client
+                    # gets a smaller KV budget (0.75). Every other stage keeps the
+                    # config value.
                     client = LLMClient(
                         model_path=model_path,
                         engine="vllm",
                         chat_template=closed_think_template(model_path) or None,
+                        gpu_memory_utilization=0.75,
                     )
                 if embedder is None:
                     embedder = RationaleEmbedder("LLMs/Qwen3-Embedding-8B")
@@ -352,6 +365,9 @@ def build(
         prompt_token_budget=budget,
         version=0,
         round_index=0,
+        # The digest content is rendered from eg.digest_version; the library must carry
+        # the same label, otherwise metrics report a version the prompts never used.
+        digest_version=str(profile.get("eg.digest_version") or "digest-lite-4"),
     )
 
     warnings: List[str] = []

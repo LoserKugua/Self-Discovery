@@ -94,6 +94,10 @@ class SamplePrediction:
     block_order: str = ""
     select_mode: str = ""
     source: str = ""
+    # P(class A | A or B) at the final <class> decision, filled by the evaluator when
+    # it is called with --class-prob. ``None`` means the score was not recorded; the
+    # calibrated decision must report that row instead of treating it as NORMAL.
+    class_prob: Optional[float] = None
 
     def ad_correct(self) -> bool:
         return bool(self.pred_is_anomaly) == bool(self.gt_is_anomaly)
@@ -125,6 +129,11 @@ class SamplePrediction:
             block_order=str(raw.get("block_order") or ""),
             select_mode=str(raw.get("select_mode") or ""),
             source=str(raw.get("source") or ""),
+            class_prob=(
+                float(raw["class_prob"])
+                if isinstance(raw.get("class_prob"), (int, float))
+                else None
+            ),
         )
 
 
@@ -639,6 +648,19 @@ def selftest() -> int:
 
     # 9) candidate-count correction
     assert abs(corrected_min_prob_gain(0.8, 6) - 0.9666666666666667) < 1e-9
+
+    # 10) class_prob survives a preds round trip and stays None when absent
+    scored_pred = SamplePrediction(
+        sample_id="s",
+        pred_is_anomaly=True,
+        pred_type="CPU",
+        gt_is_anomaly=True,
+        gt_type="CPU",
+        class_prob=0.73,
+    )
+    assert SamplePrediction.from_dict(scored_pred.to_dict()).class_prob == 0.73
+    without = SamplePrediction("s", True, "CPU", True, "CPU")
+    assert SamplePrediction.from_dict(without.to_dict()).class_prob is None
 
     print("library.metrics selftest: ok")
     print(f"  parity sample: n=500 ad_f1={quad.ad_f1:.6f} ad_acc={quad.ad_acc:.6f} "

@@ -468,6 +468,7 @@ class ApplicabilityPredicate:
     precision: float = 0.0
     coverage: float = 0.0
     depth: int = 0
+    reason: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

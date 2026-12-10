@@ -101,6 +101,8 @@ class Strategy:
     group_success_rate: Optional[float] = None
     coverage: CoverageStats = field(default_factory=CoverageStats)
     round_index: int = 0
+    layer: int = 1
+    mutation_rules: List[str] = field(default_factory=list)
     schema_version: int = STRATEGY_SCHEMA_VERSION
 
     # -- validation ---------------------------------------------------------
@@ -164,6 +166,8 @@ class Strategy:
             group_success_rate=raw.get("group_success_rate"),
             coverage=CoverageStats.from_dict(raw.get("coverage") or {}),
             round_index=int(raw.get("round_index") or 0),
+            layer=int(raw.get("layer") or 1),
+            mutation_rules=list(raw.get("mutation_rules") or []),
             schema_version=int(raw.get("schema_version") or STRATEGY_SCHEMA_VERSION),
         )
 

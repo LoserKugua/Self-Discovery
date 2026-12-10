@@ -40,7 +40,7 @@ STRATUM_NAMES = ("NORMAL",) + ANOMALY_TYPES
 
 DEFAULT_SEED = 20261207
 # Wall-clock sizes from Implement.md section 3.2. The counts are not budgets: they are
-# what makes the 2-GPU and 4-GPU numbers comparable, so they never scale with profile.
+# what keeps the budget comparison valid, so it never scales with the profile.
 EXPECTED_COUNTS = {
     "train_pool": 1800,
     "train": 1440,

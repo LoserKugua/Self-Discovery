@@ -1,0 +1,125 @@
+{
+  "R0(sim)": {
+    "source": "sim",
+    "selector": "r0_row",
+    "quad": {
+      "ad_f1": 0.4666666666666667,
+      "ad_acc": 0.3333333333333333,
+      "ati_acc": 0.4392523364485981,
+      "ati_macro_f1": 0.6058668424522083
+    },
+    "per_type": {
+      "CPU": {
+        "precision": 1.0,
+        "recall": 0.37037037037037035,
+        "f1": 0.5405405405405406,
+        "support": 27.0
+      },
+      "MEMORY": {
+        "precision": 1.0,
+        "recall": 0.5185185185185185,
+        "f1": 0.6829268292682926,
+        "support": 27.0
+      },
+      "NETWORK": {
+        "precision": 1.0,
+        "recall": 0.5384615384615384,
+        "f1": 0.7000000000000001,
+        "support": 26.0
+      },
+      "DISK": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5,
+        "support": 27.0
+      }
+    },
+    "n": 240
+  },
+  "R_oracle(sim)": {
+    "source": "sim",
+    "selector": "best_by_gt",
+    "quad": {
+      "ad_f1": 0.541033434650456,
+      "ad_acc": 0.37083333333333335,
+      "ati_acc": 0.7383177570093458,
+      "ati_macro_f1": 0.8478288758948201
+    },
+    "per_type": {
+      "CPU": {
+        "precision": 1.0,
+        "recall": 0.8148148148148148,
+        "f1": 0.8979591836734693,
+        "support": 27.0
+      },
+      "MEMORY": {
+        "precision": 1.0,
+        "recall": 0.6296296296296297,
+        "f1": 0.7727272727272727,
+        "support": 27.0
+      },
+      "NETWORK": {
+        "precision": 1.0,
+        "recall": 0.7692307692307693,
+        "f1": 0.8695652173913044,
+        "support": 26.0
+      },
+      "DISK": {
+        "precision": 1.0,
+        "recall": 0.7407407407407407,
+        "f1": 0.851063829787234,
+        "support": 27.0
+      }
+    },
+    "n": 240
+  },
+  "h1_delta": {
+    "ad_f1": 0.07436676798378927,
+    "ad_acc": 0.03750000000000003,
+    "ati_acc": 0.29906542056074764,
+    "ati_macro_f1": 0.2419620334426118
+  },
+  "R_argmax(sim)": {
+    "source": "sim",
+    "selector": "plain_argmax_no_guard_no_abstain",
+    "quad": {
+      "ad_f1": 0.4324324324324324,
+      "ad_acc": 0.3,
+      "ati_acc": 0.42990654205607476,
+      "ati_macro_f1": 0.5975335091188749
+    },
+    "per_type": {
+      "CPU": {
+        "precision": 1.0,
+        "recall": 0.37037037037037035,
+        "f1": 0.5405405405405406,
+        "support": 27.0
+      },
+      "MEMORY": {
+        "precision": 1.0,
+        "recall": 0.5185185185185185,
+        "f1": 0.6829268292682926,
+        "support": 27.0
+      },
+      "NETWORK": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "support": 26.0
+      },
+      "DISK": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5,
+        "support": 27.0
+      }
+    },
+    "n": 240
+  },
+  "oracle_coverage": {
+    "full_split": 0.8833,
+    "positive_subset": 0.7383,
+    "positives": 107,
+    "note": "the positive-subset figure answers 'how many anomalies does some strategy solve'; it never replaces AD-F1"
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "split": "val",
+  "mode": "self",
+  "prompt_variant": "baseline",
+  "model": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114-merged",
+  "library_hash": "2d39f49f81ae39d1c49f7ecc45016196f3542d83",
+  "n": 360,
+  "primary": {
+    "ad_f1": 0.71875,
+    "ad_acc": 0.7,
+    "ati_acc": 0.55625,
+    "ati_macro_f1": 0.572586333224631
+  },
+  "weighted": {
+    "ad_f1": 0.2939650997220577,
+    "ad_acc": 0.5983561640847612,
+    "ati_acc": 0.55625,
+    "ati_macro_f1": 0.572586333224631
+  },
+  "support": {
+    "tp": 138,
+    "fp": 86,
+    "fn": 22,
+    "tn": 114,
+    "positives": 160,
+    "negatives": 200,
+    "normal_weight": 7.452174
+  },
+  "per_type": {
+    "CPU": {
+      "precision": 0.6764705882352942,
+      "recall": 0.575,
+      "f1": 0.6216216216216216,
+      "support": 40.0
+    },
+    "MEMORY": {
+      "precision": 0.4745762711864407,
+      "recall": 0.7,
+      "f1": 0.5656565656565656,
+      "support": 40.0
+    },
+    "NETWORK": {
+      "precision": 0.8378378378378378,
+      "recall": 0.775,
+      "f1": 0.8051948051948051,
+      "support": 40.0
+    },
+    "DISK": {
+      "precision": 1.0,
+      "recall": 0.175,
+      "f1": 0.2978723404255319,
+      "support": 40.0
+    }
+  },
+  "per_date": {
+    "2022-05-01": {
+      "n": 234,
+      "primary": {
+        "ad_f1": 0.38926174496644295,
+        "ad_acc": 0.6111111111111112,
+        "ati_acc": 0.5,
+        "ati_macro_f1": 0.4982456140350877
+      }
+    },
+    "2022-05-03": {
+      "n": 30,
+      "primary": {
+        "ad_f1": 0.9655172413793104,
+        "ad_acc": 0.9333333333333333,
+        "ati_acc": 0.5,
+        "ati_macro_f1": 0.42070707070707075
+      }
+    },
+    "2022-05-05": {
+      "n": 15,
+      "primary": {
+        "ad_f1": 0.888888888888889,
+        "ad_acc": 0.8,
+        "ati_acc": 0.6,
+        "ati_macro_f1": 0.6428571428571429
+      }
+    },
+    "2022-05-07": {
+      "n": 43,
+      "primary": {
+        "ad_f1": 0.8831168831168831,
+        "ad_acc": 0.7906976744186046,
+        "ati_acc": 0.627906976744186,
+        "ati_macro_f1": 0.5748851618416836
+      }
+    },
+    "2022-05-09": {
+      "n": 38,
+      "primary": {
+        "ad_f1": 0.958904109589041,
+        "ad_acc": 0.9210526315789473,
+        "ati_acc": 0.5526315789473685,
+        "ati_macro_f1": 0.5545454545454546
+      }
+    }
+  },
+  "precision": 0.6160714285714286,
+  "recall": 0.8625,
+  "normal_false_positives": 86,
+  "normal_count": 200,
+  "select_agreement": {
+    "n": 358,
+    "agree": 1,
+    "rate": 0.0028,
+    "missing_select": 0,
+    "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+  },
+  "evaluator_result": {
+    "task": "aiops_anomaly_detection_and_type_identification",
+    "total": 360,
+    "tp": 138,
+    "fp": 86,
+    "fn": 22,
+    "tn": 114,
+    "precision": 0.6161,
+    "recall": 0.8625,
+    "f1": 0.7188,
+    "accuracy": 0.7,
+    "format_retry_samples": 0,
+    "format_retry_attempts": 0,
+    "anomaly_type_total": 160,
+    "anomaly_type_accuracy": 0.5563,
+    "anomaly_type_f1": {
+      "CPU": 0.6216,
+      "MEMORY": 0.5657,
+      "DISK": 0.2979,
+      "NETWORK": 0.8052
+    },
+    "anomaly_type_macro_f1": 0.5726,
+    "run_started_at": "2026-12-10T14:38:03+08:00",
+    "run_finished_at": "2026-12-10T14:45:27+08:00",
+    "run_elapsed_seconds": 443.722,
+    "inference_elapsed_seconds": 344.306
+  },
+  "class_prob": {
+    "recorded": 360,
+    "n": 360
+  },
+  "dataset": "results/lib/r0/eval_data/aiops2022_lib_val_self_2d39f49f.jsonl",
+  "exp": "lib_r0_val_self",
+  "prompt_tokens_mean_estimate": 8215.8,
+  "prompt_tokens_p99_estimate": 11037,
+  "top_k_counts": {
+    "top_k_applied": 0,
+    "top_k_fallback_full": 0
+  },
+  "selection_source": {
+    "override": 0,
+    "router": 360
+  }
+}

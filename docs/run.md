@@ -26,7 +26,7 @@ bash scripts/pipeline/aiops2022_pipeline.sh
 bash scripts/pipeline/aiops202203_pipeline.sh
 bash scripts/pipeline/aiops2025_pipeline.sh
 bash scripts/pipeline/nezha_pipeline.sh
-bash scripts/pipeline/aiops2022_4class_pipeline.sh   # 2022 去掉 POD_FAILURE 的四分类版本
+bash scripts/pipeline/aiops2022_4class_pipeline.sh   # aiops2022 四分类（当前主数据集）
 ```
 
 ### 1.0 库版流水线（独立）
@@ -34,10 +34,32 @@ bash scripts/pipeline/aiops2022_4class_pipeline.sh   # 2022 去掉 POD_FAILURE �
 Meta-CoT 库版是一条独立流水线，从已有 `context_evidence` 与 rollouts 开始，不重跑阶段 ①②。方法与参数见 [library.md](library.md)，判定见 [analysis/lib_p0_lite_gate_a.md](analysis/lib_p0_lite_gate_a.md)。
 
 ```bash
-PROFILE=$(python -m library.profile --print)          # 2gpu | 4gpu | cpu
+PROFILE=$(python -m library.profile --print)          # 2gpu | cpu
 bash scripts/pipeline/aiops2022_library_pipeline.sh    # 阶段 0 → Gate A
 DRY_RUN=1 bash scripts/pipeline/aiops2022_library_pipeline.sh   # 20 样本校准
+FINAL_TEST=1 bash scripts/pipeline/aiops2022_library_pipeline.sh # 含一次测试集评测
 ```
+
+Gate A 通过后，同一脚本继续跑阶段 4–9。常用开关：
+
+| 变量 | 作用 |
+|---|---|
+| `SKIP_SFTDATA` / `SKIP_SFT` / `SKIP_BASELINE` / `SKIP_EVALDATA` / `SKIP_VAL_EVAL` / `SKIP_OUTER` / `SKIP_REPORT` | 跳过对应阶段（1 = 跳过） |
+| `FORCE_SFTDATA` / `FORCE_EVALDATA` / `FORCE_REPORT` | 已有产物也重跑 |
+| `SFT_NAME` / `SFT_CHECKPOINT` | checkpoint 目录与步数；默认 `aiops2022_ad_ati_lib_<profile>_r0` |
+| `SAVE_STEPS` | checkpoint 保存间隔；`DRY_RUN=1` 时自动设 5，否则 125 |
+| `ROUNDS` | 覆盖 `outer.max_rounds` |
+| `EVOLVE_MAX_CANDIDATES` | 单轮完整评估的候选数；默认 1（每个候选都跑 S4/S5，成本按候选数倍增） |
+| `REFERENCE_MODEL` | 阶段 4 的执行器；默认 `dataset_llm_path` |
+| `LIB_PATH` | 阶段 3/Gate A 用的库；默认最新的 `library_it<数字>.json` |
+| `FINAL_TEST=1` | 只有置 1 才跑阶段 9；只跑一次 |
+| `CASCADE_GATE=1` | 原 Gate A 失败后运行 E→D 级联 gate；通过才继续 L0.5。默认 0 |
+| `SKIP_PROBE_EVAL` / `SKIP_CALIB` | 跳过 D_probe 打分 / T1 阈值校准；默认都跑 |
+| `T1_STAGE1=1` | 拟合并应用证据层 stage-1 分类器（T1-B），默认 0 |
+| `PROMPT_ABLATION=1` | 跑 T2 的 `system`/`top2`/`top4` 三个单调用变体并汇总 |
+| `TWO_CALL=1` | 跑 T2 的 select-then-solve 两次调用 |
+
+算法级验收按阶段接线：阶段 0.5 跑 V1/V2/V5，阶段 1 跑 V1，阶段 2 跑 V2，阶段 3 跑 V3+V5，阶段 4 跑 V4，阶段 5 跑 V5 复核，阶段 7/8 跑 V6。`SKIP_VALIDATION=1` 时必须在报告里说明。`check_lib_smoke.py` 会静态检查这条映射。
 
 Gate A 不通过时脚本在判定后 `exit 0` 并打印原因，不进入训练。日志写在 `logs/aiops2022_lib_<profile>_<ts>.log`。
 
@@ -61,7 +83,99 @@ python -m library.gate_a --library results/lib/r0/library_it1.json
 python -m library.coverage_runner --stage digest-ab --variant digest-lite-4   # digest 隔离实验
 ```
 
+Gate A 之后的阶段可单独重跑：
+
+```bash
+# S4：盲解 + GT 兜底 + A 类校验
+python -m library.build_sft_targets --stage blind   --run-dir results/lib/r0 --model-path LLMs/Qwen3.5-9B
+python -m library.build_sft_targets --stage targets --run-dir results/lib/r0 --model-path LLMs/Qwen3.5-9B
+
+# 库版评测集（文件名带 library_hash）
+python -m library.eval_final --build-only --split val  --mode both
+python -m library.eval_final --build-only --split test --mode self
+
+# baseline_1440：同预算 self_disc 对照
+python -m library.baseline_1440 --stage data
+python -m library.baseline_1440 --stage eval --split val  --model <baseline-merged>
+python -m library.baseline_1440 --stage eval --split test --model <baseline-merged>
+
+# D_val：forced 与 self 两份
+python -m library.eval_final --split val --mode both --model checkpoints/.../checkpoint-375-merged
+
+# T1：D_probe 记录 class 概率，选阈值后应用
+python -m library.eval_final --split probe --mode self --model <merged> --class-prob
+python -m library.calibrate --probe results/lib/r0/preds_probe_self.jsonl \
+    --target val_self:results/lib/r0/preds_val_self.jsonl \
+    --target val_forced:results/lib/r0/preds_val_forced.jsonl
+
+# T1-B：证据层 stage-1 分类器
+python -m library.stage1 --stage fit
+python -m library.stage1 --stage apply \
+    --target val_self:results/lib/r0/preds_val_self.jsonl \
+    --target val_forced:results/lib/r0/preds_val_forced.jsonl
+
+# T2：库块位置 / 条数 / 两调用
+python -m library.eval_final --split val --mode both --model <merged> --prompt-variant system --class-prob
+python -m library.eval_final --split val --mode both --model <merged> --prompt-variant top2 --class-prob
+python -m library.eval_final --split val --mode both --model <merged> --prompt-variant top4 --class-prob
+python -m library.eval_variants --stage two-call --split val --model <merged> --class-prob
+python -m library.eval_variants --stage summarize --split val
+
+# 外循环 C
+python -m library.build_sft_targets --stage rollouts --run-dir results/lib/r0 --model-path <pi_r>
+python -m library.evolve --stage audit    --run-dir results/lib/r0
+python -m library.evolve --stage propose  --run-dir results/lib/r0 --rollouts results/lib/r0/rollouts.jsonl --allow-merge-llm
+python -m library.evolve --stage evaluate --run-dir results/lib/r0 --model-path <pi_r> --exp-prefix lib_2gpu_r1
+python -m library.evolve --stage select   --run-dir results/lib/r0 --baseline-preds results/lib/r0/preds_val_self.jsonl
+
+# Gate A-cascade：原 Gate A 失败后的新 gate（不覆盖旧判决）
+python -m library.gate_cascade --run-dir results/lib/r0 --profile 2gpu
+
+# 报告与 Gate B
+python -m library.report --run-dir results/lib/r0
+
+# 测试集：只在最终 checkpoint 定稿后跑一次
+FINAL_TEST=1 python -m library.eval_final --split test --mode self --model <final-merged>
+```
+
 `--stage digest-ab` 只跑 group E、只改 digest 文本，用来判定 digest 改动。
+
+A8/A9/A10 的独立入口（CPU 可测，不依赖 Gate A）：
+
+```bash
+# 评测集：库版 prompt + library_hash 文件名
+python -m data.build_lib_eval_dataset --split val --mode both --limit 1
+python -m data.build_lib_eval_dataset --split test --mode self
+
+# S4：只看 prompt 计划，不生成
+python -m models.build_ad_llm_library_dataset --stage plan --limit 5
+
+# generated_answer.json → preds.jsonl + metrics
+python -m evaluation.collect_preds \
+    --dataset results/lib/r0/eval_data/aiops2022_lib_val_self_<hash8>.jsonl \
+    --exp lib_2gpu_val_self --split val --mode self
+
+# 只读诊断：per-type / per-date / 混淆矩阵
+python scripts/analysis/diagnose_lib_eval.py --preds results/lib/r0/preds_val_self.jsonl
+
+# MODE=lib：优先读 dataset 目录，其次读 LIB_RUN_DIR
+MODE=lib LIB_RUN_DIR=results/lib/r0 SFT_DRY_RUN=1 \
+    bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh pos1_neg6 aiops2022_ad_ati_lib_2gpu_r0
+
+# P1 知识层（CPU）
+python -m library.knowledge_rules --stage fit
+python -m library.knowledge_rules --stage audit
+python -m library.knowledge_rules --stage check-library
+
+# P2 构造器/层控制（CPU，合成向量）
+python -m library.evolve_p2 --selftest
+
+# 库版 rationalization 拼装（保留 <think> 内的 [Select]/步骤行）
+python -m models.rationalization_assemble \
+    --input results/lib/r0/sft_train.jsonl --prompt-mode lib
+```
+
+`SFT_DRY_RUN=1` 只解析数据路径与参数，不启动 swift。
 
 ### 1.1 七个阶段
 
@@ -374,5 +488,5 @@ bash scripts/pipeline/aiops2022_4class_pipeline.sh
 
 - 每个脚本失败时返回非零，方便 `&&` 串联
 - pipeline 日志写到 `logs/<tag>_<mode>_pipeline_<时间戳>.log`
-- 4 分类 pipeline 的统计报告写到 `docs/analysis/`
+- 统计结果写 `results/`；只把结论性报告汇总到 `docs/analysis/`
 - 训练日志由 ms-swift 输出，同时被 `tee` 到 `logs/`

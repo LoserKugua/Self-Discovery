@@ -1,0 +1,534 @@
+{
+  "probe_samples": 240,
+  "applicability": {
+    "G": {
+      "strategy_id": "G",
+      "text": "max_edge_lat_dev > 64.138744 AND robust_z_cpu <= 0.949879",
+      "conditions": [
+        {
+          "dimension": "max_edge_lat_dev",
+          "op": ">",
+          "value": 64.138744
+        },
+        {
+          "dimension": "robust_z_cpu",
+          "op": "<=",
+          "value": 0.949879
+        }
+      ],
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "depth": 2,
+      "reason": ""
+    },
+    "S1": {
+      "strategy_id": "S1",
+      "text": "max_edge_lat_dev <= 705.107147",
+      "conditions": [
+        {
+          "dimension": "max_edge_lat_dev",
+          "op": "<=",
+          "value": 705.107147
+        }
+      ],
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "depth": 1,
+      "reason": ""
+    },
+    "S2": {
+      "strategy_id": "S2",
+      "text": "max_rel_dev_latency <= 644.645599 AND robust_z_mem <= 2490.050888 AND robust_z_edge_lat <= 2104.42218",
+      "conditions": [
+        {
+          "dimension": "max_rel_dev_latency",
+          "op": "<=",
+          "value": 644.645599
+        },
+        {
+          "dimension": "robust_z_mem",
+          "op": "<=",
+          "value": 2490.050888
+        },
+        {
+          "dimension": "robust_z_edge_lat",
+          "op": "<=",
+          "value": 2104.42218
+        }
+      ],
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "depth": 3,
+      "reason": ""
+    },
+    "S3": {
+      "strategy_id": "S3",
+      "text": "",
+      "conditions": [],
+      "precision": 0.0,
+      "coverage": 0.0,
+      "depth": 0,
+      "reason": "degenerate target"
+    },
+    "S4": {
+      "strategy_id": "S4",
+      "text": "robust_z_mem <= 2490.050888",
+      "conditions": [
+        {
+          "dimension": "robust_z_mem",
+          "op": "<=",
+          "value": 2490.050888
+        }
+      ],
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "depth": 1,
+      "reason": ""
+    },
+    "S5": {
+      "strategy_id": "S5",
+      "text": "err_span_ratio <= 0.375 AND max_self_time_ratio > 1.000166",
+      "conditions": [
+        {
+          "dimension": "err_span_ratio",
+          "op": "<=",
+          "value": 0.375
+        },
+        {
+          "dimension": "max_self_time_ratio",
+          "op": ">",
+          "value": 1.000166
+        }
+      ],
+      "precision": 1.0,
+      "coverage": 0.0042,
+      "depth": 2,
+      "reason": ""
+    }
+  },
+  "oof_auc": {
+    "G": 0.563109243697479,
+    "S1": 0.4703998447204969,
+    "S2": 0.5254054054054054,
+    "S3": 0.49291537267080743,
+    "S4": 0.5391908279131298,
+    "S5": 0.5214265171124532
+  },
+  "oof_variance": {
+    "G": 0.0005358775305037442,
+    "S1": 0.00020827895373383312,
+    "S2": 0.0004508658482377228,
+    "S3": 0.00039591864813053805,
+    "S4": 0.00022919051373245913,
+    "S5": 0.0002212845093430475
+  },
+  "top1_agreement": {
+    "top1_agreement": 0.7928,
+    "comparable_samples": 222,
+    "note": "samples no strategy solves are excluded: there is no right choice there"
+  },
+  "ece": 0.0192,
+  "guard": {
+    "dimension": 0,
+    "dimension_name": "max_rel_dev_cpu",
+    "threshold": 0.177683,
+    "direction": "below",
+    "trigger_rate": 0.0125,
+    "normal_precision": 1.0,
+    "admitted": true,
+    "reason": "trigger rate 0.013 >= 0.01 and P(NORMAL|trigger) 1.000 >= 0.95"
+  },
+  "tau_scan": {
+    "tau_route": 0.65,
+    "reason": "ati_macro_f1 0.5975 is the best among 14 qualified tau values",
+    "reference": {
+      "ad_f1": 0.43686006825938567,
+      "ad_acc": 0.3037974683544304,
+      "ati_acc": 0.42990654205607476,
+      "ati_macro_f1": 0.5975335091188749
+    },
+    "chosen": {
+      "tau": 0.65,
+      "quad": {
+        "ad_f1": 0.43686006825938567,
+        "ad_acc": 0.3037974683544304,
+        "ati_acc": 0.42990654205607476,
+        "ati_macro_f1": 0.5975335091188749
+      },
+      "abstain_rate": 0.0,
+      "qualified": true
+    },
+    "grid": [
+      {
+        "tau": 0.0,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.05,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.1,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.15,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.2,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.25,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.3,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.35,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.4,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.45,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.5,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.55,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.6,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.65,
+        "quad": {
+          "ad_f1": 0.43686006825938567,
+          "ad_acc": 0.3037974683544304,
+          "ati_acc": 0.42990654205607476,
+          "ati_macro_f1": 0.5975335091188749
+        },
+        "abstain_rate": 0.0,
+        "qualified": true
+      },
+      {
+        "tau": 0.7,
+        "quad": {
+          "ad_f1": 0.43150684931506844,
+          "ad_acc": 0.29957805907172996,
+          "ati_acc": 0.4205607476635514,
+          "ati_macro_f1": 0.5887615792943135
+        },
+        "abstain_rate": 0.0042,
+        "qualified": false
+      },
+      {
+        "tau": 0.75,
+        "quad": {
+          "ad_f1": 0.43150684931506844,
+          "ad_acc": 0.29957805907172996,
+          "ati_acc": 0.4205607476635514,
+          "ati_macro_f1": 0.5887615792943135
+        },
+        "abstain_rate": 0.0169,
+        "qualified": false
+      },
+      {
+        "tau": 0.8,
+        "quad": {
+          "ad_f1": 0.39160839160839156,
+          "ad_acc": 0.26582278481012656,
+          "ati_acc": 0.3364485981308411,
+          "ati_macro_f1": 0.5019652004946122
+        },
+        "abstain_rate": 0.3544,
+        "qualified": false
+      },
+      {
+        "tau": 0.85,
+        "quad": {
+          "ad_f1": 0.3642857142857143,
+          "ad_acc": 0.2489451476793249,
+          "ati_acc": 0.2897196261682243,
+          "ati_macro_f1": 0.4470248705542823
+        },
+        "abstain_rate": 0.8692,
+        "qualified": false
+      },
+      {
+        "tau": 0.9,
+        "quad": {
+          "ad_f1": 0.37010676156583633,
+          "ad_acc": 0.25316455696202533,
+          "ati_acc": 0.308411214953271,
+          "ati_macro_f1": 0.4654439128123339
+        },
+        "abstain_rate": 0.9072,
+        "qualified": false
+      },
+      {
+        "tau": 0.95,
+        "quad": {
+          "ad_f1": 0.3405797101449275,
+          "ad_acc": 0.2320675105485232,
+          "ati_acc": 0.2803738317757009,
+          "ati_macro_f1": 0.4250587114498404
+        },
+        "abstain_rate": 0.9451,
+        "qualified": false
+      }
+    ]
+  },
+  "tau_route": 0.65,
+  "r0_choice": {
+    "r0": "S4",
+    "candidates": {
+      "G": {
+        "ad_f1": 0.3249097472924188,
+        "ad_acc": 0.22083333333333333,
+        "ati_acc": 0.2616822429906542,
+        "ati_macro_f1": 0.40254788893901794
+      },
+      "S1": {
+        "ad_f1": 0.35738831615120276,
+        "ad_acc": 0.22083333333333333,
+        "ati_acc": 0.2803738317757009,
+        "ati_macro_f1": 0.4112598552686615
+      },
+      "S2": {
+        "ad_f1": 0.36986301369863017,
+        "ad_acc": 0.23333333333333334,
+        "ati_acc": 0.3925233644859813,
+        "ati_macro_f1": 0.5567873303167421
+      },
+      "S3": {
+        "ad_f1": 0.4742268041237113,
+        "ad_acc": 0.3625,
+        "ati_acc": 0.42990654205607476,
+        "ati_macro_f1": 0.578125
+      },
+      "S4": {
+        "ad_f1": 0.4666666666666667,
+        "ad_acc": 0.3333333333333333,
+        "ati_acc": 0.4392523364485981,
+        "ati_macro_f1": 0.6058668424522083
+      },
+      "S5": {
+        "ad_f1": 0.48965517241379314,
+        "ad_acc": 0.38333333333333336,
+        "ati_acc": 0.37383177570093457,
+        "ati_macro_f1": 0.5271836007130125
+      }
+    },
+    "kept_after_filter": [
+      "G",
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5"
+    ],
+    "median_min_f1": 0.418265,
+    "pareto": {
+      "reason": "secondary_order",
+      "front": [
+        "S3",
+        "S4",
+        "S5"
+      ],
+      "chosen": "S4"
+    },
+    "note": "frozen on D_probe; every later H1/H2/H3 comparison uses this one R0"
+  },
+  "variants_probe": {
+    "R0(sim)": {
+      "source": "sim",
+      "selector": "r0_row",
+      "quad": {
+        "ad_f1": 0.4666666666666667,
+        "ad_acc": 0.3333333333333333,
+        "ati_acc": 0.4392523364485981,
+        "ati_macro_f1": 0.6058668424522083
+      },
+      "per_type": {
+        "CPU": {
+          "precision": 1.0,
+          "recall": 0.37037037037037035,
+          "f1": 0.5405405405405406,
+          "support": 27.0
+        },
+        "MEMORY": {
+          "precision": 1.0,
+          "recall": 0.5185185185185185,
+          "f1": 0.6829268292682926,
+          "support": 27.0
+        },
+        "NETWORK": {
+          "precision": 1.0,
+          "recall": 0.5384615384615384,
+          "f1": 0.7000000000000001,
+          "support": 26.0
+        },
+        "DISK": {
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "support": 27.0
+        }
+      },
+      "n": 240
+    },
+    "R_oracle(sim)": {
+      "source": "sim",
+      "selector": "best_by_gt",
+      "quad": {
+        "ad_f1": 0.541033434650456,
+        "ad_acc": 0.37083333333333335,
+        "ati_acc": 0.7383177570093458,
+        "ati_macro_f1": 0.8478288758948201
+      },
+      "per_type": {
+        "CPU": {
+          "precision": 1.0,
+          "recall": 0.8148148148148148,
+          "f1": 0.8979591836734693,
+          "support": 27.0
+        },
+        "MEMORY": {
+          "precision": 1.0,
+          "recall": 0.6296296296296297,
+          "f1": 0.7727272727272727,
+          "support": 27.0
+        },
+        "NETWORK": {
+          "precision": 1.0,
+          "recall": 0.7692307692307693,
+          "f1": 0.8695652173913044,
+          "support": 26.0
+        },
+        "DISK": {
+          "precision": 1.0,
+          "recall": 0.7407407407407407,
+          "f1": 0.851063829787234,
+          "support": 27.0
+        }
+      },
+      "n": 240
+    },
+    "h1_delta": {
+      "ad_f1": 0.07436676798378927,
+      "ad_acc": 0.03750000000000003,
+      "ati_acc": 0.29906542056074764,
+      "ati_macro_f1": 0.2419620334426118
+    },
+    "oracle_coverage": {
+      "full_split": 0.8833,
+      "positive_subset": 0.7383,
+      "positives": 107,
+      "note": "the positive-subset figure answers 'how many anomalies does some strategy solve'; it never replaces AD-F1"
+    }
+  },
+  "note": "all numbers here are D_probe; the gate is judged on D_val"
+}

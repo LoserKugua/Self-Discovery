@@ -37,7 +37,14 @@
 | 路由 | `library/router.py`、`library/router_fit.py` | K 个独立 sigmoid head（不是 softmax）；guard/abstain/routed 三分支 |
 | 规则 | `library/rules.py` | `normal_guard` + `applicability(m)`，树优先于文本 |
 | 消融与判定 | `library/ablation.py`、`library/gate_a.py` | 五组实跑；H1/H2/H3 四元组 + `P(Δ>0)` |
-| 外循环 | `library/explore.py` | S0 自拟计划 + ADD；MERGE/PRUNE 未实现 |
+| S4 目标 | `library/build_sft_targets.py` | 盲解优先 + GT 兜底 + A 类校验 + 产量两条线 |
+| 外循环 | `library/evolve.py` | ADD/MERGE/PRUNE、规则审计、候选数校正的接受谓词、Pareto；每轮 S4/S5 在候选目录内重跑 |
+| 评测入口 | `library/eval_final.py` | `eval_val` 可重复；`eval_test` 要求 `FINAL_TEST=1` 且只跑一次 |
+| 报告 | `library/report.py` | 四元组、消融、路由、覆盖、S4 趋势、边界声明与 Gate B 清单 |
+| S0 探索 | `library/explore.py` | S0 自拟计划与 ADD 通道；P0 的 ADD 缺口定义在 `library/evolve.py` |
+| 阶段入口 | `data/build_lib_eval_dataset.py`、`models/build_ad_llm_library_dataset.py`、`evaluation/collect_preds.py`、`scripts/analysis/diagnose_lib_eval.py` | 评测集/S4/preds/诊断的独立 CLI，薄封装；`MODE=lib` 与 `--prompt-mode lib` 在 SFT 与拼装侧 |
+| P1 规则 | `library/knowledge_rules.py` | `necessary` / `discriminative` 拟合、D_val 审计、静态编辑检查；纯 CPU |
+| P2 构造器 | `library/evolve_p2.py` | 层控制 D4、SPLIT/MUTATE/RESCOPE/CARD；纯 CPU，正式 gate 未跑 |
 
 关键约定：库条目不进 `models/`，指标只有 `library/metrics.py` 一份，非加权口径与 `utils/metrics` 逐位一致。
 

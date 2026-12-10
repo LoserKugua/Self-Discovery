@@ -1,6 +1,6 @@
 # 运维、排错与收尾
 
-本文覆盖实验过程中的故障处理、资产保留、AutoDL 数据盘缩容、恢复流程，以及 2022 四分类案例。安装问题见 [setup.md](setup.md)，运行参数见 [run.md](run.md)。
+本文覆盖实验过程中的故障处理、资产保留、AutoDL 数据盘缩容、恢复流程，以及库版流水线排错。安装问题见 [setup.md](setup.md)，运行参数见 [run.md](run.md)。
 
 ---
 
@@ -51,6 +51,8 @@ python scripts/analysis/diagnose_self_disc_eval.py --run results/zero-shot/<exp>
 | **必留** | `checkpoint-375/adapter_model.safetensors` + `args.json` | 几十 MB | 重建 merged、换评测集都靠它 |
 | **必留** | `dataset/data/context_evidence/*_sampled/` | 几十 MB | 122B 校验缓存，重算 4–8 h GPU |
 | **必留** | `dataset/data/aiops_align/` | 几十 MB | 最终数据集 |
+| **必留** | `handoff/results/lib_r0/` | ~8 MB | T1/T2 逐样本 preds、metrics、校准/消融 JSON；tracked，不随 `results/` 清理 |
+| **必留** | `/root/autodl-tmp/keep/lib_p0_lite_r0_*.tar.gz` + `lib_p0_lite_r0_adapter/` | ~70 MB | 结果包、D_val 原始回答、LoRA adapter；数据盘清理前先确认已归档 |
 | 建议留 | `checkpoint-375-merged/` | 18 GB | `swift export` 可重建（几分钟） |
 | 可删 | `checkpoint-125` / `-250` | 各数 GB | 中间快照 |
 | 可删 | `checkpoint-*/optimizer.states.pt` | 几百 MB–数 GB | 只推理时不需要；删后不能续训 |
@@ -210,45 +212,7 @@ AutoDL 关机后可选“无卡模式开机”：GPU 不可用，CPU / 内存 / 
 
 ---
 
-## 9. 案例：2022 四分类
-
-`scripts/pipeline/aiops2022_4class_pipeline.sh` 把 aiops2022 的 `POD_FAILURE` 去掉，变成 4 分类。原因不是主观选择，而是实测证据不足：
-
-- 200 个训练窗口里，167 个是 service 级标签，且展示的 metric 没有任何一行属于该 service；最多显示 15 个 sibling replica，失败的 pod 无法归因
-- 33 个自身 pod 有直接序列的窗口里，只有 16 个在窗口分钟有变化，而且 **16 个全是上升**，与“进程终止”应有的活动塌陷矛盾
-- 这 16 个可用窗口来自同一次注入，全部在 `2022-05-01`
-- 200 个窗口里没有任何 log 行携带生命周期信号
-- 原始候选池有 3648 个 POD_FAILURE 窗口，但只来自 10 次独立注入
-
-结论：只做过滤会留下约 33 个可用训练窗口（< 100），仍然不够训练；要么删类（5 → 4），要么改证据抽取，为 POD_FAILURE 拉 pod 级序列 / k8s 生命周期事件。
-
-完整实验记录（2026-12-04，基座 vs merged）见 [analysis/aiops2022_4class_results.md](analysis/aiops2022_4class_results.md)。完整数据报告：
-
-- [analysis/dryrun_4class_pos1_neg6.md](analysis/dryrun_4class_pos1_neg6.md)
-- [analysis/drop_pod_failure_pos1_neg6.md](analysis/drop_pod_failure_pos1_neg6.md)
-- [analysis/distribution_4class_pos1_neg6.md](analysis/distribution_4class_pos1_neg6.md)
-- [analysis/dryrun_pod_failure_evidence.md](analysis/dryrun_pod_failure_evidence.md)（原始全量报告）
-
-复现：
-
-```bash
-# 只看统计，不改文件
-python scripts/data/dryrun_pod_failure_evidence.py \
-    --glob "dataset/data/context_evidence/aiops2022_sampled/pos1_neg6/aiops2022_trace_evidence_sample_*.jsonl"
-
-# 实际删除（会先备份 .bak）
-python scripts/data/drop_pod_failure.py \
-    --train dataset/data/context_evidence/aiops2022_sampled/pos1_neg6/aiops2022_trace_evidence_sample_2000_train.jsonl \
-    --test  dataset/data/context_evidence/aiops2022_sampled/pos1_neg6/aiops2022_trace_evidence_sample_1000_test.jsonl
-
-# 跑完整四分类流水线
-bash scripts/pipeline/aiops2022_4class_pipeline.sh
-```
-
-
----
-
-## 11. 库版流水线排错
+## 9. 库版流水线排错
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -262,3 +226,32 @@ bash scripts/pipeline/aiops2022_4class_pipeline.sh
 | 五组消融的数字与报告不一致 | `ablation.json` 是在另一个 digest 版本下产出的 | 看 `run_meta.json: ablation_used_digest_version`，需要一致就重跑消融 |
 | `check_split_manifest.py` 报某条硬门失败 | 划分与 rollouts 不对应 | 直接停，先修划分；不要绕过 |
 | 122B 缺失导致某阶段失败 | 只有阶段 ②（证据一致性校验）需要 122B | 该阶段产物已有缓存；库版流水线不重跑数据准备，不需要 122B |
+| `[evolve] Gate A has not passed` | 外循环被 Gate A 挡住 | 这是硬约束；先修 H2/H3 或停在 lite，不要用 `--allow-failed-gate` 跑真实轮次 |
+| `parallel bootstrap` 报两组样本集不同 | 候选与基线的 D_val 行不是同一批 | 用同一份 `split_manifest.json` 与同一 `--limit`；不要拼接不同轮次的 preds |
+| `[sft] STOP: a production line failed` | `|sft_train| < 0.6·|D_tr|` 或 `gt_fallback_rate > 0.6` | 先把 `sft_data.top_k_blind` 加到 4 重跑 blind；仍不过就停在 P0，不要开 S5 |
+| `[sft] missing blind_rollouts.jsonl` | 阶段 4 的 blind 没有先跑 | `python -m library.build_sft_targets --stage blind ...`，再跑 `--stage targets` |
+| `library.eval_final` 报 Gate A 未通过 | 阶段 9 只允许在 Gate A 之后 | 正确行为；测试集不参与 Gate A 前的任何决策 |
+| `test-set evaluation requires FINAL_TEST=1` | 阶段 9 需要显式开关 | `FINAL_TEST=1 python -m library.eval_final --split test --mode self ...` |
+| `test_eval_calls would become 3` | 测试集已经跑过两次 | 停；报告说明第二次的原因，不要绕过计数器 |
+| `merge produced no *-merged` | `swift export` 没生成合并目录 | 看 swift 日志；确认 adapter 目录有 `adapter_config.json`，再手动 `swift export --merge_lora true` |
+| 轮次接受后下一次 propose 又用旧库 | `rounds/state.json` 的 `current_library` 没有更新 | 只有 `select` 接受才会更新；检查 `rounds/r{r}/decision.json` 与 `evolve_log.jsonl` |
+| `MODE=lib` 找不到训练集 | `LIB_RUN_DIR` 下没有 `sft_train.jsonl`，数据目录也没有 `aiops2022_lib_llm_*_no_train.jsonl` | 先跑阶段 4，或显式 `TRAIN_DATA=... TEXT_DATA=...`；`SFT_DRY_RUN=1` 只打印解析结果 |
+| `--prompt-mode lib` 报 `invalid library sections` | 目标格式不是 1 Explanation / 2 Detection / 3 Type，或 `<think>` 未闭合 | 用阶段 4 的 `sft_train.jsonl`；解析器要求三段齐全且各一个标签 |
+| `collect_preds` 找不到 `generated_answer.json` | 评测目录不对或评测未跑完 | 传 `--generated` 或 `--exp`；路径默认 `results/zero-shot/<exp>/` |
+| `gate_cascade` 报 `E and D cover different sample sets` | 两组 preds 的 D_val 行不一致 | 用同一次消融的 `preds_group_E.jsonl` 与 `preds_group_D.jsonl`；不要拼接不同 `--limit` |
+| Gate A 仍 FAIL 但 Gate A-cascade PASS | 这是预期：级联是新 gate，不覆盖旧判决 | 训练要显式 `CASCADE_GATE=1`；报告同时写两个 verdict |
+| `knowledge_rules` 的 `necessary` 全是 metric 家族 | 该窗口所有 metric 家族都 present；necessary 只保证证据族存在 | 不要用它当类型分类器；看 `DIS_*` 的 precision/support，实体归因仍属 P1 未解 |
+| `knowledge_rules --stage check-library` 有策略缺某类型 | 该策略的 applicability 没覆盖该类型 necessary 家族 | 这是静态检查结果；不要跳过，先补 applicability 或换策略 |
+| `evolve_p2 --selftest` 报 `split_at out of range` | SPLIT 的切点不在 1..步数-1 | 切点必须在内部边界，不能把整条路径全给一个孩子 |
+| `baseline_1440` 报 `filtered train=... expected 1440/360` | 1800 自发现 prompt 与 `split_manifest.json` 不是同一批 | 用当前 split manifest 重建 baseline 数据；不要复用旧 manifest 的过滤结果 |
+| S4 盲解每个 prompt 很慢、GPU 满载 | `blind_max_tokens` 太大，模型写满思考过程 | 用 `sft_data.blind_max_tokens` / `--max-tokens 2048`；8192 在 2 卡上约 40s/prompt |
+| 盲解 `valid=0`、全部走 GT 兜底 | 模型把步骤序列写两遍，或 2048 截断缺三段 | 解析已按 `(strategy, step)` 去重；`targets` 会重校验已保存 rollouts。缺段仍应拒绝，不要放宽 A 类检查 |
+| 测试集评测在几百行后被 SIGKILL | vLLM batch 64 的 KV cache 峰值；不是格式错误 | 用 `--batch-size 8` 重跑；失败的尝试记 `test_eval_failed_attempts`，不计 `test_eval_calls` |
+| `baseline_1440` 报 `Cannot determine anomaly types from dataset path` | 数据文件名不含 `aiops2022`，评测器无法推断数据集 | 用 `aiops2022_baseline_{val,test}_*.jsonl`；不要改名回 `val_360.jsonl` |
+| `paired_bootstrap needs identical sample sets` | baseline 的 test/val 行缺 `sample_id`，或用不同 split | baseline 数据必须写 `sample_id`；测试集两边用同一份 972 行 |
+| 外循环单轮超过预算 | 每个候选都跑完整 S4/S5，`max_candidates_per_round` 默认 4 | 设 `EVOLVE_MAX_CANDIDATES=1`；接受谓词的 `n_cand` 校正会按实际 1 个候选算 |
+| 阶段 2 在 `build_initial_library` OOM / `BrokenPipe` | 9B vLLM 与 8B embedding 同进程抢卡；vLLM 的 0.92 上限不包含另一进程 | 已改为 embedder 在 CPU（`RationaleEmbedder(..., device="cpu")`），mining client KV 上限 0.75。改回 GPU 时给 embedder 单独一张卡，或把 vLLM 降到 0.55 以下 |
+| `class_prob` 全是 `null` | 评测没带 `--class-prob`，或输出里找不到最终 `<class>` | 重跑评测时加 `--class-prob`；`library.calibrate` 在这种情况会直接报错而不是把行当 NORMAL |
+| `library.calibrate` 报 `no threshold reached the precision floor` | D_probe 上没有任何阈值满足 0.60 | 报告 `feasible=false` 和最高精度点；不要改用 D_val 重选阈值 |
+| V4 报 `select_matches_frozen_route`，`select=CPU` 这类类型名 | 模型把类型写进了 `[Select] primary`，A 类检查原先只比对步骤 id | 已改为在 `validate_target` 中拒绝与 strategy id 不符的 `select_primary`；重跑 `--stage targets` 会复用 GT 缓存，不需要重生成 |
+| T1 校准的 `tau` 很低（如 0.06） | 模型 class 概率饱和：B ≤0.06、A=1.0 | 不是选阈值代码的问题；`library.calibrate` 的 sweep 会显示只有少数不同取值。换 score（stage-1 或自一致性）再判 |

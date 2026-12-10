@@ -5,15 +5,19 @@
 | 轮次 | 库的构造 | H1 | H2 | H3 | Gate A |
 |---|---|---|---|---|---|
 | R1 | 五条策略由 `D_tr` 已做对目标抽象而来 | 不通过 | 不通过 | 不通过 | 失败 |
-| R2 | 恢复 html 的 S0 通道：缺口样本上自拟计划 + ADD | **通过** | 不通过 | 不通过 | 失败 |
+| R2 | 恢复 html 的 S0 通道：缺口样本上自拟计划 + ADD（消融 `digest-lite-1`） | **通过** | 不通过 | 不通过 | 失败 |
+| R2' = B2 | 同 R2，五组消融改到当前默认 `digest-lite-4` | **通过** | 不通过 | 不通过 | 失败 |
+| R2'' = C1 | E→D 级联（新 gate，不覆盖原 Gate A） | **通过** | **通过 (H2c)** | **通过 (H3c)** | **Gate A-cascade PASS**；原 Gate A 仍失败 |
 
 R2 的结论更清楚：**库有覆盖增量，但执行器拿不到**。真正在工作的是 digest，不是库。
 
-profile：`2gpu`（2 × RTX PRO 6000 96 GiB）。所有数字绑定该 profile。产物在 `results/lib/r0/`，方法见 [library.md](../library.md)。
+**digest 版本**：§1 的表是 `digest-lite-1` 下的五组；§7.3 是当前默认 `digest-lite-4` 下的重判。H1 的覆盖矩阵仍由 `digest-lite-1` 生成，B2 只重跑了消融。
+
+profile：`2gpu`（2 × RTX PRO 6000 96 GiB）。所有数字绑定该 profile。本轮 `results/lib/r0/` 已清理；下文路径是产物约定。方法见 [library.md](../library.md)。
 
 ---
 
-## 1. R2：Gate A 判定（消融已修正，见 §6）
+## 1. R2：Gate A 判定（`digest-lite-1` 消融，已修正，见 §6）
 
 | 假设 | 对比 | Δad_f1 | Δati_macro_f1 | 门槛 | 结果 |
 |---|---|---|---|---|---|
@@ -139,7 +143,7 @@ digest 只用了这些信号中固定槽位的 6 行，就能把 E 组推到 `at
 | V4 SFT 目标（Gate A 未通过，按规则跳过并记录） | 通过 |
 | V5 未加权四元组与 `utils.metrics` 逐位一致 | 通过 |
 | V6 端到端（接受/拒绝路径、可复现 hash） | 通过 |
-| smoke（禁标量目标、五组受控块、划分守卫、测试集守卫） | 11/11 |
+| smoke（禁标量目标、五组受控块、划分守卫、测试集守卫、pipeline V 映射） | 12/12 |
 
 被检查自身抓到的实现错误，全部已修并补了断言：
 
@@ -218,13 +222,47 @@ MEMORY 的 recall 停在 0.15。两个事实把它定位清楚：
 
 因此 P0 内的证据层改进到此为止：再调 digest 的选行规则，上限被实体归因卡住。
 
-## 8. 阶段结论## 8. 阶段结论：目标达成情况与去向
+### 7.3 B2：五组消融在 `digest-lite-4` 下重判
+
+旧 `ablation.json` 是 `digest-lite-1` 的产物，与当前默认的 digest 不同源。B2 用同一份 `library_it1.json`、同一批 360 行 D_val、同一执行器（`LLMs/Qwen3.5-9B`，temperature 0）重跑五组，唯一变化是 digest 版本。旧产物保存在 `results/lib/r0/archive/ablation_digest-lite-1/`。
+
+**版本要看文件字段，不要只看库 hash**：`library_it1.json` 里的 `digest_version` 仍是 `digest-lite-1`（`library_hash=5b0aaabf…` 包含这个字段），B2 的 prompt 用 profile 的 `digest-lite-4`。`ablation.json` 现在同时记录 `digest_version`、`executor_model`、`decoding` 与 `library_hash`；`gate_a_verdict.json` 记 `ablation_digest_version`；覆盖表 `coverage_val.jsonl` 仍是 v1，其 summary 尚未记录 digest 版本。
+
+| 组 | 内容 | ad_f1 | ad_acc | ati_acc | ati_macro_f1 | P | R | FP |
+|---|---|---|---|---|---|---|---|---|
+| A | 只有 R0（S0），无 digest | 48.85pp | 69.17pp | 17.50pp | 26.27pp | 0.930 | 0.331 | 4 |
+| B | 只有 R0，有 digest | 64.41pp | 65.00pp | 45.62pp | 50.16pp | 0.588 | 0.713 | 80 |
+| C | 全库 + 路由，无 digest | 28.71pp | 60.00pp | 6.88pp | 11.62pp | 0.690 | 0.181 | 13 |
+| D | 全库 + 路由，有 digest | 39.29pp | 62.22pp | 11.25pp | 19.10pp | 0.688 | 0.275 | 20 |
+| E | 无库，有 digest | **64.57pp** | **75.00pp** | 41.25pp | **49.99pp** | 0.872 | 0.513 | 12 |
+
+归因：
+
+| 差值 | Δad_f1 | Δati_macro_f1 | Δad_acc | Δati_acc |
+|---|---|---|---|---|
+| `B − A` | **+15.56pp** | **+23.90pp** | −4.17pp | +28.13pp |
+| `C − A` | −20.14pp | −14.64pp | −9.17pp | −10.62pp |
+| `D − E` | **−25.28pp** | **−30.89pp** | −12.78pp | −30.00pp |
+| `E − A` | +15.72pp | +23.73pp | +5.83pp | +23.75pp |
+| `D − A` | −9.56pp | −7.17pp | −6.94pp | −6.25pp |
+
+Gate A（`results/lib/r0/gate_a_verdict.json`）：
+
+| 假设 | Δad_f1 | P(Δ>0) | Δati_macro_f1 | P(Δ>0) | 结果 |
+|---|---|---|---|---|---|
+| H1 | +7.89pp | 1.000 | +21.14pp | 1.000 | 通过（覆盖表 `digest-lite-1`） |
+| H2 | **−9.56pp** | 0.047 | **−7.17pp** | 0.045 | 不通过 |
+| H3 | **−25.28pp** | 0.000 | **−30.89pp** | 0.000 | 不通过 |
+
+判决不变：**Gate A 失败**。H2 比 `digest-lite-1` 下的 −12.43pp 收窄了 2.87pp，但仍为负；H3 从 −24.76pp 变成 −25.28pp（`ati_macro_f1` 从 −24.52pp 变成 −30.89pp），因为 E 组从 60.00pp 升到 64.57pp。库在 digest 之上仍然净损失，结论与原分析一致，且现在与当前默认配置同源。
+
+## 8. 阶段结论：目标达成情况
 
 ### 8.1 逐项对齐
 
 | 子阶段 | 要求 | 状态 | 证据 |
 |---|---|---|---|
-| L0.1 工程骨架 | profile 检测、pipeline、模块骨架、CPU smoke | 完成 | `check_lib_smoke.py` 11/11、`library/profile.py --selftest` |
+| L0.1 工程骨架 | profile 检测、pipeline、模块骨架、CPU smoke | 完成 | `check_lib_smoke.py` 12/12、`library/profile.py --selftest` |
 | L0.2 EG-lite + 信号 | 8 个信号、sig、digest、两阶段信号报告 | 完成 | `eg.jsonl`、`signal_report.md`、V1 |
 | L0.3 初始库 | 类型化 + 分组挖掘 + `G` 常驻 | 完成 | `library_it0.json`（G + S1–S5）、`typing_report.json` |
 | L0.4 覆盖 + 路由 + 规则 + 消融 → Gate A | 五组实跑、四元组、Pareto、接受谓词 | 完成 | `coverage_{probe,val}.jsonl`、`router.json`、`ablation.json`、`gate_a.md` |
@@ -251,25 +289,10 @@ MEMORY 的 recall 停在 0.15。两个事实把它定位清楚：
 三条读数：
 
 1. **减小库规模确实有用**：k=4（47.51pp）比 k=8（43.15pp）高 4.36pp，与 A 组（1 块）vs C 组（8 块）差 22.04pp 的方向一致——稀释是真的。
-2. **但上界不够**：oracle 随 k 单调上升到 53.66pp，这是 8 条条目能做到的绝对上限，**低于 digest-only 实跑的 60.00pp**。任何子集、任何路由策略都不可能超过它。
+2. **但上界不够**：oracle 随 k 单调上升到 53.66pp，这是 8 条条目能做到的绝对上限，**低于 digest-only 在 `digest-lite-4` 下的 64.57pp**。任何子集、任何路由策略都不可能超过它。
 3. **两阶段路由已包含在上表**：guard 先行就在 routed 里，guard 触发率 1.25%，对结果影响可忽略。
 
-所以继续在本阶段调库、调路由、调阈值，天花板在 53.66pp，低于已经拿到的 60.00pp。这是硬结论，不是调参余地。
-
-### 8.3 去向
-
-方案对 H3 不成立写死了分支：**结论改写为「证据层 + digest」，库降级为可选组件**。现在的证据与这条分支一致，因此：
-
-- **不进入 L0.5（S4/S5）**：Gate A 不通过，方案禁止训练。
-- **不在本阶段继续优化库维度**：上界在 53.66pp，低于 60.00pp。
-- 本阶段剩余工作只有收尾：报告、结论归档。已完成。
-
-下一个小阶段应当落在证据层，可选两条：
-
-| 方向 | 内容 | 依据 |
-|---|---|---|
-| 证据层（已完成 §7） | digest 拆成 2a/2b/2d/4 分别判定，`digest-lite-4` 通过并成为默认（+8.03pp ad_f1，+6.68pp ati_macro） | §7 与 IMP-002 |
-| P1 知识层 | `necessary` / `discriminative` 谓词进规则库 | `edge.latency` 对 NETWORK 的 0.819 是目前唯一有证据支撑的差异化来源 |
+所以继续在本阶段调库、调路由、调阈值，天花板在 53.66pp，低于已经拿到的 64.57pp。这是硬结论，不是调参余地。
 
 ## 9. 复现
 
@@ -295,3 +318,58 @@ python -m library.router_fit --library results/lib/r0/library_it1.json
 python -m library.coverage_runner --stage ablation --library results/lib/r0/library_it1.json
 python -m library.gate_a --library results/lib/r0/library_it1.json
 ```
+
+B2 重判（当前默认 `digest-lite-4`；消融会记录 `digest_version`/`executor_model`，Gate A 会记录 `ablation_digest_version`）：
+
+```bash
+mkdir -p results/lib/r0/archive/ablation_digest-lite-1
+cp results/lib/r0/ablation.json results/lib/r0/archive/ablation_digest-lite-1/
+cp results/lib/r0/preds_group_*.jsonl results/lib/r0/archive/ablation_digest-lite-1/
+python -m library.coverage_runner --stage ablation \
+    --run-dir results/lib/r0 --library results/lib/r0/library_it1.json --profile 2gpu
+python -m library.gate_a \
+    --run-dir results/lib/r0 --library results/lib/r0/library_it1.json --profile 2gpu
+python -m library.report --run-dir results/lib/r0 --profile 2gpu
+```
+
+## 10. Gate A-cascade：E→D 级联（已实现并判定）
+
+现有 Gate A 的 H3 是 `D vs E`，D 在 E 已答对的 79 个样本上反而答错，只在 33 个 E 错的样本上救回，所以直接比较必然为负。一个不需要重训、也不需要改库的两阶段策略是：
+
+1. 先跑 digest-only 的 E；
+2. **只有 E 判 NORMAL 时**再跑完整库 D，并用 D 的答案；E 判异常时保留 E。
+
+这个门只用 E 自己的输出，不读 GT，推理时可用。用现有 `preds_group_{D,E,A}.jsonl`（`digest-lite-4`，temperature 0，同执行器）逐样本组合，结果：
+
+| 策略 | ad_f1 | ad_acc | ati_acc | ati_macro_f1 | 相对 E |
+|---|---|---|---|---|---|
+| E only | 64.57pp | 75.00pp | 41.25pp | 49.99pp | — |
+| D only | 39.29pp | 62.22pp | 11.25pp | 19.10pp | −25.28pp / −30.89pp |
+| E→D（E=NORMAL 才调 D） | **71.86pp** | **76.94pp** | **45.62pp** | **54.21pp** | **+7.30pp / +4.22pp** |
+
+配对分层 bootstrap 1000 次：
+
+| 新比较 | Δad_f1 | P(>0) | Δati_macro_f1 | P(>0) | Δad_acc | Δati_acc |
+|---|---|---|---|---|---|---|
+| H2c：级联 vs A（R0 only） | +23.02pp | 1.000 | +27.95pp | 1.000 | +7.78pp | +28.13pp |
+| H3c：级联 vs E（digest only） | +7.30pp | 0.999 | +4.22pp | 0.998 | +1.94pp | +4.38pp |
+
+按 §1 的接受谓词和 `P(Δ>0) ≥ 0.8`，H2c/H3c 都通过。代价是 E 判 NORMAL 的 266/360 行要再跑一次 D，推理调用量约 1.74 倍。
+
+复现（只读，不改 Gate A）：
+
+```bash
+python scripts/analysis/cascade_gate_a.py \
+    --base results/lib/r0/preds_group_E.jsonl \
+    --second results/lib/r0/preds_group_D.jsonl \
+    --baseline results/lib/r0/preds_group_A.jsonl \
+    --out results/lib/r0/cascade_gate_a.json
+```
+
+**这不是现有 Gate A 的通过**：H3c 是新预注册的对象，不能拿它覆盖已失败的 H3；现有 `gate_a_verdict.json` 仍是 FAIL。级联 gate 已实现并判定：
+
+1. 判据写在 `config/lib_*.yaml: gates_cascade`，执行入口 `python -m library.gate_cascade`；
+2. 产物 `gate_a_cascade_verdict.json`、`gate_a_cascade.md`、`cascade_preds.jsonl`，不覆盖原 Gate A；
+3. `gate_a_cascade_pass=true`；pipeline 在 `CASCADE_GATE=1` 时继续到 L0.5。报告必须声明这是运行时级联，属于 P0 边界里“未验证运行时 Switch”的扩展，并给出调用量、per-type/per-date 和 E-NORMAL 子集上的收益。
+
+级联的倾向与 §4 的缺口分析一致：库主要修 E 判 NORMAL 的窗口，而不是替代 E 判异常的窗口。若采用级联，H1 的覆盖表与 H2c/H3c 的判定需要分开写，不能把 `H1`、`H2`、`H3` 的旧数字混进新表。

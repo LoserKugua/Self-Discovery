@@ -165,6 +165,13 @@ def judge_from_artifacts(
     )
     verdict["attribution"] = attribution(groups)
     verdict["requested_limit"] = ablation_limit
+    verdict["ablation_digest_version"] = ablation.get("digest_version")
+    verdict["ablation_library_hash"] = ablation.get("library_hash")
+    verdict["ablation_path"] = str(ablation_path)
+    verdict["coverage_table_note"] = (
+        "H1 reads coverage_val.jsonl; that summary does not record its digest version. "
+        "H2/H3 are the ablation's, and the ablation records its own version."
+    )
     return verdict
 
 
@@ -173,6 +180,12 @@ def render(verdict: Mapping[str, Any], simulated: Mapping[str, Any]) -> str:
     lines.append(f"- profile: `{verdict['profile']}`")
     lines.append(f"- R0 (frozen on D_probe): `{verdict['r0']}`")
     lines.append(f"- verdict: **{'PASS' if verdict['gate_a_pass'] else 'FAIL'}**")
+    lines.append(
+        f"- ablation digest: `{verdict.get('ablation_digest_version') or 'not recorded'}`"
+    )
+    lines.append(
+        f"- ablation library hash: `{verdict.get('ablation_library_hash') or 'not recorded'}`"
+    )
     lines.append("")
     lines.append(
         "| comparison | delta ad_f1 | P(>0) | delta ati_macro_f1 | P(>0) | delta ad_acc | delta ati_acc | pass |"

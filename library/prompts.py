@@ -46,6 +46,9 @@ from helper.validate_context_evidence import fill_timeseries_placeholders  # noq
 BLOCK_ORDERS = ("cover", "eval")
 SELECT_MODES = ("forced", "self")
 ABLATION_GROUPS = ("A", "B", "C", "D", "E")
+# T2 prompt ablation: where the library block lives, and how many entries it carries.
+# ``user`` is the deployed shape every earlier number was measured under.
+LIBRARY_POSITIONS = ("user", "system")
 
 EVIDENCE_MARKER = "### Input Evidence"
 
@@ -63,6 +66,8 @@ class PromptSpec:
     library_hash: str = ""
     library_version: int = 0
     template_hash: str = ""
+    library_position: str = "user"
+    library_top_k: int = 0
 
     def key_fields(self) -> Dict[str, Any]:
         return {
@@ -75,6 +80,8 @@ class PromptSpec:
             "library_hash": self.library_hash,
             "library_version": self.library_version,
             "template_hash": self.template_hash,
+            "library_position": self.library_position,
+            "library_top_k": self.library_top_k,
         }
 
 
@@ -119,7 +126,22 @@ def build_prompt(
     label_block: str = "",
     has_strategy_block: bool = True,
 ) -> str:
-    """Render one prompt. ``spec`` decides the order and the forced-select prefill."""
+    """Render one prompt. ``spec`` decides the order and the forced-select prefill.
+
+    Only the user-message shape is produced here. For ``library_position == "system"``
+    the caller must use :func:`build_chat_prompt`, which returns the two messages; a
+    silent user placement would make the T2 comparison measure the wrong thing.
+    """
+    if spec.library_position not in LIBRARY_POSITIONS:
+        raise ValueError(
+            f"library_position must be one of {LIBRARY_POSITIONS}, "
+            f"got {spec.library_position!r}"
+        )
+    if spec.library_position != "user":
+        raise ValueError(
+            "build_prompt renders the user-message shape only; use build_chat_prompt "
+            "for library_position='system'"
+        )
     template = _select_template(label_block)
     evidence = render_evidence_block(record)
     task = template.replace(
@@ -143,6 +165,71 @@ def build_prompt(
     else:
         raise ValueError(f"block_order must be one of {BLOCK_ORDERS}, got {spec.block_order!r}")
     return body
+
+
+def build_chat_prompt(
+    record: Mapping[str, Any],
+    guidance: str,
+    allowed_types: Sequence[str],
+    situation: str,
+    spec: PromptSpec,
+    library_block: str = "",
+    digest_block: str = "",
+    label_block: str = "",
+    has_strategy_block: bool = True,
+) -> Tuple[str, str]:
+    """``(system, user)`` for the T2 placement ablation.
+
+    ``user`` is the unchanged deployed shape. ``system`` moves only the candidate
+    strategy block into the system message; everything else stays in the user message,
+    so the difference between the two variants is the placement and nothing else.
+    """
+    from dataclasses import replace
+
+    if spec.library_position not in LIBRARY_POSITIONS:
+        raise ValueError(
+            f"library_position must be one of {LIBRARY_POSITIONS}, "
+            f"got {spec.library_position!r}"
+        )
+    if spec.library_position == "user":
+        return "", build_prompt(
+            record,
+            guidance,
+            allowed_types,
+            situation,
+            spec,
+            library_block=library_block,
+            digest_block=digest_block,
+            label_block=label_block,
+            has_strategy_block=has_strategy_block,
+        )
+    body = library_block.strip()
+    if not body:
+        return "", build_prompt(
+            record,
+            guidance,
+            allowed_types,
+            situation,
+            replace(spec, library_position="user"),
+            digest_block=digest_block,
+            label_block=label_block,
+            has_strategy_block=has_strategy_block,
+        )
+    system = (
+        "The candidate analysis strategies for this window are provided here. "
+        "Follow the strategy selection procedure in the user message.\n\n" + body
+    )
+    user = build_prompt(
+        record,
+        guidance,
+        allowed_types,
+        situation,
+        replace(spec, library_position="user"),
+        digest_block=digest_block,
+        label_block=label_block,
+        has_strategy_block=has_strategy_block,
+    )
+    return system, user
 
 
 def _select_template(label_block: str) -> str:

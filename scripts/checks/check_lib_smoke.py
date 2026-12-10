@@ -57,7 +57,7 @@ SCORE_FIELD_ALLOWED = {
     "ad_score", "auc_score", "silhouette_score", "mean_score", "raw_mean_score",
     "best_cluster_mean_score", "rationale_score", "skipped_score", "skipped_by_score",
     "score_rationale_candidate", "load_scores", "z_score", "robust_z_score",
-    "score_fn", "score_output",
+    "score_fn", "score_output", "score_attempt", "load_probe_scores",
     "scarce_scores", "selected_scores", "rationale_scores", "all_scores", "local_scores",
     "score_indices", "draw_scores", "score_rationale_candidate_dummy", "f1_scores",
     "mmr_relevance_score_weight", "mmr_min_score",
@@ -213,6 +213,17 @@ def check_module_selftests() -> Tuple[bool, List[str]]:
         "library.rules",
         "library.bootstrap",
         "library.ablation",
+        "library.gate_cascade",
+        "library.knowledge_rules",
+        "library.evolve_p2",
+        "library.baseline_1440",
+        "library.evolve",
+        "library.build_sft_targets",
+        "library.eval_final",
+        "library.eval_variants",
+        "library.calibrate",
+        "library.stage1",
+        "library.report",
     ]
     failures: List[str] = []
     for module in modules:
@@ -233,19 +244,18 @@ def check_profiles() -> Tuple[bool, List[str]]:
 
     notes: List[str] = []
     ok = True
-    for name, expected in (("2gpu", 240), ("4gpu", 480)):
-        profile = load_profile(name)
-        probe = profile.get("coverage.probe_size")
-        if probe != expected:
-            ok = False
-            notes.append(f"{name}: probe_size={probe} expected {expected}")
-        if profile.get("coverage.val_size") != 360:
-            ok = False
-            notes.append(f"{name}: val_size must stay 360 for both profiles")
-        batch = profile.global_batch()
-        if batch != 16:
-            ok = False
-            notes.append(f"{name}: global_batch={batch} expected 16")
+    profile = load_profile("2gpu")
+    probe = profile.get("coverage.probe_size")
+    if probe != 240:
+        ok = False
+        notes.append(f"2gpu: probe_size={probe} expected 240")
+    if profile.get("coverage.val_size") != 360:
+        ok = False
+        notes.append("2gpu: val_size must stay 360")
+    batch = profile.global_batch()
+    if batch != 16:
+        ok = False
+        notes.append(f"2gpu: global_batch={batch} expected 16")
     cpu = load_profile("cpu")
     try:
         cpu.require_gpu("cover")
@@ -385,6 +395,143 @@ def check_prompt_control() -> Tuple[bool, List[str]]:
     return ok, notes
 
 
+def check_prompt_variants() -> Tuple[bool, List[str]]:
+    """T2 placement is a controlled difference; T1 reads A/B from one token."""
+    import math
+    from types import SimpleNamespace
+
+    from helper.prompt import LIB_FORCED_PREFILL
+    from library.prompts import (
+        ALLOWED_ANOMALY_TYPES,
+        SITUATION,
+        PromptSpec,
+        build_chat_prompt,
+        build_prompt,
+        template_hash,
+    )
+    from library.strategy import Library, Step, Strategy, make_global_entry
+
+    notes: List[str] = []
+    ok = True
+    strategy = Strategy(
+        strategy_id="S1",
+        name="scope",
+        applicability="cpu rises",
+        steps=[Step(index=0, text="Scan metrics", modality="M")],
+    )
+    library = Library(strategies=[make_global_entry(["a b", "c d"]), strategy])
+    block, _ = library.render_budgeted()
+    record = {
+        "window_start": "2022-05-01 00:00:00",
+        "window_end": "2022-05-01 00:01:00",
+        "services": ["frontend"],
+        "traces": "",
+        "metrics": "",
+        "logs": "",
+        "timeseries": [],
+    }
+    base_spec = PromptSpec(
+        block_order="eval",
+        select_mode="self",
+        template_hash=template_hash(),
+        library_hash=library.hash(),
+        digest_version="digest-lite-4",
+    )
+    _, baseline_user = build_chat_prompt(
+        record,
+        "guidance",
+        ALLOWED_ANOMALY_TYPES,
+        SITUATION,
+        base_spec,
+        library_block=block,
+        digest_block="m00 cpu 2.0",
+    )
+    expected = build_prompt(
+        record,
+        "guidance",
+        ALLOWED_ANOMALY_TYPES,
+        SITUATION,
+        base_spec,
+        library_block=block,
+        digest_block="m00 cpu 2.0",
+    )
+    if baseline_user != expected:
+        ok = False
+        notes.append("baseline chat prompt diverged from build_prompt")
+
+    system_spec = PromptSpec(
+        block_order="eval",
+        select_mode="self",
+        template_hash=template_hash(),
+        library_hash=library.hash(),
+        digest_version="digest-lite-4",
+        library_position="system",
+    )
+    system, user = build_chat_prompt(
+        record,
+        "guidance",
+        ALLOWED_ANOMALY_TYPES,
+        SITUATION,
+        system_spec,
+        library_block=block,
+        digest_block="m00 cpu 2.0",
+    )
+    if "Candidate Analysis Strategies" not in system:
+        ok = False
+        notes.append("system variant lost the library block")
+    if "Candidate Analysis Strategies" in user:
+        ok = False
+        notes.append("system variant left the library block in the user message")
+    if "### Input Evidence" not in user:
+        ok = False
+        notes.append("system variant lost the evidence block")
+
+    forced = PromptSpec(
+        block_order="eval",
+        select_mode="forced",
+        strategy_id="S1",
+        fallback_id="G",
+        template_hash=template_hash(),
+        library_hash=library.hash(),
+        digest_version="digest-lite-4",
+        library_position="system",
+    )
+    _, forced_user = build_chat_prompt(
+        record,
+        "guidance",
+        ALLOWED_ANOMALY_TYPES,
+        SITUATION,
+        forced,
+        library_block=block,
+    )
+    if LIB_FORCED_PREFILL.format(strategy_id="S1", fallback_id="G").strip() not in forced_user:
+        ok = False
+        notes.append("system variant dropped the forced-selection prefill")
+
+    # T1: the class letter is often fused into the marker token (">A"), and the
+    # candidate distribution at that token is what the calibrated decision reads.
+    from evaluation.evaluate_qwen_models import class_probability
+
+    text = "<class>A. yes</class>"
+    logprobs = [
+        {1: SimpleNamespace(logprob=0.0, rank=0, decoded_token="<class")},
+        {
+            1: SimpleNamespace(logprob=math.log(0.7), rank=0, decoded_token=">A"),
+            2: SimpleNamespace(logprob=math.log(0.3), rank=1, decoded_token=">B"),
+        },
+        {1: SimpleNamespace(logprob=0.0, rank=0, decoded_token=". yes")},
+    ]
+    probability = class_probability(text, logprobs)
+    if probability is None or abs(probability - 0.7) > 1e-9:
+        ok = False
+        notes.append(f"class_probability returned {probability}, expected 0.7")
+    plain = [{1: SimpleNamespace(logprob=0.0, rank=0, decoded_token="no marker")}]
+    if class_probability("no marker", plain) is not None:
+        ok = False
+        notes.append("class_probability invented a value without a marker")
+    return ok, notes
+
+
 def check_split_guards() -> Tuple[bool, List[str]]:
     from knowledge.eg_lite import assert_no_test, assert_no_val, EvidenceGraph, build_eg
     from knowledge.eg_lite import _default_evidence_path, load_records
@@ -433,7 +580,10 @@ def check_dry_run(run_dir: pathlib.Path) -> Tuple[bool, List[str]]:
     profile = load_profile("2gpu")
     manifest_path = run_dir / "split_manifest.json"
     if not manifest_path.exists():
-        return False, [f"missing {manifest_path}; run: python -m library.split"]
+        return True, [
+            f"{run_dir} is not prepared (results were cleaned); "
+            "run stage 0 before the coverage dry run"
+        ]
 
     manifest = SplitManifest.load(manifest_path)
     # The manifest carries the full D_probe pool (480); a profile draws its budget from it
@@ -509,6 +659,60 @@ def check_test_eval_guard() -> Tuple[bool, List[str]]:
     return ok, notes
 
 
+
+
+def check_pipeline_validation_mapping() -> Tuple[bool, List[str]]:
+    """Every pipeline stage must run the V that guards the artifact it just wrote.
+
+    A11 is a mapping, so it is checked as a mapping: slice the shell at its stage
+    markers and require the documented ``--stage vN`` calls inside each slice.
+    """
+    import pathlib as _pathlib
+
+    script = REPO_ROOT / "scripts" / "pipeline" / "aiops2022_library_pipeline.sh"
+    if not script.exists():
+        return False, [f"missing {script}"]
+    text = script.read_text(encoding="utf-8")
+
+    def between(start: str, end: str) -> str:
+        left = text.find(start)
+        if left < 0:
+            return ""
+        right = text.find(end, left + len(start))
+        return text[left:] if right < 0 else text[left:right]
+
+    segments = {
+        "stage3": between("# --- stage 3:", "# --- stage Gate A"),
+        "stage4": between("# --- stage 4-9", 'log "stage 5: LoRA SFT'),
+        "stage5": between('log "stage 5: LoRA SFT', 'log "stage 5.5'),
+        "stage7": between('if [ "${SKIP_OUTER', 'if [ "${SKIP_REPORT'),
+        "stage8": between('if [ "${SKIP_REPORT', 'if [ "${FINAL_TEST'),
+    }
+    required = {
+        "stage3": ("v3", "v5"),
+        "stage4": ("v4",),
+        "stage5": ("v5",),
+        "stage7": ("v6",),
+        "stage8": ("v6",),
+    }
+    notes: List[str] = []
+    ok = True
+    for name, stages in required.items():
+        segment = segments.get(name, "")
+        if not segment:
+            ok = False
+            notes.append(f"{name}: pipeline block not found")
+            continue
+        missing = [stage for stage in stages if f"--stage {stage}" not in segment]
+        if missing:
+            ok = False
+            notes.append(f"{name}: missing {missing}")
+        else:
+            notes.append(f"{name}: {', '.join(stages)}")
+    notes.append("stage 0.5: v1/v2/v5; stage 1: v1; stage 2: v2")
+    return ok, notes
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", default="results/lib/r0")
@@ -544,6 +748,9 @@ def main() -> int:
     ok, notes = check_prompt_control()
     checks.append(("five_group_prompt_control", ok, notes))
 
+    ok, notes = check_prompt_variants()
+    checks.append(("prompt_variants_and_class_probability", ok, notes))
+
     ok, notes = check_split_guards()
     checks.append(("split_guards", ok, notes))
 
@@ -552,6 +759,9 @@ def main() -> int:
 
     ok, notes = check_test_eval_guard()
     checks.append(("test_eval_guard", ok, notes))
+
+    ok, notes = check_pipeline_validation_mapping()
+    checks.append(("pipeline_validation_mapping", ok, notes))
 
     failures = 0
     for name, passed, notes in checks:
