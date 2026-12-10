@@ -1,0 +1,38 @@
+{
+  "split": "val",
+  "model": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114-merged",
+  "policy": "stage 1 self [Select] -> stage 2 forced with the model's choice",
+  "stage1": {
+    "ad_f1": 0.7220779220779221,
+    "ad_acc": 0.7027777777777777,
+    "ati_acc": 0.5875,
+    "ati_macro_f1": 0.6028531036582714
+  },
+  "stage2": {
+    "ad_f1": 0.7674418604651162,
+    "ad_acc": 0.7777777777777778,
+    "ati_acc": 0.575,
+    "ati_macro_f1": 0.6036898449081993
+  },
+  "delta_stage2_minus_stage1": {
+    "ad_f1": 0.0453639383871941,
+    "ad_acc": 0.07500000000000007,
+    "ati_acc": -0.012500000000000067,
+    "ati_macro_f1": 0.0008367412499279414
+  },
+  "selection": {
+    "n": 358,
+    "model": 358,
+    "router_fallback": 0,
+    "agreement_with_router": 0.0028
+  },
+  "class_prob_recorded": {
+    "recorded": 360,
+    "n": 360
+  },
+  "artifacts": {
+    "stage1_metrics": "metrics_val_self_two_call_stage1.json",
+    "stage2_metrics": "metrics_val_forced_two_call.json",
+    "selections": "results/lib/r0/two_call_selections_val.jsonl"
+  }
+}

@@ -1,0 +1,492 @@
+# 运行流程
+
+本文是日常实验手册：从 pipeline 的 7 个阶段，到 LoRA 训练、断点续训、评测和常用参数。环境准备见 [setup.md](setup.md)，数据文件格式见 [data.md](data.md)。
+
+所有命令都在仓库根目录执行：
+
+```bash
+cd /root/autodl-tmp/proj/Self-Discovery
+source scripts/env.sh
+```
+
+---
+
+## 1. Pipeline 总览
+
+主入口：
+
+```bash
+bash scripts/pipeline/aiops2021_pipeline.sh
+```
+
+其他数据集共用同一套阶段，只是 tag、构建器、SFT 脚本不同：
+
+```bash
+bash scripts/pipeline/aiops2022_pipeline.sh
+bash scripts/pipeline/aiops202203_pipeline.sh
+bash scripts/pipeline/aiops2025_pipeline.sh
+bash scripts/pipeline/nezha_pipeline.sh
+bash scripts/pipeline/aiops2022_4class_pipeline.sh   # aiops2022 四分类（当前主数据集）
+```
+
+### 1.0 库版流水线（独立）
+
+Meta-CoT 库版是一条独立流水线，从已有 `context_evidence` 与 rollouts 开始，不重跑阶段 ①②。方法与参数见 [library.md](library.md)，判定见 [analysis/lib_p0_lite_gate_a.md](analysis/lib_p0_lite_gate_a.md)。
+
+```bash
+PROFILE=$(python -m library.profile --print)          # 2gpu | cpu
+bash scripts/pipeline/aiops2022_library_pipeline.sh    # 阶段 0 → Gate A
+DRY_RUN=1 bash scripts/pipeline/aiops2022_library_pipeline.sh   # 20 样本校准
+FINAL_TEST=1 bash scripts/pipeline/aiops2022_library_pipeline.sh # 含一次测试集评测
+```
+
+Gate A 通过后，同一脚本继续跑阶段 4–9。常用开关：
+
+| 变量 | 作用 |
+|---|---|
+| `SKIP_SFTDATA` / `SKIP_SFT` / `SKIP_BASELINE` / `SKIP_EVALDATA` / `SKIP_VAL_EVAL` / `SKIP_OUTER` / `SKIP_REPORT` | 跳过对应阶段（1 = 跳过） |
+| `FORCE_SFTDATA` / `FORCE_EVALDATA` / `FORCE_REPORT` | 已有产物也重跑 |
+| `SFT_NAME` / `SFT_CHECKPOINT` | checkpoint 目录与步数；默认 `aiops2022_ad_ati_lib_<profile>_r0` |
+| `SAVE_STEPS` | checkpoint 保存间隔；`DRY_RUN=1` 时自动设 5，否则 125 |
+| `ROUNDS` | 覆盖 `outer.max_rounds` |
+| `EVOLVE_MAX_CANDIDATES` | 单轮完整评估的候选数；默认 1（每个候选都跑 S4/S5，成本按候选数倍增） |
+| `REFERENCE_MODEL` | 阶段 4 的执行器；默认 `dataset_llm_path` |
+| `LIB_PATH` | 阶段 3/Gate A 用的库；默认最新的 `library_it<数字>.json` |
+| `FINAL_TEST=1` | 只有置 1 才跑阶段 9；只跑一次 |
+| `CASCADE_GATE=1` | 原 Gate A 失败后运行 E→D 级联 gate；通过才继续 L0.5。默认 0 |
+| `SKIP_PROBE_EVAL` / `SKIP_CALIB` | 跳过 D_probe 打分 / T1 阈值校准；默认都跑 |
+| `T1_STAGE1=1` | 拟合并应用证据层 stage-1 分类器（T1-B），默认 0 |
+| `PROMPT_ABLATION=1` | 跑 T2 的 `system`/`top2`/`top4` 三个单调用变体并汇总 |
+| `TWO_CALL=1` | 跑 T2 的 select-then-solve 两次调用 |
+
+算法级验收按阶段接线：阶段 0.5 跑 V1/V2/V5，阶段 1 跑 V1，阶段 2 跑 V2，阶段 3 跑 V3+V5，阶段 4 跑 V4，阶段 5 跑 V5 复核，阶段 7/8 跑 V6。`SKIP_VALIDATION=1` 时必须在报告里说明。`check_lib_smoke.py` 会静态检查这条映射。
+
+Gate A 不通过时脚本在判定后 `exit 0` 并打印原因，不进入训练。日志写在 `logs/aiops2022_lib_<profile>_<ts>.log`。
+
+单独跑某一阶段：
+
+```bash
+python -m library.split --rollouts "<rollouts.jsonl>"
+python scripts/checks/check_split_manifest.py --markdown results/lib/r0/split_check.md
+python -m knowledge.eg_lite --split train --out results/lib/r0/eg.jsonl
+python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl --out results/lib/r0/signal_report.json
+python -m library.typing_lite
+python -m library.build_initial_library
+python -m library.coverage_runner --stage cover --split probe
+python -m library.coverage_runner --stage cover --split val
+python -m library.router_fit --library results/lib/r0/library_it1.json
+python -m library.explore --stage explore               # 缺口样本上的自拟计划
+python -m library.explore --stage add                   # ADD，必须另起进程
+python -m library.diagnostics --split val               # 覆盖统计 + coverage_*.npz
+python -m library.coverage_runner --stage ablation --library results/lib/r0/library_it1.json
+python -m library.gate_a --library results/lib/r0/library_it1.json
+python -m library.coverage_runner --stage digest-ab --variant digest-lite-4   # digest 隔离实验
+```
+
+Gate A 之后的阶段可单独重跑：
+
+```bash
+# S4：盲解 + GT 兜底 + A 类校验
+python -m library.build_sft_targets --stage blind   --run-dir results/lib/r0 --model-path LLMs/Qwen3.5-9B
+python -m library.build_sft_targets --stage targets --run-dir results/lib/r0 --model-path LLMs/Qwen3.5-9B
+
+# 库版评测集（文件名带 library_hash）
+python -m library.eval_final --build-only --split val  --mode both
+python -m library.eval_final --build-only --split test --mode self
+
+# baseline_1440：同预算 self_disc 对照
+python -m library.baseline_1440 --stage data
+python -m library.baseline_1440 --stage eval --split val  --model <baseline-merged>
+python -m library.baseline_1440 --stage eval --split test --model <baseline-merged>
+
+# D_val：forced 与 self 两份
+python -m library.eval_final --split val --mode both --model checkpoints/.../checkpoint-375-merged
+
+# T1：D_probe 记录 class 概率，选阈值后应用
+python -m library.eval_final --split probe --mode self --model <merged> --class-prob
+python -m library.calibrate --probe results/lib/r0/preds_probe_self.jsonl \
+    --target val_self:results/lib/r0/preds_val_self.jsonl \
+    --target val_forced:results/lib/r0/preds_val_forced.jsonl
+
+# T1-B：证据层 stage-1 分类器
+python -m library.stage1 --stage fit
+python -m library.stage1 --stage apply \
+    --target val_self:results/lib/r0/preds_val_self.jsonl \
+    --target val_forced:results/lib/r0/preds_val_forced.jsonl
+
+# T2：库块位置 / 条数 / 两调用
+python -m library.eval_final --split val --mode both --model <merged> --prompt-variant system --class-prob
+python -m library.eval_final --split val --mode both --model <merged> --prompt-variant top2 --class-prob
+python -m library.eval_final --split val --mode both --model <merged> --prompt-variant top4 --class-prob
+python -m library.eval_variants --stage two-call --split val --model <merged> --class-prob
+python -m library.eval_variants --stage summarize --split val
+
+# 外循环 C
+python -m library.build_sft_targets --stage rollouts --run-dir results/lib/r0 --model-path <pi_r>
+python -m library.evolve --stage audit    --run-dir results/lib/r0
+python -m library.evolve --stage propose  --run-dir results/lib/r0 --rollouts results/lib/r0/rollouts.jsonl --allow-merge-llm
+python -m library.evolve --stage evaluate --run-dir results/lib/r0 --model-path <pi_r> --exp-prefix lib_2gpu_r1
+python -m library.evolve --stage select   --run-dir results/lib/r0 --baseline-preds results/lib/r0/preds_val_self.jsonl
+
+# Gate A-cascade：原 Gate A 失败后的新 gate（不覆盖旧判决）
+python -m library.gate_cascade --run-dir results/lib/r0 --profile 2gpu
+
+# 报告与 Gate B
+python -m library.report --run-dir results/lib/r0
+
+# 测试集：只在最终 checkpoint 定稿后跑一次
+FINAL_TEST=1 python -m library.eval_final --split test --mode self --model <final-merged>
+```
+
+`--stage digest-ab` 只跑 group E、只改 digest 文本，用来判定 digest 改动。
+
+A8/A9/A10 的独立入口（CPU 可测，不依赖 Gate A）：
+
+```bash
+# 评测集：库版 prompt + library_hash 文件名
+python -m data.build_lib_eval_dataset --split val --mode both --limit 1
+python -m data.build_lib_eval_dataset --split test --mode self
+
+# S4：只看 prompt 计划，不生成
+python -m models.build_ad_llm_library_dataset --stage plan --limit 5
+
+# generated_answer.json → preds.jsonl + metrics
+python -m evaluation.collect_preds \
+    --dataset results/lib/r0/eval_data/aiops2022_lib_val_self_<hash8>.jsonl \
+    --exp lib_2gpu_val_self --split val --mode self
+
+# 只读诊断：per-type / per-date / 混淆矩阵
+python scripts/analysis/diagnose_lib_eval.py --preds results/lib/r0/preds_val_self.jsonl
+
+# MODE=lib：优先读 dataset 目录，其次读 LIB_RUN_DIR
+MODE=lib LIB_RUN_DIR=results/lib/r0 SFT_DRY_RUN=1 \
+    bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh pos1_neg6 aiops2022_ad_ati_lib_2gpu_r0
+
+# P1 知识层（CPU）
+python -m library.knowledge_rules --stage fit
+python -m library.knowledge_rules --stage audit
+python -m library.knowledge_rules --stage check-library
+
+# P2 构造器/层控制（CPU，合成向量）
+python -m library.evolve_p2 --selftest
+
+# 库版 rationalization 拼装（保留 <think> 内的 [Select]/步骤行）
+python -m models.rationalization_assemble \
+    --input results/lib/r0/sft_train.jsonl --prompt-mode lib
+```
+
+`SFT_DRY_RUN=1` 只解析数据路径与参数，不启动 swift。
+
+### 1.1 七个阶段
+
+| 阶段 | 内容 | 资源 | 何时自动跳过 |
+|---|---|---|---|
+| ① | 全量 context evidence 抽取 | CPU，2–8 h | `dataset/data/context_evidence/<tag>_sampled/<variant>/` 已存在 |
+| ② | 一致性校验 + 采样（122B） | GPU，4–8 h | 同上 |
+| ③ | 数据合成（9B 自发现） | GPU，1–6 h | `*_no_train.jsonl` 和 `*_no_test.jsonl` 已存在 |
+| ④ | rationalization 拼装 | CPU，几分钟 | `*_messages_text.jsonl` 已存在 |
+| ⑤ | zero-shot 基线评测 | GPU，每模型 1–3 h | `SKIP_ZEROSHOT=1`（默认） |
+| ⑥ | LoRA SFT + merge | GPU，约 2 h | `SKIP_SFT=1` |
+| ⑦ | 评测 merged 模型 | GPU，约 12 min–3 h | `SKIP_EVAL=1` |
+
+自动跳过只看产物在不在，不需要手动加 `SKIP_*`。产物路径与格式见 [data.md](data.md)。
+
+### 1.2 常用开关
+
+```bash
+# 跳过某个 GPU 阶段
+SKIP_SFT=1 bash scripts/pipeline/aiops2021_pipeline.sh
+SKIP_EVAL=1 bash scripts/pipeline/aiops2021_pipeline.sh
+
+# 重跑
+FORCE_EXTRACT=1 ...    # 重跑 ① ②
+FORCE_BUILD=1 ...      # 重跑 ③
+SKIP_ZEROSHOT=0 ...    # 打开第 ⑤ 阶段
+
+# 资源与实验命名
+GPU_IDS=0,1
+TEST_POSITIVE=1 TEST_NEGATIVE=6
+SFT_NAME=myexp
+SFT_CHECKPOINT=checkpoint-375
+PER_DEVICE_BS=1 GRAD_ACCUM=8
+```
+
+### 1.3 推荐训练配置
+
+```bash
+PER_DEVICE_BS=1 GRAD_ACCUM=8 bash scripts/pipeline/aiops2021_pipeline.sh
+```
+
+- 全局 batch 仍是 `1 × 2 GPU × 8 = 16`，375 步、`checkpoint-375` 都不变
+- `bs=1` 消除 batch 内 padding（平均样本 8.8k，但 bs=4 时要 pad 到批内最长 20k+）
+- 显存只用约 26 GB / 96 GB
+
+判据：**prompt 长度 p99/p50 > 2 用 `PER_DEVICE_BS=1`，否则用更大的 batch**。实测：
+
+| 数据集 | min | p50 | p90 | p99 | 推荐 |
+|---|---|---|---|---|---|
+| aiops2021 | 7142 | 8847 | 12396 | 26763 | `PER_DEVICE_BS=1 GRAD_ACCUM=8` |
+| aiops2022 | 3735 | 11404 | 12004 | 12602 | `PER_DEVICE_BS=4 GRAD_ACCUM=2`（默认） |
+
+先量再跑：
+
+```bash
+python scripts/checks/measure_prompt_tokens.py --dataset <tag> --source evidence
+```
+
+---
+
+## 2. 数据模式（消融）
+
+`MODE` 是环境变量，pipeline 据此选择构建脚本、数据文件名、rationalization 格式和 checkpoint 目录：
+
+```bash
+# 主结果
+bash scripts/pipeline/aiops2021_pipeline.sh
+
+# 消融：只改一个环境变量
+MODE=free bash scripts/pipeline/aiops2021_pipeline.sh
+MODE=full bash scripts/pipeline/aiops2021_pipeline.sh
+MODE=ad   bash scripts/pipeline/aiops2021_pipeline.sh
+```
+
+| 模式 | 构建脚本 | 分析步骤 | 输出 |
+|---|---|---|---|
+| `ad` | `models.build_ad_llm_dataset --prompt-mode ad` | 人工写死 5 步 | Explanation + `<class>`，**无类型识别** |
+| `full` | `models.build_ad_llm_dataset --prompt-mode full` | 人工写死 5 步（按模态） | + `<type>` |
+| `free` | `models.build_ad_llm_dataset --prompt-mode free` | 自适应 | + `<type>` |
+| `self_disc` | `models.build_ad_llm_self_discovery_dataset` | 从模型采样中挖出 | Step-by-step + Explanation + `<class>` + `<type>` |
+
+`MODE` 会连带影响 4 处，互不覆盖：
+
+| 受影响 | self_disc | free | full |
+|---|---|---|---|
+| 构建器 | self-discovery builder | `build_ad_llm_dataset --prompt-mode free` | `--prompt-mode full` |
+| 数据文件 | `<tag>_self_disc_llm_*` | `<tag>_free_llm_*` | `<tag>_full_llm_*` |
+| checkpoint | `<tag>_ad_ati_self_disc/` | `<tag>_ad_ati_free/` | `<tag>_ad_ati_full/` |
+| rationalization | `free` | `free` | `full`（固定 5 步） |
+
+`SFT_NAME` 默认由 `TAG + MODE` 派生：
+
+```text
+checkpoints/Qwen3.5-9B-swift/<tag>_ad_ati_<MODE>/
+```
+
+优先级：位置参数 `$2` > 环境变量 `SFT_NAME` > 自动派生。
+
+`MODE=ad` 只输出 `<class>`，评测会自动只算二分类指标，不能和另外三个模式放在同一张表里比。
+
+各 pipeline 的默认模式：
+
+| 数据集 | 默认模式 |
+|---|---|
+| aiops2021 | `self_disc` |
+| aiops2022 | `free` |
+| aiops202203 | `free` |
+| aiops2025 | `self_disc` |
+| nezha | `full` |
+| aiops2022_4class | `self_disc`（4 类） |
+
+---
+
+## 3. LoRA SFT
+
+pipeline 第 ⑥ 阶段会调用对应的训练脚本；也可以单独跑：
+
+```bash
+bash scripts/lora/Qwen3.5-9B-swift-aiops21.sh [VARIANT] [SFT_NAME]
+bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh  [VARIANT] [SFT_NAME]
+bash scripts/lora/Qwen3.5-9B-swift-aiops2203.sh
+bash scripts/lora/Qwen3.5-9B-swift-aiops25.sh
+bash scripts/lora/Qwen3.5-9B-swift-nezha.sh
+```
+
+### 3.1 训练参数
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `MODE` | 各脚本默认 | 选择 `<tag>_<mode>_llm_..._messages_text.jsonl` |
+| `SFT_NAME` | `<tag>_ad_ati_<MODE>` | 优先级：`$2` > env > 派生 |
+| `MODEL_PATH` | `LLMs/Qwen3.5-9B` | 基座 |
+| `PER_DEVICE_BS` / `GRAD_ACCUM` | `4` / `2` | 全局 batch = `bs × 2 GPU × ga`，保持 16 |
+| `MAX_LENGTH` | `32768` | 必须覆盖 prompt + target，否则样本被丢弃 |
+| `NUM_TRAIN_EPOCHS` | `3` | 2000 样本 / 全局 batch 16 ≈ 375 步 |
+| `ATTN_IMPL` | 自动 | 有 flash-attn 用 `flash_attn`，否则 `sdpa` |
+| `LIGER` | `true` | fused cross-entropy，省几十 GB 显存 |
+| `GROUP_BY_LENGTH` / `PACKING` | `false` | `PACKING` 需要 flash-attn |
+| `MAX_STEPS` | 未设置 | 冒烟测试，例如 `MAX_STEPS=5` |
+| `RESUME_FROM` | 未设置 | 例如 `checkpoint-125` |
+
+### 3.2 断点续训
+
+`save_steps 125`。标准 2000 条训练集、全局 batch 16 时是 **375 步**，会保存 `checkpoint-125 / 250 / 375`。4 分类 1800 条训练集是 **339 步**，保存 `checkpoint-125 / 250 / 339`；`aiops2022_4class_pipeline.sh` 会自动选择最新的 checkpoint 去 merge 和评测，不需要手改 `SFT_CHECKPOINT`。Ctrl+C 安全：
+
+```bash
+# 中断
+pkill -f "swift/cli/sft.py"
+
+# 从第 125 步继续
+RESUME_FROM=checkpoint-125 bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh
+```
+
+续训要求 checkpoint 保留：
+
+```text
+checkpoint-125/
+├── optimizer.states.pt     ← 优化器状态
+├── scheduler.pt            ← 学习率调度器
+├── trainer_state.json      ← global_step / epoch
+└── adapter_model.safetensors + adapter_config.json + args.json
+```
+
+`scripts/maintenance/archive_and_shrink.sh --strip-optimizer` 会删掉前三个文件，之后**不能再续训**，只能从头训或合并后评测。
+
+---
+
+## 4. 评测
+
+### 4.1 pipeline 自动评测
+
+第 ⑦ 阶段自动完成：合并 LoRA → 评测 → 写结果。无需额外操作。
+
+### 4.2 通用评测入口
+
+```bash
+bash scripts/eval/run_eval.sh <tag> <mode> [额外参数...]
+```
+
+| 想评测 | 命令 |
+|---|---|
+| aiops2022 free 的 SFT 后模型 | `bash scripts/eval/run_eval.sh aiops2022 free` |
+| aiops2021 self_disc 主结果 | `bash scripts/eval/run_eval.sh aiops2021 self_disc` |
+| 基座 zero-shot | `MODEL=LLMs/Qwen3.5-9B bash scripts/eval/run_eval.sh aiops2022 free` |
+| 中间 checkpoint | `SFT_CHECKPOINT=checkpoint-250 bash scripts/eval/run_eval.sh aiops2022 free` |
+| 改采样参数 | `bash scripts/eval/run_eval.sh aiops2022 free --temperature 0.6 --batch-size 64` |
+| 只打印命令 | `bash scripts/eval/run_eval.sh aiops2022 free --dry-run` |
+
+可覆盖变量：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `VARIANT` | `pos1_neg6` | 测试集变体 |
+| `MODEL` | `checkpoints/Qwen3.5-9B-swift/<tag>_ad_ati_<mode>/checkpoint-375-merged` | `LLMs/Qwen3.5-9B` 即基座 |
+| `SFT_NAME` | `<tag>_ad_ati_<mode>` | checkpoint 目录名 |
+| `SFT_CHECKPOINT` | `checkpoint-375` | 用哪个步数 |
+| `EXP` | 自动 | `results/zero-shot/` 下的输出目录名 |
+| `GPU_IDS` | `0,1` | |
+
+### 4.3 路径速查
+
+```text
+测试集: dataset/data/aiops_align/<tag>/<variant>/<tag>_<mode>_llm_Qwen3.5-9B_1000_no_test.jsonl
+merged: checkpoints/Qwen3.5-9B-swift/<tag>_ad_ati_<mode>/<checkpoint>-merged
+结果:   results/zero-shot/<exp>/
+```
+
+例（aiops2022 + free）：
+
+```text
+dataset/data/aiops_align/aiops2022/pos1_neg6/aiops2022_free_llm_Qwen3.5-9B_1000_no_test.jsonl
+checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_free/checkpoint-375-merged
+```
+
+### 4.4 评测参数
+
+| 参数 | 说明 |
+|---|---|
+| `--model` | 本地路径；`LLMs/Qwen3.5-9B` 为基座 |
+| `--thinking-mode on/off` | 必须和 SFT 目标格式一致（本流程用 `on`） |
+| `--batch-size` | 默认 128，也作为 `max_num_seqs` |
+| `--max-model-len` / `--max-tokens` | 覆盖 `config/llm_context_limits.yaml`；merged 模型走 `defaults` |
+| `--temperature` / `--max-rounds` | 格式不合法时升温重试，默认 6 轮后报错 |
+| `--exp` | 输出目录名，不同实验必须区分 |
+
+**输入上限 = `max_model_len - max_tokens`**（默认 65536 − 16000 = 49536）。超了直接抛异常，不会静默截断。先量：
+
+```bash
+python scripts/checks/measure_prompt_tokens.py --dataset <tag> --source evidence --n 30
+```
+
+### 4.5 结果判读
+
+`results/zero-shot/<exp>/`：
+
+| 文件 | 内容 |
+|---|---|
+| `result.json` | tp/fp/fn/tn、precision/recall/f1/accuracy、`anomaly_type_*`、`format_retry_*` |
+| `generated_answer.json` | 每题原始输出 + `attempt_count` + `num_tokens` |
+| `run_config.json` | 本次运行完整参数 |
+| `run_<时间戳>.log` | 日志 + `[WRONG PREDICTIONS]` 错例 |
+
+判读顺序：
+
+1. `result.json` 的 `f1` / `recall` / `anomaly_type_macro_f1`，**别只看 accuracy**（测试集负样本 6/7，“全判正常”也有 0.857）
+2. `format_retry_samples` ≠ 0 → SFT 的 `MAX_LENGTH` 可能截断了 assistant 尾部
+3. `generated_answer.json` 的 `num_tokens` 接近 `max_tokens` → 输出被截断
+4. `run_*.log` 的 `[WRONG PREDICTIONS]` → 逐类分析
+5. 需要更细的分层诊断时：
+
+```bash
+python scripts/analysis/diagnose_self_disc_eval.py --run results/zero-shot/<exp>
+```
+
+---
+
+## 5. 常用工作流
+
+```bash
+# 冒烟 → 正式跑
+bash scripts/checks/smoke_test.sh
+PER_DEVICE_BS=1 GRAD_ACCUM=8 bash scripts/pipeline/aiops2021_pipeline.sh
+
+# 在已有数据集上做消融
+MODE=free bash scripts/pipeline/aiops2021_pipeline.sh
+MODE=free SFT_NAME=aiops2021_free_seed2 bash scripts/pipeline/aiops2021_pipeline.sh
+
+# 只重训，不重跑数据
+SKIP_BUILD=1 bash scripts/pipeline/aiops2022_pipeline.sh
+
+# 只重新评测
+SKIP_SFT=1 bash scripts/pipeline/aiops2022_pipeline.sh
+SFT_CHECKPOINT=checkpoint-250 bash scripts/eval/run_eval.sh aiops2022 free
+
+# 续训
+RESUME_FROM=checkpoint-125 bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh
+
+# 基座 vs 训练后，单卡评测
+MODEL=LLMs/Qwen3.5-9B GPU_IDS=0 bash scripts/eval/run_eval.sh aiops2022 free
+GPU_IDS=0 bash scripts/eval/run_eval.sh aiops2022 free
+
+# 2022 四分类（去掉 POD_FAILURE）
+bash scripts/pipeline/aiops2022_4class_pipeline.sh
+```
+
+失败时脚本返回非零，可以用 `&&` 串联。`run_eval.sh --dry-run` 只打印命令。
+
+---
+
+## 6. Discovery 阶段参数
+
+只用于 `MODE=self_disc`，由 `models/build_ad_llm_self_discovery_dataset.py` 读取：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DISCOVERY_MAX_NEW_TOKENS` | `16384` | 8192 会在 `</think>` 前截断，看起来像格式错误 |
+| `FINAL_RATIONALE_MAX_NEW_TOKENS` | `8192` | Step 6 输出预算 |
+| `PATTERN_MINING_MAX_NEW_TOKENS` | `4096` | Step 5 输出预算 |
+| `DISCOVERY_GENERATION_BATCH_SIZE` | `48` | 每次 vLLM 的 prompt 数；`n=4` 时是 192 条序列 |
+| `MAX_GENERATION_ATTEMPTS` | `10` | 每阶段重试上限 |
+| `DISCOVERY_ON_FAIL` | `auto` | `auto` / `abort` / `partial` |
+| `DISCOVERY_MAX_FAILED_RATIO` | `0.02` | `auto` 下失败样本占全数据集比例上限 |
+| `DISCOVERY_COT_MAX_WORDS` | `8` | CoT Path 每步词数；实体名长时设 `12` |
+
+调参影响和失败现象见 [method.md](method.md) 与 [operations.md](operations.md)。
+
+---
+
+## 7. 退出码与日志
+
+- 每个脚本失败时返回非零，方便 `&&` 串联
+- pipeline 日志写到 `logs/<tag>_<mode>_pipeline_<时间戳>.log`
+- 统计结果写 `results/`；只把结论性报告汇总到 `docs/analysis/`
+- 训练日志由 ms-swift 输出，同时被 `tee` 到 `logs/`

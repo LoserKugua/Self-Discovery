@@ -1,0 +1,236 @@
+{
+  "profile_name": "2gpu",
+  "profile": {
+    "profile": "2gpu",
+    "config_path": "/root/autodl-tmp/proj/Self-Discovery/config/lib_2gpu.yaml",
+    "visible_devices": 2,
+    "profile_origin": "config:num_gpus",
+    "overrides": {},
+    "key_params": {
+      "probe_size": 240,
+      "val_size": 360,
+      "samples_per_cell": 1,
+      "top_k_blind": 2,
+      "rollout_n": 2,
+      "max_rounds": 2,
+      "max_candidates_per_round": 4,
+      "per_device_bs": 1,
+      "grad_accum": 8,
+      "global_batch": 16
+    }
+  },
+  "params": {
+    "profile": "2gpu",
+    "gpu_ids": [
+      0,
+      1
+    ],
+    "eg": {
+      "signals_enabled": [
+        "node.M.cpu",
+        "node.M.mem",
+        "node.M.disk_io",
+        "node.M.latency",
+        "node.T.err_span",
+        "node.T.self_time",
+        "node.L.severity",
+        "edge.latency"
+      ],
+      "digest_max_lines": 6,
+      "digest_max_deviations": 3,
+      "digest_version": "digest-lite-4",
+      "signal_ablation": true,
+      "deviation_baseline": "prev_all",
+      "weak_auc_margin_abs": 0.1
+    },
+    "library": {
+      "max_strategies": 8,
+      "max_steps": 8,
+      "max_words_per_step": 8,
+      "prompt_token_budget": 1500,
+      "leave_one_out": true,
+      "mining_min_correct": 30
+    },
+    "coverage": {
+      "probe_size": 240,
+      "val_size": 360,
+      "samples_per_cell": 1,
+      "temperature": 0.0
+    },
+    "route": {
+      "prob_mode": "unified",
+      "label_for_routing": "ad_correct",
+      "tau_route": null,
+      "tau_grid": [
+        0.05,
+        0.1,
+        0.15,
+        0.2,
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5,
+        0.55,
+        0.6,
+        0.65,
+        0.7,
+        0.75,
+        0.8,
+        0.85,
+        0.9,
+        0.95
+      ],
+      "k_fallback": 2,
+      "fallback_mode": "candidate",
+      "abstain_fallback": "G",
+      "global_entry_id": "G",
+      "oof_folds": 5,
+      "distill_max_depth": 3,
+      "guard_min_trigger_rate": 0.01,
+      "guard_min_normal_precision": 0.95
+    },
+    "ablation": {
+      "groups": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E"
+      ],
+      "same_executor": true,
+      "same_decoding": true
+    },
+    "evolve": {
+      "operators": [
+        "add",
+        "merge",
+        "prune"
+      ],
+      "max_candidates_per_round": 4,
+      "t_max": 2,
+      "min_f1_gain_abs": 0.005,
+      "max_other_drop_abs": 0.005,
+      "bootstrap_samples": 1000,
+      "min_prob_gain": 0.8,
+      "merge_jaccard": 0.8,
+      "gap_share_max": 0.1,
+      "gap_oracle_max": 0.4,
+      "gap_kmeans_k": 8,
+      "gap_min_success_trajectories": 5
+    },
+    "gates": {
+      "h1_min_f1_gain_abs": 0.05,
+      "h2_min_f1_gain_abs": 0.02,
+      "h3_min_f1_gain_abs": 0.02,
+      "max_other_drop_abs": 0.005,
+      "min_prob_gain": 0.8,
+      "gate_b_test_tolerance_abs": 0.02,
+      "gate_b_min_precision": 0.6
+    },
+    "sft_data": {
+      "blind_max_tokens": 2048,
+      "gt_max_tokens": 4096,
+      "top_k_blind": 2,
+      "gt_repair_max": 1,
+      "target_integrity_checks": [
+        "format",
+        "evidence_id_exists",
+        "label_matches_gt",
+        "step_count_and_order",
+        "modality_metadata_consistency"
+      ],
+      "faithfulness_checks": false,
+      "record_source": true,
+      "min_target_ratio_abs": 0.6,
+      "max_gt_fallback_rate_abs": 0.6
+    },
+    "sft": {
+      "per_device_bs": 1,
+      "grad_accum": 8,
+      "max_length": 32768,
+      "epochs": 3
+    },
+    "outer": {
+      "rollout_n": 2,
+      "rollout_temperature": 1.0,
+      "max_rounds": 2,
+      "no_accept_patience": 2
+    },
+    "eval": {
+      "batch_size": 64,
+      "temperature": 1.0,
+      "top_p": 0.95,
+      "max_tokens": 16000,
+      "max_model_len": 65536
+    },
+    "cascade": {
+      "base_group": "E",
+      "second_group": "D",
+      "trigger": "base_says_NORMAL",
+      "note": "two calls; D is invoked only on rows where E predicts NORMAL"
+    },
+    "t1": {
+      "min_precision": 0.6
+    },
+    "gates_cascade": {
+      "h2_min_f1_gain_abs": 0.02,
+      "h3_min_f1_gain_abs": 0.02,
+      "max_other_drop_abs": 0.005,
+      "min_prob_gain": 0.8
+    },
+    "p1": {
+      "necessary_coverage_min_abs": 0.95,
+      "discriminative_precision_min_abs": 0.8,
+      "support_min": 10,
+      "type_share_min_abs": 0.1,
+      "max_discriminative_per_type": 2,
+      "threshold_grid": 9
+    },
+    "p2": {
+      "stop_abs": 0.05,
+      "deepen_min_gain_abs": 0.01,
+      "layer_max_other_drop_abs": 0.005,
+      "d_max": 3,
+      "t_max": 2
+    }
+  },
+  "git_sha": "c3c8988",
+  "model_paths": {
+    "dataset_llm_path": {
+      "path": "LLMs/Qwen3.5-9B",
+      "exists": true,
+      "role": "executor / miner / rationalization (required)"
+    },
+    "validation_llm_path": {
+      "path": "LLMs/Qwen3.5-122B-A10B-FP8",
+      "exists": false,
+      "role": "stage-2 evidence consistency judge; only needed when re-running preprocessing, cached results exist for the shipped splits"
+    }
+  },
+  "cwd": "/root/autodl-tmp/proj/Self-Discovery",
+  "final_checkpoint": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114-merged",
+  "sft_name": "aiops2022_ad_ati_lib_2gpu_r0",
+  "val_evals": {
+    "forced": {
+      "primary": {
+        "ad_f1": 0.7820895522388059,
+        "ad_acc": 0.7972222222222223,
+        "ati_acc": 0.60625,
+        "ati_macro_f1": 0.6568853965874205
+      },
+      "checkpoint": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114-merged"
+    },
+    "self": {
+      "primary": {
+        "ad_f1": 0.71875,
+        "ad_acc": 0.7,
+        "ati_acc": 0.55625,
+        "ati_macro_f1": 0.572586333224631
+      },
+      "checkpoint": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114-merged"
+    }
+  },
+  "library_hash": "2d39f49f81ae39d1c49f7ecc45016196f3542d83"
+}

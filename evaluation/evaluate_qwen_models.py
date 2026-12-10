@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -49,6 +50,8 @@ FINAL_TYPE_PATTERN = re.compile(
     flags=re.IGNORECASE | re.DOTALL,
 )
 FULL_TASK_MARKER = "3. Anomaly Type Identification:"
+CLASS_MARKER = "<class>"
+CLASS_PROB_TOPK = 5
 
 
 ANOMALY_TYPES_BY_DATASET = {
@@ -122,6 +125,21 @@ def parse_args() -> argparse.Namespace:
         help="Qwen thinking mode: on for zero-shot, off for SFT.",
     )
     parser.add_argument("--batch-size", type=int, default=128)
+    parser.add_argument(
+        "--class-prob",
+        action="store_true",
+        help=(
+            "Record P(class A | A or B) at the final <class> decision from the "
+            "generated token logprobs. Needed by library.calibrate; off by default "
+            "because it adds a top-k logprob buffer to every generation."
+        ),
+    )
+    parser.add_argument(
+        "--class-logprobs",
+        type=int,
+        default=CLASS_PROB_TOPK,
+        help="Top-k candidate tokens kept per generated token when --class-prob is on.",
+    )
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--top-k", type=int, default=-1)
@@ -341,8 +359,12 @@ def build_chat_token_ids(
     tokenizer: Any,
     prompt: str,
     thinking_mode: str,
+    system: str = "",
 ) -> List[int]:
-    messages = [{"role": "user", "content": prompt}]
+    messages = []
+    if str(system or "").strip():
+        messages.append({"role": "system", "content": str(system)})
+    messages.append({"role": "user", "content": prompt})
     token_ids = tokenizer.apply_chat_template(
         messages,
         tokenize=True,
@@ -531,16 +553,97 @@ def log_result_summary(result: Dict[str, Any]) -> None:
         )
 
 
-def generate_texts(llm: Any, token_batches: Sequence[List[int]], params: Any) -> List[Tuple[str, int]]:
+def _decoded_piece(entry: Any) -> Optional[str]:
+    value = getattr(entry, "decoded_token", None)
+    return value if isinstance(value, str) else None
+
+
+def class_probability(
+    raw_text: str,
+    token_logprobs: Optional[Sequence[Dict[int, Any]]],
+) -> Optional[float]:
+    """``P(class A | A or B)`` at the final ``<class>`` decision.
+
+    The class letter is often fused into the marker token (``">A"``), so this
+    reconstructs the generated text from the recorded tokens, locates the character
+    position after the last ``<class>``, and reads the candidate distribution of the
+    token that covers it. Candidate texts are compared at the same absolute character
+    offset, which makes the match independent of how BPE split the marker.
+
+    Returns ``None`` when the marker or the candidate distribution cannot be located.
+    A missing value is data, not zero: the caller must not silently treat it as NORMAL.
+    """
+    if not token_logprobs:
+        return None
+    entries: List[Dict[int, Any]] = []
+    pieces: List[str] = []
+    for entry in token_logprobs:
+        if not entry:
+            return None
+        chosen = max(entry.values(), key=lambda item: item.logprob)
+        piece = _decoded_piece(chosen)
+        if piece is None:
+            return None
+        entries.append(entry)
+        pieces.append(piece)
+    # The reconstruction is the authority; raw_text is the fallback for a fixture whose
+    # decoded pieces are unavailable or empty.
+    text = "".join(pieces) or str(raw_text or "")
+    marker = text.rfind(CLASS_MARKER)
+    if marker < 0:
+        return None
+    position = marker + len(CLASS_MARKER)
+    while position < len(text) and text[position].isspace():
+        position += 1
+    if position >= len(text) or text[position].upper() not in ("A", "B"):
+        return None
+
+    offset = 0
+    for entry, piece in zip(entries, pieces):
+        if offset <= position < offset + len(piece):
+            prefix = text[:offset]
+            prob_a = 0.0
+            prob_b = 0.0
+            for candidate in entry.values():
+                candidate_text = _decoded_piece(candidate)
+                if candidate_text is None:
+                    continue
+                absolute = prefix + candidate_text
+                if position >= len(absolute):
+                    continue
+                letter = absolute[position].upper()
+                probability = math.exp(float(candidate.logprob))
+                if letter == "A":
+                    prob_a += probability
+                elif letter == "B":
+                    prob_b += probability
+            total = prob_a + prob_b
+            if total <= 0.0:
+                return None
+            return prob_a / total
+        offset += len(piece)
+    return None
+
+
+def generate_texts(
+    llm: Any,
+    token_batches: Sequence[List[int]],
+    params: Any,
+    class_prob: bool = False,
+) -> List[Tuple[str, int, Optional[float]]]:
     outputs = llm.generate(
         [{"prompt_token_ids": token_ids} for token_ids in token_batches],
         params,
         use_tqdm=False,
     )
-    return [
-        (request.outputs[0].text, len(request.outputs[0].token_ids))
-        for request in outputs
-    ]
+    results: List[Tuple[str, int, Optional[float]]] = []
+    for request in outputs:
+        output = request.outputs[0]
+        probability = (
+            class_probability(output.text, output.logprobs) if class_prob else None
+        )
+        results.append((output.text, len(output.token_ids), probability))
+    return results
 
 
 def resolve_engine_flags(config: Dict[str, Any]) -> Dict[str, Any]:
@@ -578,8 +681,13 @@ def generate_answers(
         build_prompt(sample, idx) for idx, sample in enumerate(dataset)
     ]
     token_ids = [
-        build_chat_token_ids(tokenizer, prompt, args.thinking_mode)
-        for prompt in prompts
+        build_chat_token_ids(
+            tokenizer,
+            prompt,
+            args.thinking_mode,
+            system=str(sample.get("system") or ""),
+        )
+        for prompt, sample in zip(prompts, dataset)
     ]
     question_texts = [
         decode_chat_token_ids(tokenizer, ids) for ids in token_ids
@@ -633,6 +741,7 @@ def generate_answers(
         final_raw = [""] * len(batch_indices)
         final_response = [""] * len(batch_indices)
         final_token_counts = [0] * len(batch_indices)
+        final_class_prob: List[Optional[float]] = [None] * len(batch_indices)
         rerun_round = 0
 
         while pending:
@@ -647,17 +756,20 @@ def generate_answers(
                 temperature=temperature,
                 top_k=args.top_k,
                 repetition_penalty=args.repetition_penalty,
+                logprobs=args.class_logprobs if args.class_prob else None,
                 n=1,
             )
             pending_tokens = [
                 token_ids[batch_indices[position]] for position in pending
             ]
             inference_started_clock = time.monotonic()
-            results = generate_texts(llm, pending_tokens, params)
+            results = generate_texts(
+                llm, pending_tokens, params, class_prob=args.class_prob
+            )
             inference_elapsed_seconds += time.monotonic() - inference_started_clock
             next_pending: List[int] = []
 
-            for position, (raw_text, token_count) in zip(pending, results):
+            for position, (raw_text, token_count, prob) in zip(pending, results):
                 attempts[position] += 1
                 response = normalize_reasoning_output(raw_text)
                 predicted_has_anomaly = extract_ad_prediction(response)
@@ -674,6 +786,7 @@ def generate_answers(
                     final_raw[position] = raw_text
                     final_response[position] = response
                     final_token_counts[position] = token_count
+                    final_class_prob[position] = prob
 
             if next_pending:
                 logging.warning(
@@ -709,6 +822,7 @@ def generate_answers(
                 "raw_response": final_raw[position],
                 "attempt_count": attempts[position],
                 "num_tokens": final_token_counts[position],
+                "class_prob": final_class_prob[position],
             }
         save_generated_answers(output_dir, generated_by_idx)
 

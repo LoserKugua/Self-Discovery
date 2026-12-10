@@ -119,6 +119,11 @@ SPAN_STATUS_PATTERN = re.compile(r"status_code=([^,\s]+)")
 CITED_METRIC_PATTERN = re.compile(r"\bM\d+\b")
 CITED_LOG_PATTERN = re.compile(r"\bL\d+\b")
 
+# This script is read-only and may read the test split for historical comparison. Every
+# artifact it writes carries this marker, and nothing in library/ models/ evaluation/ may
+# import it or consume its output for a gate, a threshold or a selection decision.
+diagnostic_only = True
+
 # A robust z-score above this cannot plausibly be ordinary workload jitter.
 HIGH_SIGNAL_Z = 50.0
 

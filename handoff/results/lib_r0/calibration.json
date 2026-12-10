@@ -1,0 +1,2573 @@
+{
+  "policy": {
+    "stage1": "threshold on P(class A | A or B) at the final <class> token",
+    "stage2": "model <type> kept only when stage 1 predicts anomaly",
+    "selection_split": "probe",
+    "application_splits": [
+      "val_self",
+      "val_forced"
+    ]
+  },
+  "probe_path": "results/lib/r0/preds_probe_self.jsonl",
+  "normal_weight": 7.452174,
+  "selection": {
+    "feasible": true,
+    "tau": 0.060087,
+    "min_precision": 0.6,
+    "probe": {
+      "tp": 93,
+      "fp": 49,
+      "fn": 14,
+      "tn": 84,
+      "unscored": 0,
+      "predictions": 142,
+      "precision": 0.6549295774647887,
+      "recall": 0.8691588785046729,
+      "f1": 0.746987951807229,
+      "tau": 0.060087
+    },
+    "candidates": 33
+  },
+  "probe_argmax": {
+    "primary": {
+      "ad_f1": 0.75,
+      "ad_acc": 0.7416666666666667,
+      "ati_acc": 0.6728971962616822,
+      "ati_macro_f1": 0.713606646812088
+    },
+    "primary_label": "unweighted (gate convention)",
+    "weighted": {
+      "ad_f1": 0.33351003866650836,
+      "ad_acc": 0.6615143402292093,
+      "ati_acc": 0.6728971962616822,
+      "ati_macro_f1": 0.713606646812088
+    },
+    "weighted_label": "normal rows weighted by w = n_neg/n_pos (report only)",
+    "support": {
+      "tp": 93,
+      "fp": 48,
+      "fn": 14,
+      "tn": 85,
+      "positives": 107,
+      "negatives": 133,
+      "normal_weight": 7.452174
+    },
+    "per_type": {
+      "CPU": {
+        "precision": 0.8,
+        "recall": 0.7407407407407407,
+        "f1": 0.7692307692307692,
+        "support": 27.0
+      },
+      "MEMORY": {
+        "precision": 0.6470588235294118,
+        "recall": 0.8148148148148148,
+        "f1": 0.7213114754098361,
+        "support": 27.0
+      },
+      "NETWORK": {
+        "precision": 0.9523809523809523,
+        "recall": 0.7692307692307693,
+        "f1": 0.8510638297872339,
+        "support": 26.0
+      },
+      "DISK": {
+        "precision": 0.8333333333333334,
+        "recall": 0.37037037037037035,
+        "f1": 0.5128205128205128,
+        "support": 27.0
+      }
+    },
+    "per_date": {
+      "2022-05-01": {
+        "n": 152,
+        "primary": {
+          "ad_f1": 0.3855421686746988,
+          "ad_acc": 0.6644736842105263,
+          "ati_acc": 0.631578947368421,
+          "ati_macro_f1": 0.373015873015873
+        }
+      },
+      "2022-05-03": {
+        "n": 27,
+        "primary": {
+          "ad_f1": 0.851063829787234,
+          "ad_acc": 0.7407407407407407,
+          "ati_acc": 0.5555555555555556,
+          "ati_macro_f1": 0.5472222222222223
+        }
+      },
+      "2022-05-05": {
+        "n": 13,
+        "primary": {
+          "ad_f1": 0.9166666666666666,
+          "ad_acc": 0.8461538461538461,
+          "ati_acc": 0.7692307692307693,
+          "ati_macro_f1": 0.375
+        }
+      },
+      "2022-05-07": {
+        "n": 24,
+        "primary": {
+          "ad_f1": 0.9787234042553191,
+          "ad_acc": 0.9583333333333334,
+          "ati_acc": 0.7916666666666666,
+          "ati_macro_f1": 0.8045454545454546
+        }
+      },
+      "2022-05-09": {
+        "n": 24,
+        "primary": {
+          "ad_f1": 0.9787234042553191,
+          "ad_acc": 0.9583333333333334,
+          "ati_acc": 0.6666666666666666,
+          "ati_macro_f1": 0.6795634920634921
+        }
+      }
+    },
+    "normal_false_positives": 48,
+    "normal_count": 133,
+    "precision": 0.6595744680851063,
+    "recall": 0.8691588785046729,
+    "n": 240
+  },
+  "probe_at_tau": {
+    "primary": {
+      "ad_f1": 0.746987951807229,
+      "ad_acc": 0.7375,
+      "ati_acc": 0.6728971962616822,
+      "ati_macro_f1": 0.713606646812088
+    },
+    "primary_label": "unweighted (gate convention)",
+    "weighted": {
+      "ad_f1": 0.3291123634658339,
+      "ad_acc": 0.654728156479828,
+      "ati_acc": 0.6728971962616822,
+      "ati_macro_f1": 0.713606646812088
+    },
+    "weighted_label": "normal rows weighted by w = n_neg/n_pos (report only)",
+    "support": {
+      "tp": 93,
+      "fp": 49,
+      "fn": 14,
+      "tn": 84,
+      "positives": 107,
+      "negatives": 133,
+      "normal_weight": 7.452174
+    },
+    "per_type": {
+      "CPU": {
+        "precision": 0.8,
+        "recall": 0.7407407407407407,
+        "f1": 0.7692307692307692,
+        "support": 27.0
+      },
+      "MEMORY": {
+        "precision": 0.6470588235294118,
+        "recall": 0.8148148148148148,
+        "f1": 0.7213114754098361,
+        "support": 27.0
+      },
+      "NETWORK": {
+        "precision": 0.9523809523809523,
+        "recall": 0.7692307692307693,
+        "f1": 0.8510638297872339,
+        "support": 26.0
+      },
+      "DISK": {
+        "precision": 0.8333333333333334,
+        "recall": 0.37037037037037035,
+        "f1": 0.5128205128205128,
+        "support": 27.0
+      }
+    },
+    "per_date": {
+      "2022-05-01": {
+        "n": 152,
+        "primary": {
+          "ad_f1": 0.38095238095238093,
+          "ad_acc": 0.6578947368421053,
+          "ati_acc": 0.631578947368421,
+          "ati_macro_f1": 0.373015873015873
+        }
+      },
+      "2022-05-03": {
+        "n": 27,
+        "primary": {
+          "ad_f1": 0.851063829787234,
+          "ad_acc": 0.7407407407407407,
+          "ati_acc": 0.5555555555555556,
+          "ati_macro_f1": 0.5472222222222223
+        }
+      },
+      "2022-05-05": {
+        "n": 13,
+        "primary": {
+          "ad_f1": 0.9166666666666666,
+          "ad_acc": 0.8461538461538461,
+          "ati_acc": 0.7692307692307693,
+          "ati_macro_f1": 0.375
+        }
+      },
+      "2022-05-07": {
+        "n": 24,
+        "primary": {
+          "ad_f1": 0.9787234042553191,
+          "ad_acc": 0.9583333333333334,
+          "ati_acc": 0.7916666666666666,
+          "ati_macro_f1": 0.8045454545454546
+        }
+      },
+      "2022-05-09": {
+        "n": 24,
+        "primary": {
+          "ad_f1": 0.9787234042553191,
+          "ad_acc": 0.9583333333333334,
+          "ati_acc": 0.6666666666666666,
+          "ati_macro_f1": 0.6795634920634921
+        }
+      }
+    },
+    "normal_false_positives": 49,
+    "normal_count": 133,
+    "precision": 0.6549295774647887,
+    "recall": 0.8691588785046729,
+    "n": 240
+  },
+  "targets": [
+    {
+      "name": "val_self",
+      "path": "results/lib/r0/preds_val_self.jsonl",
+      "n": 360,
+      "argmax": {
+        "primary": {
+          "ad_f1": 0.71875,
+          "ad_acc": 0.7,
+          "ati_acc": 0.55625,
+          "ati_macro_f1": 0.572586333224631
+        },
+        "primary_label": "unweighted (gate convention)",
+        "weighted": {
+          "ad_f1": 0.2939650997220577,
+          "ad_acc": 0.5983561640847612,
+          "ati_acc": 0.55625,
+          "ati_macro_f1": 0.572586333224631
+        },
+        "weighted_label": "normal rows weighted by w = n_neg/n_pos (report only)",
+        "support": {
+          "tp": 138,
+          "fp": 86,
+          "fn": 22,
+          "tn": 114,
+          "positives": 160,
+          "negatives": 200,
+          "normal_weight": 7.452174
+        },
+        "per_type": {
+          "CPU": {
+            "precision": 0.6764705882352942,
+            "recall": 0.575,
+            "f1": 0.6216216216216216,
+            "support": 40.0
+          },
+          "MEMORY": {
+            "precision": 0.4745762711864407,
+            "recall": 0.7,
+            "f1": 0.5656565656565656,
+            "support": 40.0
+          },
+          "NETWORK": {
+            "precision": 0.8378378378378378,
+            "recall": 0.775,
+            "f1": 0.8051948051948051,
+            "support": 40.0
+          },
+          "DISK": {
+            "precision": 1.0,
+            "recall": 0.175,
+            "f1": 0.2978723404255319,
+            "support": 40.0
+          }
+        },
+        "per_date": {
+          "2022-05-01": {
+            "n": 234,
+            "primary": {
+              "ad_f1": 0.38926174496644295,
+              "ad_acc": 0.6111111111111112,
+              "ati_acc": 0.5,
+              "ati_macro_f1": 0.4982456140350877
+            }
+          },
+          "2022-05-03": {
+            "n": 30,
+            "primary": {
+              "ad_f1": 0.9655172413793104,
+              "ad_acc": 0.9333333333333333,
+              "ati_acc": 0.5,
+              "ati_macro_f1": 0.42070707070707075
+            }
+          },
+          "2022-05-05": {
+            "n": 15,
+            "primary": {
+              "ad_f1": 0.888888888888889,
+              "ad_acc": 0.8,
+              "ati_acc": 0.6,
+              "ati_macro_f1": 0.6428571428571429
+            }
+          },
+          "2022-05-07": {
+            "n": 43,
+            "primary": {
+              "ad_f1": 0.8831168831168831,
+              "ad_acc": 0.7906976744186046,
+              "ati_acc": 0.627906976744186,
+              "ati_macro_f1": 0.5748851618416836
+            }
+          },
+          "2022-05-09": {
+            "n": 38,
+            "primary": {
+              "ad_f1": 0.958904109589041,
+              "ad_acc": 0.9210526315789473,
+              "ati_acc": 0.5526315789473685,
+              "ati_macro_f1": 0.5545454545454546
+            }
+          }
+        },
+        "normal_false_positives": 86,
+        "normal_count": 200,
+        "precision": 0.6160714285714286,
+        "recall": 0.8625,
+        "n": 360
+      },
+      "calibrated": {
+        "primary": {
+          "ad_f1": 0.7202072538860104,
+          "ad_acc": 0.7,
+          "ati_acc": 0.55625,
+          "ati_macro_f1": 0.572586333224631
+        },
+        "primary_label": "unweighted (gate convention)",
+        "weighted": {
+          "ad_f1": 0.29345351505998896,
+          "ad_acc": 0.594446785780329,
+          "ati_acc": 0.55625,
+          "ati_macro_f1": 0.572586333224631
+        },
+        "weighted_label": "normal rows weighted by w = n_neg/n_pos (report only)",
+        "support": {
+          "tp": 139,
+          "fp": 87,
+          "fn": 21,
+          "tn": 113,
+          "positives": 160,
+          "negatives": 200,
+          "normal_weight": 7.452174
+        },
+        "per_type": {
+          "CPU": {
+            "precision": 0.6764705882352942,
+            "recall": 0.575,
+            "f1": 0.6216216216216216,
+            "support": 40.0
+          },
+          "MEMORY": {
+            "precision": 0.4745762711864407,
+            "recall": 0.7,
+            "f1": 0.5656565656565656,
+            "support": 40.0
+          },
+          "NETWORK": {
+            "precision": 0.8378378378378378,
+            "recall": 0.775,
+            "f1": 0.8051948051948051,
+            "support": 40.0
+          },
+          "DISK": {
+            "precision": 1.0,
+            "recall": 0.175,
+            "f1": 0.2978723404255319,
+            "support": 40.0
+          }
+        },
+        "per_date": {
+          "2022-05-01": {
+            "n": 234,
+            "primary": {
+              "ad_f1": 0.3866666666666666,
+              "ad_acc": 0.6068376068376068,
+              "ati_acc": 0.5,
+              "ati_macro_f1": 0.4982456140350877
+            }
+          },
+          "2022-05-03": {
+            "n": 30,
+            "primary": {
+              "ad_f1": 0.983050847457627,
+              "ad_acc": 0.9666666666666667,
+              "ati_acc": 0.5,
+              "ati_macro_f1": 0.42070707070707075
+            }
+          },
+          "2022-05-05": {
+            "n": 15,
+            "primary": {
+              "ad_f1": 0.888888888888889,
+              "ad_acc": 0.8,
+              "ati_acc": 0.6,
+              "ati_macro_f1": 0.6428571428571429
+            }
+          },
+          "2022-05-07": {
+            "n": 43,
+            "primary": {
+              "ad_f1": 0.8831168831168831,
+              "ad_acc": 0.7906976744186046,
+              "ati_acc": 0.627906976744186,
+              "ati_macro_f1": 0.5748851618416836
+            }
+          },
+          "2022-05-09": {
+            "n": 38,
+            "primary": {
+              "ad_f1": 0.958904109589041,
+              "ad_acc": 0.9210526315789473,
+              "ati_acc": 0.5526315789473685,
+              "ati_macro_f1": 0.5545454545454546
+            }
+          }
+        },
+        "normal_false_positives": 87,
+        "normal_count": 200,
+        "precision": 0.6150442477876106,
+        "recall": 0.86875,
+        "n": 360
+      },
+      "delta": {
+        "ad_f1": 0.0014572538860103679,
+        "ad_acc": 0.0,
+        "ati_acc": 0.0,
+        "ati_macro_f1": 0.0
+      },
+      "argmax_point_at_tau": {
+        "tp": 138,
+        "fp": 86,
+        "fn": 22,
+        "tn": 114,
+        "unscored": 0,
+        "predictions": 224,
+        "precision": 0.6160714285714286,
+        "recall": 0.8625,
+        "f1": 0.71875
+      },
+      "calibrated_point": {
+        "tp": 139,
+        "fp": 87,
+        "fn": 21,
+        "tn": 113,
+        "unscored": 0,
+        "predictions": 226,
+        "precision": 0.6150442477876106,
+        "recall": 0.86875,
+        "f1": 0.7202072538860104
+      },
+      "normal_false_positives": 87,
+      "normal_count": 200,
+      "bootstrap": {
+        "n_samples": 360,
+        "draws": 1000,
+        "strata_counts": {
+          "NORMAL": 200,
+          "CPU": 40,
+          "MEMORY": 40,
+          "NETWORK": 40,
+          "DISK": 40
+        },
+        "per_metric": {
+          "ad_f1": {
+            "p_delta_positive": 0.544,
+            "mean_delta": 0.001513,
+            "ci95_low": -0.005491,
+            "ci95_high": 0.010071,
+            "observed_delta": 0.001457
+          },
+          "ad_acc": {
+            "p_delta_positive": 0.34,
+            "mean_delta": 4.4e-05,
+            "ci95_low": -0.008333,
+            "ci95_high": 0.008333,
+            "observed_delta": 0.0
+          },
+          "ati_acc": {
+            "p_delta_positive": 0.0,
+            "mean_delta": 0.0,
+            "ci95_low": 0.0,
+            "ci95_high": 0.0,
+            "observed_delta": 0.0
+          },
+          "ati_macro_f1": {
+            "p_delta_positive": 0.0,
+            "mean_delta": 0.0,
+            "ci95_low": 0.0,
+            "ci95_high": 0.0,
+            "observed_delta": 0.0
+          }
+        },
+        "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+      },
+      "sweep": [
+        {
+          "tp": 160,
+          "fp": 200,
+          "fn": 0,
+          "tn": 0,
+          "unscored": 0,
+          "predictions": 360,
+          "precision": 0.4444444444444444,
+          "recall": 1.0,
+          "f1": 0.6153846153846153,
+          "tau": 0.0
+        },
+        {
+          "tp": 160,
+          "fp": 200,
+          "fn": 0,
+          "tn": 0,
+          "unscored": 0,
+          "predictions": 360,
+          "precision": 0.4444444444444444,
+          "recall": 1.0,
+          "f1": 0.6153846153846153,
+          "tau": 4e-05
+        },
+        {
+          "tp": 160,
+          "fp": 199,
+          "fn": 0,
+          "tn": 1,
+          "unscored": 0,
+          "predictions": 359,
+          "precision": 0.4456824512534819,
+          "recall": 1.0,
+          "f1": 0.6165703275529866,
+          "tau": 6.6e-05
+        },
+        {
+          "tp": 160,
+          "fp": 197,
+          "fn": 0,
+          "tn": 3,
+          "unscored": 0,
+          "predictions": 357,
+          "precision": 0.4481792717086835,
+          "recall": 1.0,
+          "f1": 0.6189555125725339,
+          "tau": 7.5e-05
+        },
+        {
+          "tp": 160,
+          "fp": 195,
+          "fn": 0,
+          "tn": 5,
+          "unscored": 0,
+          "predictions": 355,
+          "precision": 0.4507042253521127,
+          "recall": 1.0,
+          "f1": 0.6213592233009708,
+          "tau": 0.000109
+        },
+        {
+          "tp": 160,
+          "fp": 195,
+          "fn": 0,
+          "tn": 5,
+          "unscored": 0,
+          "predictions": 355,
+          "precision": 0.4507042253521127,
+          "recall": 1.0,
+          "f1": 0.6213592233009708,
+          "tau": 0.000123
+        },
+        {
+          "tp": 160,
+          "fp": 192,
+          "fn": 0,
+          "tn": 8,
+          "unscored": 0,
+          "predictions": 352,
+          "precision": 0.45454545454545453,
+          "recall": 1.0,
+          "f1": 0.625,
+          "tau": 0.00014
+        },
+        {
+          "tp": 160,
+          "fp": 192,
+          "fn": 0,
+          "tn": 8,
+          "unscored": 0,
+          "predictions": 352,
+          "precision": 0.45454545454545453,
+          "recall": 1.0,
+          "f1": 0.625,
+          "tau": 0.000158
+        },
+        {
+          "tp": 160,
+          "fp": 185,
+          "fn": 0,
+          "tn": 15,
+          "unscored": 0,
+          "predictions": 345,
+          "precision": 0.463768115942029,
+          "recall": 1.0,
+          "f1": 0.6336633663366337,
+          "tau": 0.00018
+        },
+        {
+          "tp": 160,
+          "fp": 185,
+          "fn": 0,
+          "tn": 15,
+          "unscored": 0,
+          "predictions": 345,
+          "precision": 0.463768115942029,
+          "recall": 1.0,
+          "f1": 0.6336633663366337,
+          "tau": 0.000203
+        },
+        {
+          "tp": 159,
+          "fp": 180,
+          "fn": 1,
+          "tn": 20,
+          "unscored": 0,
+          "predictions": 339,
+          "precision": 0.4690265486725664,
+          "recall": 0.99375,
+          "f1": 0.6372745490981964,
+          "tau": 0.000231
+        },
+        {
+          "tp": 159,
+          "fp": 180,
+          "fn": 1,
+          "tn": 20,
+          "unscored": 0,
+          "predictions": 339,
+          "precision": 0.4690265486725664,
+          "recall": 0.99375,
+          "f1": 0.6372745490981964,
+          "tau": 0.000261
+        },
+        {
+          "tp": 158,
+          "fp": 175,
+          "fn": 2,
+          "tn": 25,
+          "unscored": 0,
+          "predictions": 333,
+          "precision": 0.4744744744744745,
+          "recall": 0.9875,
+          "f1": 0.640973630831643,
+          "tau": 0.000296
+        },
+        {
+          "tp": 158,
+          "fp": 175,
+          "fn": 2,
+          "tn": 25,
+          "unscored": 0,
+          "predictions": 333,
+          "precision": 0.4744744744744745,
+          "recall": 0.9875,
+          "f1": 0.640973630831643,
+          "tau": 0.000335
+        },
+        {
+          "tp": 158,
+          "fp": 168,
+          "fn": 2,
+          "tn": 32,
+          "unscored": 0,
+          "predictions": 326,
+          "precision": 0.48466257668711654,
+          "recall": 0.9875,
+          "f1": 0.6502057613168724,
+          "tau": 0.00038
+        },
+        {
+          "tp": 155,
+          "fp": 164,
+          "fn": 5,
+          "tn": 36,
+          "unscored": 0,
+          "predictions": 319,
+          "precision": 0.48589341692789967,
+          "recall": 0.96875,
+          "f1": 0.6471816283924844,
+          "tau": 0.000431
+        },
+        {
+          "tp": 155,
+          "fp": 162,
+          "fn": 5,
+          "tn": 38,
+          "unscored": 0,
+          "predictions": 317,
+          "precision": 0.4889589905362776,
+          "recall": 0.96875,
+          "f1": 0.649895178197065,
+          "tau": 0.000488
+        },
+        {
+          "tp": 154,
+          "fp": 154,
+          "fn": 6,
+          "tn": 46,
+          "unscored": 0,
+          "predictions": 308,
+          "precision": 0.5,
+          "recall": 0.9625,
+          "f1": 0.6581196581196582,
+          "tau": 0.000553
+        },
+        {
+          "tp": 154,
+          "fp": 154,
+          "fn": 6,
+          "tn": 46,
+          "unscored": 0,
+          "predictions": 308,
+          "precision": 0.5,
+          "recall": 0.9625,
+          "f1": 0.6581196581196582,
+          "tau": 0.000626
+        },
+        {
+          "tp": 153,
+          "fp": 142,
+          "fn": 7,
+          "tn": 58,
+          "unscored": 0,
+          "predictions": 295,
+          "precision": 0.5186440677966102,
+          "recall": 0.95625,
+          "f1": 0.6725274725274726,
+          "tau": 0.00071
+        },
+        {
+          "tp": 153,
+          "fp": 142,
+          "fn": 7,
+          "tn": 58,
+          "unscored": 0,
+          "predictions": 295,
+          "precision": 0.5186440677966102,
+          "recall": 0.95625,
+          "f1": 0.6725274725274726,
+          "tau": 0.000804
+        },
+        {
+          "tp": 153,
+          "fp": 136,
+          "fn": 7,
+          "tn": 64,
+          "unscored": 0,
+          "predictions": 289,
+          "precision": 0.5294117647058824,
+          "recall": 0.95625,
+          "f1": 0.6815144766146992,
+          "tau": 0.000911
+        },
+        {
+          "tp": 152,
+          "fp": 132,
+          "fn": 8,
+          "tn": 68,
+          "unscored": 0,
+          "predictions": 284,
+          "precision": 0.5352112676056338,
+          "recall": 0.95,
+          "f1": 0.6846846846846846,
+          "tau": 0.001032
+        },
+        {
+          "tp": 151,
+          "fp": 118,
+          "fn": 9,
+          "tn": 82,
+          "unscored": 0,
+          "predictions": 269,
+          "precision": 0.5613382899628253,
+          "recall": 0.94375,
+          "f1": 0.703962703962704,
+          "tau": 0.00117
+        },
+        {
+          "tp": 151,
+          "fp": 118,
+          "fn": 9,
+          "tn": 82,
+          "unscored": 0,
+          "predictions": 269,
+          "precision": 0.5613382899628253,
+          "recall": 0.94375,
+          "f1": 0.703962703962704,
+          "tau": 0.001325
+        },
+        {
+          "tp": 151,
+          "fp": 114,
+          "fn": 9,
+          "tn": 86,
+          "unscored": 0,
+          "predictions": 265,
+          "precision": 0.569811320754717,
+          "recall": 0.94375,
+          "f1": 0.7105882352941176,
+          "tau": 0.001501
+        },
+        {
+          "tp": 150,
+          "fp": 113,
+          "fn": 10,
+          "tn": 87,
+          "unscored": 0,
+          "predictions": 263,
+          "precision": 0.5703422053231939,
+          "recall": 0.9375,
+          "f1": 0.7092198581560284,
+          "tau": 0.001701
+        },
+        {
+          "tp": 149,
+          "fp": 112,
+          "fn": 11,
+          "tn": 88,
+          "unscored": 0,
+          "predictions": 261,
+          "precision": 0.5708812260536399,
+          "recall": 0.93125,
+          "f1": 0.7078384798099763,
+          "tau": 0.001927
+        },
+        {
+          "tp": 149,
+          "fp": 107,
+          "fn": 11,
+          "tn": 93,
+          "unscored": 0,
+          "predictions": 256,
+          "precision": 0.58203125,
+          "recall": 0.93125,
+          "f1": 0.7163461538461539,
+          "tau": 0.002183
+        },
+        {
+          "tp": 149,
+          "fp": 105,
+          "fn": 11,
+          "tn": 95,
+          "unscored": 0,
+          "predictions": 254,
+          "precision": 0.5866141732283464,
+          "recall": 0.93125,
+          "f1": 0.7198067632850241,
+          "tau": 0.002473
+        },
+        {
+          "tp": 149,
+          "fp": 102,
+          "fn": 11,
+          "tn": 98,
+          "unscored": 0,
+          "predictions": 251,
+          "precision": 0.5936254980079682,
+          "recall": 0.93125,
+          "f1": 0.7250608272506083,
+          "tau": 0.002801
+        },
+        {
+          "tp": 148,
+          "fp": 101,
+          "fn": 12,
+          "tn": 99,
+          "unscored": 0,
+          "predictions": 249,
+          "precision": 0.5943775100401606,
+          "recall": 0.925,
+          "f1": 0.7237163814180929,
+          "tau": 0.003173
+        },
+        {
+          "tp": 147,
+          "fp": 101,
+          "fn": 13,
+          "tn": 99,
+          "unscored": 0,
+          "predictions": 248,
+          "precision": 0.592741935483871,
+          "recall": 0.91875,
+          "f1": 0.7205882352941176,
+          "tau": 0.003594
+        },
+        {
+          "tp": 147,
+          "fp": 101,
+          "fn": 13,
+          "tn": 99,
+          "unscored": 0,
+          "predictions": 248,
+          "precision": 0.592741935483871,
+          "recall": 0.91875,
+          "f1": 0.7205882352941176,
+          "tau": 0.00407
+        },
+        {
+          "tp": 144,
+          "fp": 95,
+          "fn": 16,
+          "tn": 105,
+          "unscored": 0,
+          "predictions": 239,
+          "precision": 0.602510460251046,
+          "recall": 0.9,
+          "f1": 0.7218045112781954,
+          "tau": 0.00461
+        },
+        {
+          "tp": 144,
+          "fp": 95,
+          "fn": 16,
+          "tn": 105,
+          "unscored": 0,
+          "predictions": 239,
+          "precision": 0.602510460251046,
+          "recall": 0.9,
+          "f1": 0.7218045112781954,
+          "tau": 0.00522
+        },
+        {
+          "tp": 144,
+          "fp": 94,
+          "fn": 16,
+          "tn": 106,
+          "unscored": 0,
+          "predictions": 238,
+          "precision": 0.6050420168067226,
+          "recall": 0.9,
+          "f1": 0.7236180904522612,
+          "tau": 0.005911
+        },
+        {
+          "tp": 141,
+          "fp": 91,
+          "fn": 19,
+          "tn": 109,
+          "unscored": 0,
+          "predictions": 232,
+          "precision": 0.6077586206896551,
+          "recall": 0.88125,
+          "f1": 0.7193877551020408,
+          "tau": 0.006693
+        },
+        {
+          "tp": 141,
+          "fp": 91,
+          "fn": 19,
+          "tn": 109,
+          "unscored": 0,
+          "predictions": 232,
+          "precision": 0.6077586206896551,
+          "recall": 0.88125,
+          "f1": 0.7193877551020408,
+          "tau": 0.008577
+        },
+        {
+          "tp": 141,
+          "fp": 89,
+          "fn": 19,
+          "tn": 111,
+          "unscored": 0,
+          "predictions": 230,
+          "precision": 0.6130434782608696,
+          "recall": 0.88125,
+          "f1": 0.7230769230769231,
+          "tau": 0.010987
+        },
+        {
+          "tp": 141,
+          "fp": 88,
+          "fn": 19,
+          "tn": 112,
+          "unscored": 0,
+          "predictions": 229,
+          "precision": 0.6157205240174672,
+          "recall": 0.88125,
+          "f1": 0.7249357326478149,
+          "tau": 0.014064
+        },
+        {
+          "tp": 141,
+          "fp": 88,
+          "fn": 19,
+          "tn": 112,
+          "unscored": 0,
+          "predictions": 229,
+          "precision": 0.6157205240174672,
+          "recall": 0.88125,
+          "f1": 0.7249357326478149,
+          "tau": 0.015906
+        },
+        {
+          "tp": 140,
+          "fp": 88,
+          "fn": 20,
+          "tn": 112,
+          "unscored": 0,
+          "predictions": 228,
+          "precision": 0.6140350877192983,
+          "recall": 0.875,
+          "f1": 0.7216494845360825,
+          "tau": 0.020332
+        },
+        {
+          "tp": 139,
+          "fp": 87,
+          "fn": 21,
+          "tn": 113,
+          "unscored": 0,
+          "predictions": 226,
+          "precision": 0.6150442477876106,
+          "recall": 0.86875,
+          "f1": 0.7202072538860104,
+          "tau": 0.053404
+        },
+        {
+          "tp": 139,
+          "fp": 86,
+          "fn": 21,
+          "tn": 114,
+          "unscored": 0,
+          "predictions": 225,
+          "precision": 0.6177777777777778,
+          "recall": 0.86875,
+          "f1": 0.7220779220779221,
+          "tau": 0.075859
+        },
+        {
+          "tp": 139,
+          "fp": 86,
+          "fn": 21,
+          "tn": 114,
+          "unscored": 0,
+          "predictions": 225,
+          "precision": 0.6177777777777778,
+          "recall": 0.86875,
+          "f1": 0.7220779220779221,
+          "tau": 0.867036
+        },
+        {
+          "tp": 138,
+          "fp": 86,
+          "fn": 22,
+          "tn": 114,
+          "unscored": 0,
+          "predictions": 224,
+          "precision": 0.6160714285714286,
+          "recall": 0.8625,
+          "f1": 0.71875,
+          "tau": 0.998299
+        },
+        {
+          "tp": 136,
+          "fp": 86,
+          "fn": 24,
+          "tn": 114,
+          "unscored": 0,
+          "predictions": 222,
+          "precision": 0.6126126126126126,
+          "recall": 0.85,
+          "f1": 0.7120418848167538,
+          "tau": 0.999665
+        },
+        {
+          "tp": 136,
+          "fp": 86,
+          "fn": 24,
+          "tn": 114,
+          "unscored": 0,
+          "predictions": 222,
+          "precision": 0.6126126126126126,
+          "recall": 0.85,
+          "f1": 0.7120418848167538,
+          "tau": 0.999704
+        },
+        {
+          "tp": 134,
+          "fp": 85,
+          "fn": 26,
+          "tn": 115,
+          "unscored": 0,
+          "predictions": 219,
+          "precision": 0.6118721461187214,
+          "recall": 0.8375,
+          "f1": 0.7071240105540897,
+          "tau": 0.999739
+        },
+        {
+          "tp": 133,
+          "fp": 83,
+          "fn": 27,
+          "tn": 117,
+          "unscored": 0,
+          "predictions": 216,
+          "precision": 0.6157407407407407,
+          "recall": 0.83125,
+          "f1": 0.7074468085106382,
+          "tau": 0.999797
+        },
+        {
+          "tp": 133,
+          "fp": 83,
+          "fn": 27,
+          "tn": 117,
+          "unscored": 0,
+          "predictions": 216,
+          "precision": 0.6157407407407407,
+          "recall": 0.83125,
+          "f1": 0.7074468085106382,
+          "tau": 0.99982
+        },
+        {
+          "tp": 130,
+          "fp": 81,
+          "fn": 30,
+          "tn": 119,
+          "unscored": 0,
+          "predictions": 211,
+          "precision": 0.6161137440758294,
+          "recall": 0.8125,
+          "f1": 0.7008086253369273,
+          "tau": 0.999842
+        },
+        {
+          "tp": 130,
+          "fp": 81,
+          "fn": 30,
+          "tn": 119,
+          "unscored": 0,
+          "predictions": 211,
+          "precision": 0.6161137440758294,
+          "recall": 0.8125,
+          "f1": 0.7008086253369273,
+          "tau": 0.99986
+        },
+        {
+          "tp": 127,
+          "fp": 67,
+          "fn": 33,
+          "tn": 133,
+          "unscored": 0,
+          "predictions": 194,
+          "precision": 0.654639175257732,
+          "recall": 0.79375,
+          "f1": 0.7175141242937852,
+          "tau": 0.999877
+        },
+        {
+          "tp": 127,
+          "fp": 67,
+          "fn": 33,
+          "tn": 133,
+          "unscored": 0,
+          "predictions": 194,
+          "precision": 0.654639175257732,
+          "recall": 0.79375,
+          "f1": 0.7175141242937852,
+          "tau": 0.999891
+        },
+        {
+          "tp": 115,
+          "fp": 60,
+          "fn": 45,
+          "tn": 140,
+          "unscored": 0,
+          "predictions": 175,
+          "precision": 0.6571428571428571,
+          "recall": 0.71875,
+          "f1": 0.6865671641791045,
+          "tau": 0.999904
+        },
+        {
+          "tp": 115,
+          "fp": 60,
+          "fn": 45,
+          "tn": 140,
+          "unscored": 0,
+          "predictions": 175,
+          "precision": 0.6571428571428571,
+          "recall": 0.71875,
+          "f1": 0.6865671641791045,
+          "tau": 0.999915
+        },
+        {
+          "tp": 107,
+          "fp": 56,
+          "fn": 53,
+          "tn": 144,
+          "unscored": 0,
+          "predictions": 163,
+          "precision": 0.656441717791411,
+          "recall": 0.66875,
+          "f1": 0.6625386996904025,
+          "tau": 0.999925
+        },
+        {
+          "tp": 80,
+          "fp": 35,
+          "fn": 80,
+          "tn": 165,
+          "unscored": 0,
+          "predictions": 115,
+          "precision": 0.6956521739130435,
+          "recall": 0.5,
+          "f1": 0.5818181818181818,
+          "tau": 0.999934
+        },
+        {
+          "tp": 70,
+          "fp": 30,
+          "fn": 90,
+          "tn": 170,
+          "unscored": 0,
+          "predictions": 100,
+          "precision": 0.7,
+          "recall": 0.4375,
+          "f1": 0.5384615384615384,
+          "tau": 0.999942
+        },
+        {
+          "tp": 52,
+          "fp": 20,
+          "fn": 108,
+          "tn": 180,
+          "unscored": 0,
+          "predictions": 72,
+          "precision": 0.7222222222222222,
+          "recall": 0.325,
+          "f1": 0.44827586206896547,
+          "tau": 0.999949
+        },
+        {
+          "tp": 36,
+          "fp": 14,
+          "fn": 124,
+          "tn": 186,
+          "unscored": 0,
+          "predictions": 50,
+          "precision": 0.72,
+          "recall": 0.225,
+          "f1": 0.34285714285714286,
+          "tau": 0.999955
+        },
+        {
+          "tp": 29,
+          "fp": 11,
+          "fn": 131,
+          "tn": 189,
+          "unscored": 0,
+          "predictions": 40,
+          "precision": 0.725,
+          "recall": 0.18125,
+          "f1": 0.29,
+          "tau": 0.99996
+        },
+        {
+          "tp": 25,
+          "fp": 11,
+          "fn": 135,
+          "tn": 189,
+          "unscored": 0,
+          "predictions": 36,
+          "precision": 0.6944444444444444,
+          "recall": 0.15625,
+          "f1": 0.25510204081632654,
+          "tau": 0.999965
+        },
+        {
+          "tp": 21,
+          "fp": 6,
+          "fn": 139,
+          "tn": 194,
+          "unscored": 0,
+          "predictions": 27,
+          "precision": 0.7777777777777778,
+          "recall": 0.13125,
+          "f1": 0.22459893048128346,
+          "tau": 0.999969
+        },
+        {
+          "tp": 21,
+          "fp": 6,
+          "fn": 139,
+          "tn": 194,
+          "unscored": 0,
+          "predictions": 27,
+          "precision": 0.7777777777777778,
+          "recall": 0.13125,
+          "f1": 0.22459893048128346,
+          "tau": 0.999972
+        },
+        {
+          "tp": 12,
+          "fp": 2,
+          "fn": 148,
+          "tn": 198,
+          "unscored": 0,
+          "predictions": 14,
+          "precision": 0.8571428571428571,
+          "recall": 0.075,
+          "f1": 0.13793103448275862,
+          "tau": 0.999976
+        },
+        {
+          "tp": 10,
+          "fp": 1,
+          "fn": 150,
+          "tn": 199,
+          "unscored": 0,
+          "predictions": 11,
+          "precision": 0.9090909090909091,
+          "recall": 0.0625,
+          "f1": 0.11695906432748537,
+          "tau": 0.999979
+        },
+        {
+          "tp": 10,
+          "fp": 1,
+          "fn": 150,
+          "tn": 199,
+          "unscored": 0,
+          "predictions": 11,
+          "precision": 0.9090909090909091,
+          "recall": 0.0625,
+          "f1": 0.11695906432748537,
+          "tau": 0.999981
+        },
+        {
+          "tp": 7,
+          "fp": 1,
+          "fn": 153,
+          "tn": 199,
+          "unscored": 0,
+          "predictions": 8,
+          "precision": 0.875,
+          "recall": 0.04375,
+          "f1": 0.08333333333333333,
+          "tau": 0.999983
+        },
+        {
+          "tp": 4,
+          "fp": 1,
+          "fn": 156,
+          "tn": 199,
+          "unscored": 0,
+          "predictions": 5,
+          "precision": 0.8,
+          "recall": 0.025,
+          "f1": 0.04848484848484849,
+          "tau": 0.999985
+        },
+        {
+          "tp": 2,
+          "fp": 0,
+          "fn": 158,
+          "tn": 200,
+          "unscored": 0,
+          "predictions": 2,
+          "precision": 1.0,
+          "recall": 0.0125,
+          "f1": 0.02469135802469136,
+          "tau": 0.999987
+        },
+        {
+          "tp": 1,
+          "fp": 0,
+          "fn": 159,
+          "tn": 200,
+          "unscored": 0,
+          "predictions": 1,
+          "precision": 1.0,
+          "recall": 0.00625,
+          "f1": 0.012422360248447204,
+          "tau": 0.999989
+        },
+        {
+          "tp": 1,
+          "fp": 0,
+          "fn": 159,
+          "tn": 200,
+          "unscored": 0,
+          "predictions": 1,
+          "precision": 1.0,
+          "recall": 0.00625,
+          "f1": 0.012422360248447204,
+          "tau": 0.999991
+        }
+      ]
+    },
+    {
+      "name": "val_forced",
+      "path": "results/lib/r0/preds_val_forced.jsonl",
+      "n": 360,
+      "argmax": {
+        "primary": {
+          "ad_f1": 0.7820895522388059,
+          "ad_acc": 0.7972222222222223,
+          "ati_acc": 0.60625,
+          "ati_macro_f1": 0.6568853965874205
+        },
+        "primary_label": "unweighted (gate convention)",
+        "weighted": {
+          "ad_f1": 0.4233346889091753,
+          "ad_acc": 0.783756585840289,
+          "ati_acc": 0.60625,
+          "ati_macro_f1": 0.6568853965874205
+        },
+        "weighted_label": "normal rows weighted by w = n_neg/n_pos (report only)",
+        "support": {
+          "tp": 131,
+          "fp": 44,
+          "fn": 29,
+          "tn": 156,
+          "positives": 160,
+          "negatives": 200,
+          "normal_weight": 7.452174
+        },
+        "per_type": {
+          "CPU": {
+            "precision": 0.7586206896551724,
+            "recall": 0.55,
+            "f1": 0.6376811594202898,
+            "support": 40.0
+          },
+          "MEMORY": {
+            "precision": 0.5227272727272727,
+            "recall": 0.575,
+            "f1": 0.5476190476190476,
+            "support": 40.0
+          },
+          "NETWORK": {
+            "precision": 0.925,
+            "recall": 0.925,
+            "f1": 0.925,
+            "support": 40.0
+          },
+          "DISK": {
+            "precision": 0.8333333333333334,
+            "recall": 0.375,
+            "f1": 0.5172413793103448,
+            "support": 40.0
+          }
+        },
+        "per_date": {
+          "2022-05-01": {
+            "n": 234,
+            "primary": {
+              "ad_f1": 0.5283018867924528,
+              "ad_acc": 0.7863247863247863,
+              "ati_acc": 0.5294117647058824,
+              "ati_macro_f1": 0.5549999999999999
+            }
+          },
+          "2022-05-03": {
+            "n": 30,
+            "primary": {
+              "ad_f1": 0.9090909090909091,
+              "ad_acc": 0.8333333333333334,
+              "ati_acc": 0.5666666666666667,
+              "ati_macro_f1": 0.5068131868131868
+            }
+          },
+          "2022-05-05": {
+            "n": 15,
+            "primary": {
+              "ad_f1": 0.9285714285714286,
+              "ad_acc": 0.8666666666666667,
+              "ati_acc": 0.7333333333333333,
+              "ati_macro_f1": 0.7511904761904762
+            }
+          },
+          "2022-05-07": {
+            "n": 43,
+            "primary": {
+              "ad_f1": 0.8831168831168831,
+              "ad_acc": 0.7906976744186046,
+              "ati_acc": 0.6976744186046512,
+              "ati_macro_f1": 0.7746417984189723
+            }
+          },
+          "2022-05-09": {
+            "n": 38,
+            "primary": {
+              "ad_f1": 0.898550724637681,
+              "ad_acc": 0.8157894736842105,
+              "ati_acc": 0.5526315789473685,
+              "ati_macro_f1": 0.6383587173060857
+            }
+          }
+        },
+        "normal_false_positives": 44,
+        "normal_count": 200,
+        "precision": 0.7485714285714286,
+        "recall": 0.81875,
+        "n": 360
+      },
+      "calibrated": {
+        "primary": {
+          "ad_f1": 0.7844311377245509,
+          "ad_acc": 0.8,
+          "ati_acc": 0.60625,
+          "ati_macro_f1": 0.6568853965874205
+        },
+        "primary_label": "unweighted (gate convention)",
+        "weighted": {
+          "ad_f1": 0.4284942234448416,
+          "ad_acc": 0.7882718650867032,
+          "ati_acc": 0.60625,
+          "ati_macro_f1": 0.6568853965874205
+        },
+        "weighted_label": "normal rows weighted by w = n_neg/n_pos (report only)",
+        "support": {
+          "tp": 131,
+          "fp": 43,
+          "fn": 29,
+          "tn": 157,
+          "positives": 160,
+          "negatives": 200,
+          "normal_weight": 7.452174
+        },
+        "per_type": {
+          "CPU": {
+            "precision": 0.7586206896551724,
+            "recall": 0.55,
+            "f1": 0.6376811594202898,
+            "support": 40.0
+          },
+          "MEMORY": {
+            "precision": 0.5227272727272727,
+            "recall": 0.575,
+            "f1": 0.5476190476190476,
+            "support": 40.0
+          },
+          "NETWORK": {
+            "precision": 0.925,
+            "recall": 0.925,
+            "f1": 0.925,
+            "support": 40.0
+          },
+          "DISK": {
+            "precision": 0.8333333333333334,
+            "recall": 0.375,
+            "f1": 0.5172413793103448,
+            "support": 40.0
+          }
+        },
+        "per_date": {
+          "2022-05-01": {
+            "n": 234,
+            "primary": {
+              "ad_f1": 0.5333333333333333,
+              "ad_acc": 0.7905982905982906,
+              "ati_acc": 0.5294117647058824,
+              "ati_macro_f1": 0.5549999999999999
+            }
+          },
+          "2022-05-03": {
+            "n": 30,
+            "primary": {
+              "ad_f1": 0.9090909090909091,
+              "ad_acc": 0.8333333333333334,
+              "ati_acc": 0.5666666666666667,
+              "ati_macro_f1": 0.5068131868131868
+            }
+          },
+          "2022-05-05": {
+            "n": 15,
+            "primary": {
+              "ad_f1": 0.9285714285714286,
+              "ad_acc": 0.8666666666666667,
+              "ati_acc": 0.7333333333333333,
+              "ati_macro_f1": 0.7511904761904762
+            }
+          },
+          "2022-05-07": {
+            "n": 43,
+            "primary": {
+              "ad_f1": 0.8831168831168831,
+              "ad_acc": 0.7906976744186046,
+              "ati_acc": 0.6976744186046512,
+              "ati_macro_f1": 0.7746417984189723
+            }
+          },
+          "2022-05-09": {
+            "n": 38,
+            "primary": {
+              "ad_f1": 0.898550724637681,
+              "ad_acc": 0.8157894736842105,
+              "ati_acc": 0.5526315789473685,
+              "ati_macro_f1": 0.6383587173060857
+            }
+          }
+        },
+        "normal_false_positives": 43,
+        "normal_count": 200,
+        "precision": 0.7528735632183908,
+        "recall": 0.81875,
+        "n": 360
+      },
+      "delta": {
+        "ad_f1": 0.0023415854857449236,
+        "ad_acc": 0.002777777777777768,
+        "ati_acc": 0.0,
+        "ati_macro_f1": 0.0
+      },
+      "argmax_point_at_tau": {
+        "tp": 131,
+        "fp": 44,
+        "fn": 29,
+        "tn": 156,
+        "unscored": 0,
+        "predictions": 175,
+        "precision": 0.7485714285714286,
+        "recall": 0.81875,
+        "f1": 0.7820895522388059
+      },
+      "calibrated_point": {
+        "tp": 131,
+        "fp": 43,
+        "fn": 29,
+        "tn": 157,
+        "unscored": 0,
+        "predictions": 174,
+        "precision": 0.7528735632183908,
+        "recall": 0.81875,
+        "f1": 0.7844311377245509
+      },
+      "normal_false_positives": 43,
+      "normal_count": 200,
+      "bootstrap": {
+        "n_samples": 360,
+        "draws": 1000,
+        "strata_counts": {
+          "NORMAL": 200,
+          "CPU": 40,
+          "MEMORY": 40,
+          "NETWORK": 40,
+          "DISK": 40
+        },
+        "per_metric": {
+          "ad_f1": {
+            "p_delta_positive": 0.625,
+            "mean_delta": 0.002304,
+            "ci95_low": 0.0,
+            "ci95_high": 0.007328,
+            "observed_delta": 0.002342
+          },
+          "ad_acc": {
+            "p_delta_positive": 0.625,
+            "mean_delta": 0.00275,
+            "ci95_low": 0.0,
+            "ci95_high": 0.008333,
+            "observed_delta": 0.002778
+          },
+          "ati_acc": {
+            "p_delta_positive": 0.0,
+            "mean_delta": 0.0,
+            "ci95_low": 0.0,
+            "ci95_high": 0.0,
+            "observed_delta": 0.0
+          },
+          "ati_macro_f1": {
+            "p_delta_positive": 0.0,
+            "mean_delta": 0.0,
+            "ci95_low": 0.0,
+            "ci95_high": 0.0,
+            "observed_delta": 0.0
+          }
+        },
+        "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+      },
+      "sweep": [
+        {
+          "tp": 160,
+          "fp": 200,
+          "fn": 0,
+          "tn": 0,
+          "unscored": 0,
+          "predictions": 360,
+          "precision": 0.4444444444444444,
+          "recall": 1.0,
+          "f1": 0.6153846153846153,
+          "tau": 0.0
+        },
+        {
+          "tp": 160,
+          "fp": 199,
+          "fn": 0,
+          "tn": 1,
+          "unscored": 0,
+          "predictions": 359,
+          "precision": 0.4456824512534819,
+          "recall": 1.0,
+          "f1": 0.6165703275529866,
+          "tau": 7e-06
+        },
+        {
+          "tp": 160,
+          "fp": 198,
+          "fn": 0,
+          "tn": 2,
+          "unscored": 0,
+          "predictions": 358,
+          "precision": 0.44692737430167595,
+          "recall": 1.0,
+          "f1": 0.6177606177606177,
+          "tau": 2.8e-05
+        },
+        {
+          "tp": 160,
+          "fp": 198,
+          "fn": 0,
+          "tn": 2,
+          "unscored": 0,
+          "predictions": 358,
+          "precision": 0.44692737430167595,
+          "recall": 1.0,
+          "f1": 0.6177606177606177,
+          "tau": 4.5e-05
+        },
+        {
+          "tp": 160,
+          "fp": 195,
+          "fn": 0,
+          "tn": 5,
+          "unscored": 0,
+          "predictions": 355,
+          "precision": 0.4507042253521127,
+          "recall": 1.0,
+          "f1": 0.6213592233009708,
+          "tau": 5.1e-05
+        },
+        {
+          "tp": 160,
+          "fp": 194,
+          "fn": 0,
+          "tn": 6,
+          "unscored": 0,
+          "predictions": 354,
+          "precision": 0.4519774011299435,
+          "recall": 1.0,
+          "f1": 0.622568093385214,
+          "tau": 6.6e-05
+        },
+        {
+          "tp": 160,
+          "fp": 192,
+          "fn": 0,
+          "tn": 8,
+          "unscored": 0,
+          "predictions": 352,
+          "precision": 0.45454545454545453,
+          "recall": 1.0,
+          "f1": 0.625,
+          "tau": 7.5e-05
+        },
+        {
+          "tp": 160,
+          "fp": 188,
+          "fn": 0,
+          "tn": 12,
+          "unscored": 0,
+          "predictions": 348,
+          "precision": 0.45977011494252873,
+          "recall": 1.0,
+          "f1": 0.6299212598425197,
+          "tau": 8.5e-05
+        },
+        {
+          "tp": 160,
+          "fp": 188,
+          "fn": 0,
+          "tn": 12,
+          "unscored": 0,
+          "predictions": 348,
+          "precision": 0.45977011494252873,
+          "recall": 1.0,
+          "f1": 0.6299212598425197,
+          "tau": 9.6e-05
+        },
+        {
+          "tp": 160,
+          "fp": 185,
+          "fn": 0,
+          "tn": 15,
+          "unscored": 0,
+          "predictions": 345,
+          "precision": 0.463768115942029,
+          "recall": 1.0,
+          "f1": 0.6336633663366337,
+          "tau": 0.000109
+        },
+        {
+          "tp": 160,
+          "fp": 185,
+          "fn": 0,
+          "tn": 15,
+          "unscored": 0,
+          "predictions": 345,
+          "precision": 0.463768115942029,
+          "recall": 1.0,
+          "f1": 0.6336633663366337,
+          "tau": 0.000123
+        },
+        {
+          "tp": 160,
+          "fp": 176,
+          "fn": 0,
+          "tn": 24,
+          "unscored": 0,
+          "predictions": 336,
+          "precision": 0.47619047619047616,
+          "recall": 1.0,
+          "f1": 0.6451612903225806,
+          "tau": 0.00014
+        },
+        {
+          "tp": 160,
+          "fp": 176,
+          "fn": 0,
+          "tn": 24,
+          "unscored": 0,
+          "predictions": 336,
+          "precision": 0.47619047619047616,
+          "recall": 1.0,
+          "f1": 0.6451612903225806,
+          "tau": 0.000158
+        },
+        {
+          "tp": 160,
+          "fp": 168,
+          "fn": 0,
+          "tn": 32,
+          "unscored": 0,
+          "predictions": 328,
+          "precision": 0.4878048780487805,
+          "recall": 1.0,
+          "f1": 0.6557377049180327,
+          "tau": 0.00018
+        },
+        {
+          "tp": 160,
+          "fp": 168,
+          "fn": 0,
+          "tn": 32,
+          "unscored": 0,
+          "predictions": 328,
+          "precision": 0.4878048780487805,
+          "recall": 1.0,
+          "f1": 0.6557377049180327,
+          "tau": 0.000203
+        },
+        {
+          "tp": 158,
+          "fp": 165,
+          "fn": 2,
+          "tn": 35,
+          "unscored": 0,
+          "predictions": 323,
+          "precision": 0.4891640866873065,
+          "recall": 0.9875,
+          "f1": 0.6542443064182194,
+          "tau": 0.000231
+        },
+        {
+          "tp": 158,
+          "fp": 165,
+          "fn": 2,
+          "tn": 35,
+          "unscored": 0,
+          "predictions": 323,
+          "precision": 0.4891640866873065,
+          "recall": 0.9875,
+          "f1": 0.6542443064182194,
+          "tau": 0.000261
+        },
+        {
+          "tp": 155,
+          "fp": 150,
+          "fn": 5,
+          "tn": 50,
+          "unscored": 0,
+          "predictions": 305,
+          "precision": 0.5081967213114754,
+          "recall": 0.96875,
+          "f1": 0.6666666666666667,
+          "tau": 0.000296
+        },
+        {
+          "tp": 155,
+          "fp": 150,
+          "fn": 5,
+          "tn": 50,
+          "unscored": 0,
+          "predictions": 305,
+          "precision": 0.5081967213114754,
+          "recall": 0.96875,
+          "f1": 0.6666666666666667,
+          "tau": 0.000335
+        },
+        {
+          "tp": 152,
+          "fp": 138,
+          "fn": 8,
+          "tn": 62,
+          "unscored": 0,
+          "predictions": 290,
+          "precision": 0.5241379310344828,
+          "recall": 0.95,
+          "f1": 0.6755555555555557,
+          "tau": 0.00038
+        },
+        {
+          "tp": 152,
+          "fp": 130,
+          "fn": 8,
+          "tn": 70,
+          "unscored": 0,
+          "predictions": 282,
+          "precision": 0.5390070921985816,
+          "recall": 0.95,
+          "f1": 0.6877828054298641,
+          "tau": 0.000431
+        },
+        {
+          "tp": 151,
+          "fp": 123,
+          "fn": 9,
+          "tn": 77,
+          "unscored": 0,
+          "predictions": 274,
+          "precision": 0.551094890510949,
+          "recall": 0.94375,
+          "f1": 0.695852534562212,
+          "tau": 0.000488
+        },
+        {
+          "tp": 148,
+          "fp": 118,
+          "fn": 12,
+          "tn": 82,
+          "unscored": 0,
+          "predictions": 266,
+          "precision": 0.556390977443609,
+          "recall": 0.925,
+          "f1": 0.6948356807511737,
+          "tau": 0.000553
+        },
+        {
+          "tp": 148,
+          "fp": 118,
+          "fn": 12,
+          "tn": 82,
+          "unscored": 0,
+          "predictions": 266,
+          "precision": 0.556390977443609,
+          "recall": 0.925,
+          "f1": 0.6948356807511737,
+          "tau": 0.000626
+        },
+        {
+          "tp": 146,
+          "fp": 105,
+          "fn": 14,
+          "tn": 95,
+          "unscored": 0,
+          "predictions": 251,
+          "precision": 0.5816733067729084,
+          "recall": 0.9125,
+          "f1": 0.7104622871046229,
+          "tau": 0.00071
+        },
+        {
+          "tp": 146,
+          "fp": 105,
+          "fn": 14,
+          "tn": 95,
+          "unscored": 0,
+          "predictions": 251,
+          "precision": 0.5816733067729084,
+          "recall": 0.9125,
+          "f1": 0.7104622871046229,
+          "tau": 0.000804
+        },
+        {
+          "tp": 146,
+          "fp": 99,
+          "fn": 14,
+          "tn": 101,
+          "unscored": 0,
+          "predictions": 245,
+          "precision": 0.5959183673469388,
+          "recall": 0.9125,
+          "f1": 0.7209876543209877,
+          "tau": 0.000911
+        },
+        {
+          "tp": 145,
+          "fp": 90,
+          "fn": 15,
+          "tn": 110,
+          "unscored": 0,
+          "predictions": 235,
+          "precision": 0.6170212765957447,
+          "recall": 0.90625,
+          "f1": 0.7341772151898734,
+          "tau": 0.001032
+        },
+        {
+          "tp": 143,
+          "fp": 82,
+          "fn": 17,
+          "tn": 118,
+          "unscored": 0,
+          "predictions": 225,
+          "precision": 0.6355555555555555,
+          "recall": 0.89375,
+          "f1": 0.7428571428571428,
+          "tau": 0.00117
+        },
+        {
+          "tp": 143,
+          "fp": 82,
+          "fn": 17,
+          "tn": 118,
+          "unscored": 0,
+          "predictions": 225,
+          "precision": 0.6355555555555555,
+          "recall": 0.89375,
+          "f1": 0.7428571428571428,
+          "tau": 0.001325
+        },
+        {
+          "tp": 141,
+          "fp": 78,
+          "fn": 19,
+          "tn": 122,
+          "unscored": 0,
+          "predictions": 219,
+          "precision": 0.6438356164383562,
+          "recall": 0.88125,
+          "f1": 0.7440633245382586,
+          "tau": 0.001501
+        },
+        {
+          "tp": 139,
+          "fp": 70,
+          "fn": 21,
+          "tn": 130,
+          "unscored": 0,
+          "predictions": 209,
+          "precision": 0.6650717703349283,
+          "recall": 0.86875,
+          "f1": 0.7533875338753387,
+          "tau": 0.001701
+        },
+        {
+          "tp": 138,
+          "fp": 68,
+          "fn": 22,
+          "tn": 132,
+          "unscored": 0,
+          "predictions": 206,
+          "precision": 0.6699029126213593,
+          "recall": 0.8625,
+          "f1": 0.7540983606557378,
+          "tau": 0.001927
+        },
+        {
+          "tp": 137,
+          "fp": 64,
+          "fn": 23,
+          "tn": 136,
+          "unscored": 0,
+          "predictions": 201,
+          "precision": 0.681592039800995,
+          "recall": 0.85625,
+          "f1": 0.7590027700831025,
+          "tau": 0.002183
+        },
+        {
+          "tp": 136,
+          "fp": 60,
+          "fn": 24,
+          "tn": 140,
+          "unscored": 0,
+          "predictions": 196,
+          "precision": 0.6938775510204082,
+          "recall": 0.85,
+          "f1": 0.7640449438202247,
+          "tau": 0.002473
+        },
+        {
+          "tp": 134,
+          "fp": 58,
+          "fn": 26,
+          "tn": 142,
+          "unscored": 0,
+          "predictions": 192,
+          "precision": 0.6979166666666666,
+          "recall": 0.8375,
+          "f1": 0.7613636363636364,
+          "tau": 0.002801
+        },
+        {
+          "tp": 134,
+          "fp": 57,
+          "fn": 26,
+          "tn": 143,
+          "unscored": 0,
+          "predictions": 191,
+          "precision": 0.7015706806282722,
+          "recall": 0.8375,
+          "f1": 0.7635327635327636,
+          "tau": 0.003173
+        },
+        {
+          "tp": 134,
+          "fp": 53,
+          "fn": 26,
+          "tn": 147,
+          "unscored": 0,
+          "predictions": 187,
+          "precision": 0.7165775401069518,
+          "recall": 0.8375,
+          "f1": 0.7723342939481267,
+          "tau": 0.003594
+        },
+        {
+          "tp": 134,
+          "fp": 53,
+          "fn": 26,
+          "tn": 147,
+          "unscored": 0,
+          "predictions": 187,
+          "precision": 0.7165775401069518,
+          "recall": 0.8375,
+          "f1": 0.7723342939481267,
+          "tau": 0.00407
+        },
+        {
+          "tp": 134,
+          "fp": 50,
+          "fn": 26,
+          "tn": 150,
+          "unscored": 0,
+          "predictions": 184,
+          "precision": 0.7282608695652174,
+          "recall": 0.8375,
+          "f1": 0.7790697674418605,
+          "tau": 0.00461
+        },
+        {
+          "tp": 134,
+          "fp": 50,
+          "fn": 26,
+          "tn": 150,
+          "unscored": 0,
+          "predictions": 184,
+          "precision": 0.7282608695652174,
+          "recall": 0.8375,
+          "f1": 0.7790697674418605,
+          "tau": 0.00522
+        },
+        {
+          "tp": 134,
+          "fp": 49,
+          "fn": 26,
+          "tn": 151,
+          "unscored": 0,
+          "predictions": 183,
+          "precision": 0.73224043715847,
+          "recall": 0.8375,
+          "f1": 0.7813411078717201,
+          "tau": 0.005911
+        },
+        {
+          "tp": 134,
+          "fp": 48,
+          "fn": 26,
+          "tn": 152,
+          "unscored": 0,
+          "predictions": 182,
+          "precision": 0.7362637362637363,
+          "recall": 0.8375,
+          "f1": 0.7836257309941521,
+          "tau": 0.007577
+        },
+        {
+          "tp": 133,
+          "fp": 47,
+          "fn": 27,
+          "tn": 153,
+          "unscored": 0,
+          "predictions": 180,
+          "precision": 0.7388888888888889,
+          "recall": 0.83125,
+          "f1": 0.7823529411764707,
+          "tau": 0.008577
+        },
+        {
+          "tp": 131,
+          "fp": 46,
+          "fn": 29,
+          "tn": 154,
+          "unscored": 0,
+          "predictions": 177,
+          "precision": 0.7401129943502824,
+          "recall": 0.81875,
+          "f1": 0.7774480712166171,
+          "tau": 0.010987
+        },
+        {
+          "tp": 131,
+          "fp": 46,
+          "fn": 29,
+          "tn": 154,
+          "unscored": 0,
+          "predictions": 177,
+          "precision": 0.7401129943502824,
+          "recall": 0.81875,
+          "f1": 0.7774480712166171,
+          "tau": 0.015906
+        },
+        {
+          "tp": 131,
+          "fp": 45,
+          "fn": 29,
+          "tn": 155,
+          "unscored": 0,
+          "predictions": 176,
+          "precision": 0.7443181818181818,
+          "recall": 0.81875,
+          "f1": 0.7797619047619048,
+          "tau": 0.022977
+        },
+        {
+          "tp": 131,
+          "fp": 44,
+          "fn": 29,
+          "tn": 156,
+          "unscored": 0,
+          "predictions": 175,
+          "precision": 0.7485714285714286,
+          "recall": 0.81875,
+          "f1": 0.7820895522388059,
+          "tau": 0.053403
+        },
+        {
+          "tp": 131,
+          "fp": 43,
+          "fn": 29,
+          "tn": 157,
+          "unscored": 0,
+          "predictions": 174,
+          "precision": 0.7528735632183908,
+          "recall": 0.81875,
+          "f1": 0.7844311377245509,
+          "tau": 0.997817
+        },
+        {
+          "tp": 130,
+          "fp": 43,
+          "fn": 30,
+          "tn": 157,
+          "unscored": 0,
+          "predictions": 173,
+          "precision": 0.7514450867052023,
+          "recall": 0.8125,
+          "f1": 0.7807807807807807,
+          "tau": 0.99982
+        },
+        {
+          "tp": 128,
+          "fp": 43,
+          "fn": 32,
+          "tn": 157,
+          "unscored": 0,
+          "predictions": 171,
+          "precision": 0.7485380116959064,
+          "recall": 0.8,
+          "f1": 0.7734138972809668,
+          "tau": 0.99986
+        },
+        {
+          "tp": 126,
+          "fp": 42,
+          "fn": 34,
+          "tn": 158,
+          "unscored": 0,
+          "predictions": 168,
+          "precision": 0.75,
+          "recall": 0.7875,
+          "f1": 0.7682926829268292,
+          "tau": 0.999877
+        },
+        {
+          "tp": 126,
+          "fp": 42,
+          "fn": 34,
+          "tn": 158,
+          "unscored": 0,
+          "predictions": 168,
+          "precision": 0.75,
+          "recall": 0.7875,
+          "f1": 0.7682926829268292,
+          "tau": 0.999891
+        },
+        {
+          "tp": 123,
+          "fp": 39,
+          "fn": 37,
+          "tn": 161,
+          "unscored": 0,
+          "predictions": 162,
+          "precision": 0.7592592592592593,
+          "recall": 0.76875,
+          "f1": 0.7639751552795032,
+          "tau": 0.999904
+        },
+        {
+          "tp": 123,
+          "fp": 39,
+          "fn": 37,
+          "tn": 161,
+          "unscored": 0,
+          "predictions": 162,
+          "precision": 0.7592592592592593,
+          "recall": 0.76875,
+          "f1": 0.7639751552795032,
+          "tau": 0.999915
+        },
+        {
+          "tp": 120,
+          "fp": 39,
+          "fn": 40,
+          "tn": 161,
+          "unscored": 0,
+          "predictions": 159,
+          "precision": 0.7547169811320755,
+          "recall": 0.75,
+          "f1": 0.7523510971786835,
+          "tau": 0.999925
+        },
+        {
+          "tp": 109,
+          "fp": 32,
+          "fn": 51,
+          "tn": 168,
+          "unscored": 0,
+          "predictions": 141,
+          "precision": 0.7730496453900709,
+          "recall": 0.68125,
+          "f1": 0.7242524916943521,
+          "tau": 0.999934
+        },
+        {
+          "tp": 99,
+          "fp": 27,
+          "fn": 61,
+          "tn": 173,
+          "unscored": 0,
+          "predictions": 126,
+          "precision": 0.7857142857142857,
+          "recall": 0.61875,
+          "f1": 0.6923076923076923,
+          "tau": 0.999942
+        },
+        {
+          "tp": 93,
+          "fp": 24,
+          "fn": 67,
+          "tn": 176,
+          "unscored": 0,
+          "predictions": 117,
+          "precision": 0.7948717948717948,
+          "recall": 0.58125,
+          "f1": 0.6714801444043321,
+          "tau": 0.999949
+        },
+        {
+          "tp": 80,
+          "fp": 17,
+          "fn": 80,
+          "tn": 183,
+          "unscored": 0,
+          "predictions": 97,
+          "precision": 0.8247422680412371,
+          "recall": 0.5,
+          "f1": 0.622568093385214,
+          "tau": 0.999955
+        },
+        {
+          "tp": 65,
+          "fp": 16,
+          "fn": 95,
+          "tn": 184,
+          "unscored": 0,
+          "predictions": 81,
+          "precision": 0.8024691358024691,
+          "recall": 0.40625,
+          "f1": 0.5394190871369294,
+          "tau": 0.99996
+        },
+        {
+          "tp": 48,
+          "fp": 14,
+          "fn": 112,
+          "tn": 186,
+          "unscored": 0,
+          "predictions": 62,
+          "precision": 0.7741935483870968,
+          "recall": 0.3,
+          "f1": 0.4324324324324324,
+          "tau": 0.999965
+        },
+        {
+          "tp": 39,
+          "fp": 9,
+          "fn": 121,
+          "tn": 191,
+          "unscored": 0,
+          "predictions": 48,
+          "precision": 0.8125,
+          "recall": 0.24375,
+          "f1": 0.375,
+          "tau": 0.999969
+        },
+        {
+          "tp": 39,
+          "fp": 9,
+          "fn": 121,
+          "tn": 191,
+          "unscored": 0,
+          "predictions": 48,
+          "precision": 0.8125,
+          "recall": 0.24375,
+          "f1": 0.375,
+          "tau": 0.999972
+        },
+        {
+          "tp": 25,
+          "fp": 3,
+          "fn": 135,
+          "tn": 197,
+          "unscored": 0,
+          "predictions": 28,
+          "precision": 0.8928571428571429,
+          "recall": 0.15625,
+          "f1": 0.2659574468085107,
+          "tau": 0.999976
+        },
+        {
+          "tp": 16,
+          "fp": 2,
+          "fn": 144,
+          "tn": 198,
+          "unscored": 0,
+          "predictions": 18,
+          "precision": 0.8888888888888888,
+          "recall": 0.1,
+          "f1": 0.17977528089887643,
+          "tau": 0.999979
+        },
+        {
+          "tp": 16,
+          "fp": 2,
+          "fn": 144,
+          "tn": 198,
+          "unscored": 0,
+          "predictions": 18,
+          "precision": 0.8888888888888888,
+          "recall": 0.1,
+          "f1": 0.17977528089887643,
+          "tau": 0.999981
+        },
+        {
+          "tp": 12,
+          "fp": 2,
+          "fn": 148,
+          "tn": 198,
+          "unscored": 0,
+          "predictions": 14,
+          "precision": 0.8571428571428571,
+          "recall": 0.075,
+          "f1": 0.13793103448275862,
+          "tau": 0.999983
+        },
+        {
+          "tp": 8,
+          "fp": 0,
+          "fn": 152,
+          "tn": 200,
+          "unscored": 0,
+          "predictions": 8,
+          "precision": 1.0,
+          "recall": 0.05,
+          "f1": 0.09523809523809523,
+          "tau": 0.999985
+        },
+        {
+          "tp": 3,
+          "fp": 0,
+          "fn": 157,
+          "tn": 200,
+          "unscored": 0,
+          "predictions": 3,
+          "precision": 1.0,
+          "recall": 0.01875,
+          "f1": 0.03680981595092024,
+          "tau": 0.999987
+        },
+        {
+          "tp": 2,
+          "fp": 0,
+          "fn": 158,
+          "tn": 200,
+          "unscored": 0,
+          "predictions": 2,
+          "precision": 1.0,
+          "recall": 0.0125,
+          "f1": 0.02469135802469136,
+          "tau": 0.99999
+        },
+        {
+          "tp": 2,
+          "fp": 0,
+          "fn": 158,
+          "tn": 200,
+          "unscored": 0,
+          "predictions": 2,
+          "precision": 1.0,
+          "recall": 0.0125,
+          "f1": 0.02469135802469136,
+          "tau": 0.999991
+        }
+      ]
+    }
+  ]
+}

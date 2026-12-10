@@ -1,0 +1,464 @@
+{
+  "split": "val",
+  "variants": {
+    "baseline": {
+      "self": {
+        "primary": {
+          "ad_f1": 0.71875,
+          "ad_acc": 0.7,
+          "ati_acc": 0.55625,
+          "ati_macro_f1": 0.572586333224631
+        },
+        "precision": 0.6160714285714286,
+        "recall": 0.8625,
+        "normal_false_positives": 86,
+        "select_agreement": {
+          "n": 358,
+          "agree": 1,
+          "rate": 0.0028,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 8215.8,
+        "source": "results/lib/r0/metrics_val_self.json"
+      },
+      "forced": {
+        "primary": {
+          "ad_f1": 0.7820895522388059,
+          "ad_acc": 0.7972222222222223,
+          "ati_acc": 0.60625,
+          "ati_macro_f1": 0.6568853965874205
+        },
+        "precision": 0.7485714285714286,
+        "recall": 0.81875,
+        "normal_false_positives": 44,
+        "select_agreement": {
+          "n": 358,
+          "agree": 358,
+          "rate": 1.0,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 8229.9,
+        "source": "results/lib/r0/metrics_val_forced.json"
+      }
+    },
+    "system": {
+      "self": {
+        "primary": {
+          "ad_f1": 0.7594202898550725,
+          "ad_acc": 0.7694444444444445,
+          "ati_acc": 0.5875,
+          "ati_macro_f1": 0.6529611263421188
+        },
+        "precision": 0.7081081081081081,
+        "recall": 0.81875,
+        "normal_false_positives": 54,
+        "select_agreement": {
+          "n": 358,
+          "agree": 0,
+          "rate": 0.0,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 8248.5,
+        "source": "results/lib/r0/metrics_val_self_system.json",
+        "bootstrap_vs_baseline": {
+          "n_samples": 360,
+          "draws": 1000,
+          "strata_counts": {
+            "NORMAL": 200,
+            "CPU": 40,
+            "MEMORY": 40,
+            "NETWORK": 40,
+            "DISK": 40
+          },
+          "per_metric": {
+            "ad_f1": {
+              "p_delta_positive": 0.933,
+              "mean_delta": 0.040257,
+              "ci95_low": -0.012313,
+              "ci95_high": 0.090227,
+              "observed_delta": 0.04067
+            },
+            "ad_acc": {
+              "p_delta_positive": 0.991,
+              "mean_delta": 0.068692,
+              "ci95_low": 0.016667,
+              "ci95_high": 0.122222,
+              "observed_delta": 0.069444
+            },
+            "ati_acc": {
+              "p_delta_positive": 0.71,
+              "mean_delta": 0.030713,
+              "ci95_low": -0.0625,
+              "ci95_high": 0.125,
+              "observed_delta": 0.03125
+            },
+            "ati_macro_f1": {
+              "p_delta_positive": 0.967,
+              "mean_delta": 0.07983,
+              "ci95_low": -0.00378,
+              "ci95_high": 0.169646,
+              "observed_delta": 0.080375
+            }
+          },
+          "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+        }
+      },
+      "forced": {
+        "primary": {
+          "ad_f1": 0.7941176470588235,
+          "ad_acc": 0.8055555555555556,
+          "ati_acc": 0.6625,
+          "ati_macro_f1": 0.7178102319832925
+        },
+        "precision": 0.75,
+        "recall": 0.84375,
+        "normal_false_positives": 45,
+        "select_agreement": {
+          "n": 358,
+          "agree": 358,
+          "rate": 1.0,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 8262.7,
+        "source": "results/lib/r0/metrics_val_forced_system.json",
+        "bootstrap_vs_baseline": {
+          "n_samples": 360,
+          "draws": 1000,
+          "strata_counts": {
+            "NORMAL": 200,
+            "CPU": 40,
+            "MEMORY": 40,
+            "NETWORK": 40,
+            "DISK": 40
+          },
+          "per_metric": {
+            "ad_f1": {
+              "p_delta_positive": 0.717,
+              "mean_delta": 0.013384,
+              "ci95_low": -0.027395,
+              "ci95_high": 0.056994,
+              "observed_delta": 0.012028
+            },
+            "ad_acc": {
+              "p_delta_positive": 0.645,
+              "mean_delta": 0.009753,
+              "ci95_low": -0.030556,
+              "ci95_high": 0.052778,
+              "observed_delta": 0.008333
+            },
+            "ati_acc": {
+              "p_delta_positive": 0.959,
+              "mean_delta": 0.057212,
+              "ci95_low": -0.00625,
+              "ci95_high": 0.125,
+              "observed_delta": 0.05625
+            },
+            "ati_macro_f1": {
+              "p_delta_positive": 0.972,
+              "mean_delta": 0.062057,
+              "ci95_low": -0.000627,
+              "ci95_high": 0.130617,
+              "observed_delta": 0.060925
+            }
+          },
+          "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+        }
+      }
+    },
+    "top2": {
+      "self": {
+        "primary": {
+          "ad_f1": 0.7427055702917772,
+          "ad_acc": 0.7305555555555555,
+          "ati_acc": 0.65,
+          "ati_macro_f1": 0.6806595616536086
+        },
+        "precision": 0.6451612903225806,
+        "recall": 0.875,
+        "normal_false_positives": 77,
+        "select_agreement": {
+          "n": 358,
+          "agree": 144,
+          "rate": 0.4022,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 7788.8,
+        "source": "results/lib/r0/metrics_val_self_top2.json",
+        "bootstrap_vs_baseline": {
+          "n_samples": 360,
+          "draws": 1000,
+          "strata_counts": {
+            "NORMAL": 200,
+            "CPU": 40,
+            "MEMORY": 40,
+            "NETWORK": 40,
+            "DISK": 40
+          },
+          "per_metric": {
+            "ad_f1": {
+              "p_delta_positive": 0.82,
+              "mean_delta": 0.023251,
+              "ci95_low": -0.026485,
+              "ci95_high": 0.075802,
+              "observed_delta": 0.023956
+            },
+            "ad_acc": {
+              "p_delta_positive": 0.826,
+              "mean_delta": 0.029256,
+              "ci95_low": -0.027778,
+              "ci95_high": 0.088889,
+              "observed_delta": 0.030556
+            },
+            "ati_acc": {
+              "p_delta_positive": 0.985,
+              "mean_delta": 0.094625,
+              "ci95_low": 0.01875,
+              "ci95_high": 0.175,
+              "observed_delta": 0.09375
+            },
+            "ati_macro_f1": {
+              "p_delta_positive": 0.998,
+              "mean_delta": 0.109655,
+              "ci95_low": 0.032265,
+              "ci95_high": 0.185429,
+              "observed_delta": 0.108073
+            }
+          },
+          "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+        }
+      },
+      "forced": {
+        "primary": {
+          "ad_f1": 0.7953216374269005,
+          "ad_acc": 0.8055555555555556,
+          "ati_acc": 0.63125,
+          "ati_macro_f1": 0.6707171998176917
+        },
+        "precision": 0.7472527472527473,
+        "recall": 0.85,
+        "normal_false_positives": 46,
+        "select_agreement": {
+          "n": 358,
+          "agree": 358,
+          "rate": 1.0,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 7803.0,
+        "source": "results/lib/r0/metrics_val_forced_top2.json",
+        "bootstrap_vs_baseline": {
+          "n_samples": 360,
+          "draws": 1000,
+          "strata_counts": {
+            "NORMAL": 200,
+            "CPU": 40,
+            "MEMORY": 40,
+            "NETWORK": 40,
+            "DISK": 40
+          },
+          "per_metric": {
+            "ad_f1": {
+              "p_delta_positive": 0.731,
+              "mean_delta": 0.013831,
+              "ci95_low": -0.028936,
+              "ci95_high": 0.057069,
+              "observed_delta": 0.013232
+            },
+            "ad_acc": {
+              "p_delta_positive": 0.614,
+              "mean_delta": 0.008944,
+              "ci95_low": -0.030556,
+              "ci95_high": 0.05,
+              "observed_delta": 0.008333
+            },
+            "ati_acc": {
+              "p_delta_positive": 0.755,
+              "mean_delta": 0.023031,
+              "ci95_low": -0.05,
+              "ci95_high": 0.08125,
+              "observed_delta": 0.025
+            },
+            "ati_macro_f1": {
+              "p_delta_positive": 0.643,
+              "mean_delta": 0.012004,
+              "ci95_low": -0.058887,
+              "ci95_high": 0.075072,
+              "observed_delta": 0.013832
+            }
+          },
+          "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+        }
+      }
+    },
+    "top4": {
+      "self": {
+        "primary": {
+          "ad_f1": 0.7430025445292621,
+          "ad_acc": 0.7194444444444444,
+          "ati_acc": 0.625,
+          "ati_macro_f1": 0.6229480396147064
+        },
+        "precision": 0.6266094420600858,
+        "recall": 0.9125,
+        "normal_false_positives": 87,
+        "select_agreement": {
+          "n": 358,
+          "agree": 22,
+          "rate": 0.0615,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 7967.7,
+        "source": "results/lib/r0/metrics_val_self_top4.json",
+        "bootstrap_vs_baseline": {
+          "n_samples": 360,
+          "draws": 1000,
+          "strata_counts": {
+            "NORMAL": 200,
+            "CPU": 40,
+            "MEMORY": 40,
+            "NETWORK": 40,
+            "DISK": 40
+          },
+          "per_metric": {
+            "ad_f1": {
+              "p_delta_positive": 0.843,
+              "mean_delta": 0.024282,
+              "ci95_low": -0.025004,
+              "ci95_high": 0.072903,
+              "observed_delta": 0.024253
+            },
+            "ad_acc": {
+              "p_delta_positive": 0.726,
+              "mean_delta": 0.018814,
+              "ci95_low": -0.038889,
+              "ci95_high": 0.075,
+              "observed_delta": 0.019444
+            },
+            "ati_acc": {
+              "p_delta_positive": 0.955,
+              "mean_delta": 0.069188,
+              "ci95_low": -0.00625,
+              "ci95_high": 0.14375,
+              "observed_delta": 0.06875
+            },
+            "ati_macro_f1": {
+              "p_delta_positive": 0.919,
+              "mean_delta": 0.051228,
+              "ci95_low": -0.02439,
+              "ci95_high": 0.127378,
+              "observed_delta": 0.050362
+            }
+          },
+          "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+        }
+      },
+      "forced": {
+        "primary": {
+          "ad_f1": 0.7880597014925375,
+          "ad_acc": 0.8027777777777778,
+          "ati_acc": 0.63125,
+          "ati_macro_f1": 0.690007417730624
+        },
+        "precision": 0.7542857142857143,
+        "recall": 0.825,
+        "normal_false_positives": 43,
+        "select_agreement": {
+          "n": 358,
+          "agree": 358,
+          "rate": 1.0,
+          "missing_select": 0,
+          "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+        },
+        "prompt_tokens_mean_estimate": 7981.9,
+        "source": "results/lib/r0/metrics_val_forced_top4.json",
+        "bootstrap_vs_baseline": {
+          "n_samples": 360,
+          "draws": 1000,
+          "strata_counts": {
+            "NORMAL": 200,
+            "CPU": 40,
+            "MEMORY": 40,
+            "NETWORK": 40,
+            "DISK": 40
+          },
+          "per_metric": {
+            "ad_f1": {
+              "p_delta_positive": 0.609,
+              "mean_delta": 0.006373,
+              "ci95_low": -0.035053,
+              "ci95_high": 0.04958,
+              "observed_delta": 0.00597
+            },
+            "ad_acc": {
+              "p_delta_positive": 0.583,
+              "mean_delta": 0.006178,
+              "ci95_low": -0.036111,
+              "ci95_high": 0.047222,
+              "observed_delta": 0.005556
+            },
+            "ati_acc": {
+              "p_delta_positive": 0.708,
+              "mean_delta": 0.022406,
+              "ci95_low": -0.04375,
+              "ci95_high": 0.09375,
+              "observed_delta": 0.025
+            },
+            "ati_macro_f1": {
+              "p_delta_positive": 0.782,
+              "mean_delta": 0.030325,
+              "ci95_low": -0.047075,
+              "ci95_high": 0.106733,
+              "observed_delta": 0.033122
+            }
+          },
+          "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+        }
+      }
+    }
+  },
+  "two_call": {
+    "split": "val",
+    "model": "checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0/checkpoint-114-merged",
+    "policy": "stage 1 self [Select] -> stage 2 forced with the model's choice",
+    "stage1": {
+      "ad_f1": 0.7220779220779221,
+      "ad_acc": 0.7027777777777777,
+      "ati_acc": 0.5875,
+      "ati_macro_f1": 0.6028531036582714
+    },
+    "stage2": {
+      "ad_f1": 0.7674418604651162,
+      "ad_acc": 0.7777777777777778,
+      "ati_acc": 0.575,
+      "ati_macro_f1": 0.6036898449081993
+    },
+    "delta_stage2_minus_stage1": {
+      "ad_f1": 0.0453639383871941,
+      "ad_acc": 0.07500000000000007,
+      "ati_acc": -0.012500000000000067,
+      "ati_macro_f1": 0.0008367412499279414
+    },
+    "selection": {
+      "n": 358,
+      "model": 358,
+      "router_fallback": 0,
+      "agreement_with_router": 0.0028
+    },
+    "class_prob_recorded": {
+      "recorded": 360,
+      "n": 360
+    },
+    "artifacts": {
+      "stage1_metrics": "metrics_val_self_two_call_stage1.json",
+      "stage2_metrics": "metrics_val_forced_two_call.json",
+      "selections": "results/lib/r0/two_call_selections_val.jsonl"
+    }
+  },
+  "note": "labels are used only to compute these numbers; the threshold and variant choice are not fitted here"
+}

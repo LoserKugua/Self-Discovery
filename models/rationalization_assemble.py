@@ -32,6 +32,13 @@ EXPECTED_AD_SECTIONS = (
 EXPECTED_FULL_SECTIONS = EXPECTED_AD_SECTIONS + (
     ("4", "anomaly type identification"),
 )
+# The library S4 target has its own section numbering and carries the [Select]/step
+# lines inside a <think> block. It is not the AD/full rationalization shape.
+EXPECTED_LIB_SECTIONS = (
+    ("1", "explanation"),
+    ("2", "anomaly detection"),
+    ("3", "anomaly type identification"),
+)
 
 
 def _read_jsonl(path: Path) -> Iterator[Tuple[int, Dict[str, Any]]]:
@@ -57,10 +64,54 @@ def _strip_teacher_thinking(output: Any) -> str:
     return text.strip()
 
 
+def _split_lib_output(
+    text: str, line_no: int
+) -> Tuple[str, str, str, Optional[str]]:
+    """Split a library-format target: <think> plus sections 1/2/3."""
+    think_match = re.search(r"(?is)<think>(.*?)</think>", text)
+    reasoning = think_match.group(1).strip() if think_match else ""
+    body = text[think_match.end():] if think_match else text
+
+    matches = list(SECTION_PATTERN.finditer(body))
+    actual_sections = tuple(
+        (match.group(1), re.sub(r"\s+", " ", match.group(2)).lower())
+        for match in matches
+    )
+    if actual_sections != EXPECTED_LIB_SECTIONS:
+        raise ValueError(
+            f"Line {line_no}: invalid library sections: {actual_sections}; "
+            f"expected {EXPECTED_LIB_SECTIONS}."
+        )
+    contents: Dict[str, str] = {}
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(body)
+        contents[match.group(1)] = body[match.end():end].strip()
+    explanation = contents["1"]
+    detection = contents["2"]
+    anomaly_type = contents["3"]
+    if not explanation:
+        raise ValueError(f"Line {line_no}: empty Explanation section.")
+
+    class_matches = list(CLASS_PATTERN.finditer(detection))
+    if len(class_matches) != 1 or detection != class_matches[0].group(0).strip():
+        raise ValueError(
+            f"Line {line_no}: Anomaly Detection must contain exactly one valid class tag."
+        )
+    type_matches = list(TYPE_PATTERN.finditer(anomaly_type))
+    if len(type_matches) != 1 or anomaly_type != type_matches[0].group(0).strip():
+        raise ValueError(
+            f"Line {line_no}: Anomaly Type Identification must contain "
+            "exactly one valid type tag."
+        )
+    return reasoning, explanation, detection, anomaly_type
+
+
 def _split_rationalization_output_with_type(
     output: Any, line_no: int, prompt_mode: str = "full"
 ) -> Tuple[str, str, str, Optional[str]]:
-    """Validate and split an AD, full, or free-form rationalization."""
+    """Validate and split an AD, full, free-form, or library rationalization."""
+    if prompt_mode == "lib":
+        return _split_lib_output("" if output is None else str(output), line_no)
     text = _strip_teacher_thinking(output)
     matches = list(SECTION_PATTERN.finditer(text))
     actual_sections = tuple(
@@ -245,7 +296,7 @@ def parse_args() -> argparse.Namespace:
             "Assemble rationalization messages, then expand their TS placeholders."
         )
     )
-    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--input", type=Path, default=None)
     parser.add_argument("--messages-output", type=Path)
     parser.add_argument(
         "--text-output",
@@ -254,9 +305,14 @@ def parse_args() -> argparse.Namespace:
         type=Path,
     )
     parser.add_argument(
-        "--prompt-mode", choices=("ad", "full", "free"), default="ad"
+        "--prompt-mode", choices=("ad", "full", "free", "lib"), default="ad"
     )
+    parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
+    if args.selftest:
+        return args
+    if args.input is None:
+        parser.error("--input is required unless --selftest is given")
     if args.messages_output is None:
         args.messages_output = args.input.with_name(
             f"{args.input.stem}_messages.jsonl"
@@ -268,8 +324,38 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+def selftest() -> int:
+    sample = (
+        "<think>\n[Select] primary S1 (why: resource first); fallback G\n"
+        "[S1.1] [M01] cpu rises above baseline\n</think>\n\n"
+        "**1. Explanation:**\n[M01] is the decisive deviation.\n\n"
+        "**2. Anomaly Detection:**\n"
+        "<class>A. The window contains a supported anomaly.</class>\n\n"
+        "**3. Anomaly Type Identification:**\n<type>CPU</type>"
+    )
+    message = build_assistant_message(sample, 1, "lib")
+    assert message.startswith("<think>\n[Select] primary S1"), message[:80]
+    assert "**2. Anomaly Detection:**" in message
+    assert "<type>CPU</type>" in message
+    try:
+        build_assistant_message(
+            sample.replace("**2. Anomaly Detection:**", "**2. Explanation:**"),
+            1,
+            "lib",
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("lib mode accepted a malformed section list")
+    print("models.rationalization_assemble lib selftest: ok")
+    return 0
+
+
 def main() -> None:
     args = parse_args()
+    if args.selftest:
+        selftest()
+        return
     assembled_count, text_count = build_rationalization_data(
         args.input,
         args.messages_output,
