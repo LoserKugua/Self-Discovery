@@ -5,10 +5,12 @@ non-inferiority comparison must use a baseline trained on the same 1440 rows wit
 same bs/accum/epochs. This module prepares that split from the shipped 1800 self_disc
 dataset and evaluates the resulting checkpoint on D_val and the 972-row test set.
 
-The library pipeline trains the baseline; this module only does the CPU data work and
-the evaluator invocation.
+``--with-digest`` builds the I8 control: the same 1440 self_disc targets and the same
+budget, with the library's digest block inserted at the deployed position. It is the
+only way to attribute a Gate B gap to the library block instead of the digest.
 
     python -m library.baseline_1440 --stage data --run-dir results/lib/r0
+    python -m library.baseline_1440 --stage data --with-digest --run-dir results/lib/r0
     python -m library.baseline_1440 --stage eval --split val --model checkpoints/...-merged
 """
 
@@ -21,7 +23,7 @@ import pathlib
 import re
 import shutil
 import sys
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -44,6 +46,97 @@ def sample_id_from_prompt(text: str) -> str:
     traces = text.split("Traces:\n", 1)[1].split("\n\nMetrics:", 1)[0]
     digest = hashlib.sha1(traces.encode("utf-8")).hexdigest()[:10]
     return f"{start}|{digest}"
+
+
+SELF_DISC_ANCHOR = "### Step-by-Step Analysis Instructions:"
+DIGEST_HEADING_MARKER = "### Signal Summary"
+BASELINE_DIR = "baseline_1440"
+BASELINE_DIGEST_DIR = "baseline_1440_digest"
+
+
+def inject_digest_into_self_disc(prompt: str, digest: str) -> str:
+    """Insert the library digest block into a self_disc prompt.
+
+    Position matches the library prompt: task + guidance, digest, then the analysis /
+    selection instructions. The evidence block is untouched, so ``sample_id`` and the
+    ``<ts><ts/>`` placeholder count stay the same.
+    """
+    from library.prompts import digest_block_text
+
+    if not (digest or "").strip():
+        return prompt
+    if DIGEST_HEADING_MARKER in prompt:
+        raise ValueError("prompt already carries a digest block")
+    if SELF_DISC_ANCHOR not in prompt:
+        raise ValueError(f"missing anchor {SELF_DISC_ANCHOR!r} in self_disc prompt")
+    block = digest_block_text(digest)
+    return prompt.replace(SELF_DISC_ANCHOR, f"{block}\n\n{SELF_DISC_ANCHOR}", 1)
+
+
+def _digests_for_splits(
+    run_dir: pathlib.Path,
+    manifest: Any,
+    profile: Any,
+) -> Tuple[Dict[str, str], str]:
+    """``sample_id -> rendered digest`` for D_tr, D_val and D_test."""
+    from knowledge.eg_lite import eg_config_from_profile, load_eg_split, render_digest
+
+    config = eg_config_from_profile(profile, run_dir)
+    graphs = {
+        graph.sample_id: graph
+        for graph in load_eg_split(run_dir / "eg.jsonl", manifest)
+    }
+    from library.eval_final import _graphs_for_split
+
+    graphs.update(_graphs_for_split(run_dir, "test", manifest, profile))
+    return {
+        sample_id: render_digest(graph, config)
+        for sample_id, graph in graphs.items()
+    }, config.digest_version
+
+
+def _with_digest(
+    row: Mapping[str, Any],
+    sample_id: str,
+    digests: Mapping[str, str],
+    split: str,
+) -> Dict[str, Any]:
+    """Inject the digest into ``input`` and, when present, the user message text."""
+    digest = digests.get(sample_id)
+    if digest is None:
+        raise SystemExit(
+            f"[baseline] no EG graph for {split} sample {sample_id}; "
+            "rebuild eg.jsonl / eg_test.jsonl first"
+        )
+    updated = dict(row)
+    before = row.get("input")
+    if before is not None:
+        after = inject_digest_into_self_disc(str(before), digest)
+        if sample_id_from_prompt(after) != sample_id:
+            raise SystemExit(
+                f"[baseline] digest injection moved the sample id of {sample_id}"
+            )
+        if after.count("<ts><ts/>") != str(before).count("<ts><ts/>"):
+            raise SystemExit(
+                f"[baseline] digest injection changed placeholders of {sample_id}"
+            )
+        updated["input"] = after
+    messages = row.get("messages")
+    if messages:
+        content = str(messages[0].get("content") or "")
+        injected = inject_digest_into_self_disc(content, digest)
+        if injected.count("<ts><ts/>") != content.count("<ts><ts/>"):
+            raise SystemExit(
+                f"[baseline] digest injection changed placeholders of {sample_id}"
+            )
+        messages = [dict(message) for message in messages]
+        messages[0]["content"] = injected
+        updated["messages"] = messages
+    if "input" not in updated and not messages:
+        raise SystemExit(
+            f"[baseline] {split} sample {sample_id} has neither input nor messages"
+        )
+    return updated
 
 
 def _read_jsonl(path: pathlib.Path) -> List[Dict[str, Any]]:
@@ -71,6 +164,8 @@ def build_data(
     source_train: pathlib.Path = SOURCE_TRAIN,
     source_train_text: pathlib.Path = SOURCE_TRAIN_TEXT,
     source_test: pathlib.Path = SOURCE_TEST,
+    with_digest: bool = False,
+    profile: Any = None,
 ) -> Dict[str, Any]:
     from library.split import SplitManifest
 
@@ -83,19 +178,38 @@ def build_data(
             f"{len(train_ids)} and {len(val_ids)}; regenerate split_manifest.json"
         )
 
+    digests: Dict[str, str] = {}
+    digest_version = ""
+    if with_digest:
+        if profile is None:
+            raise SystemExit(
+                "[baseline] --with-digest needs a profile\n"
+                "fix: python -m library.baseline_1440 --stage data --with-digest "
+                "--run-dir results/lib/r0 --profile 2gpu"
+            )
+        digests, digest_version = _digests_for_splits(run_dir, manifest, profile)
+
     baseline_root.mkdir(parents=True, exist_ok=True)
     train_rows: List[Dict[str, Any]] = []
     val_rows: List[Dict[str, Any]] = []
     for row in _read_jsonl(source_train):
         sample_id = sample_id_from_prompt(str(row.get("input") or ""))
         if sample_id in train_ids:
-            train_rows.append(row)
+            train_rows.append(
+                _with_digest(row, sample_id, digests, "train")
+                if with_digest
+                else row
+            )
         elif sample_id in val_ids:
             # Evaluation rows must not carry the teacher output.
             val = dict(row)
             val["output"] = ""
             val["sample_id"] = sample_id
-            val_rows.append(val)
+            val_rows.append(
+                _with_digest(val, sample_id, digests, "val")
+                if with_digest
+                else val
+            )
     if len(train_rows) != 1440 or len(val_rows) != 360:
         raise SystemExit(
             f"[baseline] filtered train={len(train_rows)} val={len(val_rows)}, "
@@ -112,7 +226,11 @@ def build_data(
             raise SystemExit("[baseline] messages_text row has no user message")
         sample_id = sample_id_from_prompt(str(messages[0].get("content") or ""))
         if sample_id in train_ids:
-            text_rows.append(row)
+            text_rows.append(
+                _with_digest(row, sample_id, digests, "train_text")
+                if with_digest
+                else row
+            )
     if len(text_rows) != 1440:
         raise SystemExit(
             f"[baseline] filtered messages_text={len(text_rows)}, expected 1440"
@@ -136,6 +254,8 @@ def build_data(
             item["sample_id"] = sample_id_from_prompt(str(item.get("input") or ""))
         except ValueError:
             item["sample_id"] = str(item.get("sample_id") or "")
+        if with_digest:
+            item = _with_digest(item, item["sample_id"], digests, "test")
         test_rows.append(item)
     _write_jsonl(test_path, test_rows)
 
@@ -153,6 +273,9 @@ def build_data(
             "\n".join(sorted(train_ids_seen)).encode("utf-8")
         ).hexdigest(),
         "normal_weight": manifest.normal_weight,
+        "with_digest": bool(with_digest),
+        "digest_version": digest_version,
+        "digest_position": SELF_DISC_ANCHOR if with_digest else "",
         "split_policy": "train = D_tr (1440); val = D_val (360); test = shipped 972",
     }
     (baseline_root / "baseline_stats.json").write_text(
@@ -191,7 +314,7 @@ def evaluate(
     )
     if not dataset.exists():
         raise SystemExit(f"[baseline] missing {dataset}; run --stage data first")
-    exp = exp or f"baseline_1440_{split}"
+    exp = exp or f"{baseline_root.name}_{split}"
     command = evaluator_command(dataset, model, exp, profile)
     print("[baseline] " + " ".join(command))
     if dry_run:
@@ -235,12 +358,50 @@ def evaluate(
 
 
 def selftest() -> int:
+    from library.prompts import digest_block_text
+
     text = (
-        "Window:\n- start: 2022-05-01 00:02:04.681\n- end: x\n\nTraces:\n[T00] span\n"
-        "\nMetrics:\n[M00] metric\n\nLogs:\n[L00] log\n"
+        "### Anomaly Type Guidance\n- CPU: rises\n\n"
+        "### Step-by-Step Analysis Instructions:\nStep 1: Check M00\n\n"
+        "### Input Evidence\nWindow:\n- start: 2022-05-01 00:02:04.681\n- end: x\n\n"
+        "Traces:\n[T00] span\n\nMetrics:\n[M00] metric <ts><ts/>\n\nLogs:\n[L00] log\n"
     )
     sample_id = sample_id_from_prompt(text)
     assert sample_id.startswith("2022-05-01 00:02:04.681|"), sample_id
+
+    # The digest goes between the guidance and the analysis instructions, and the
+    # evidence block must come out byte-identical.
+    injected = inject_digest_into_self_disc(text, "- M00 cpu +50%")
+    assert injected.count("### Signal Summary") == 1, injected
+    assert injected.index("### Signal Summary") < injected.index(SELF_DISC_ANCHOR)
+    assert SELF_DISC_ANCHOR in injected
+    assert sample_id_from_prompt(injected) == sample_id
+    assert injected.count("<ts><ts/>") == text.count("<ts><ts/>")
+    assert injected.split("### Input Evidence")[-1] == text.split("### Input Evidence")[-1]
+    assert digest_block_text("- M00 cpu +50%") in injected
+
+    # Empty digest is a no-op; a second injection is refused instead of doubling it.
+    assert inject_digest_into_self_disc(text, "") == text
+    try:
+        inject_digest_into_self_disc(injected, "- M00 cpu +50%")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("double digest injection was accepted")
+    try:
+        inject_digest_into_self_disc("no anchors here", "- M00 cpu +50%")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("prompt without anchor was accepted")
+
+    # A messages-only row gets the same block in its user message.
+    row = {"messages": [{"role": "user", "content": text}, {"role": "assistant", "content": "x"}]}
+    updated = _with_digest(row, sample_id, {sample_id: "- M00 cpu +50%"}, "train_text")
+    assert "### Signal Summary" in updated["messages"][0]["content"]
+    assert _with_digest({"input": text}, sample_id, {sample_id: "- M00 cpu +50%"}, "train")[
+        "input"
+    ].count("### Signal Summary") == 1
     print("library.baseline_1440 selftest: ok")
     return 0
 
@@ -255,14 +416,24 @@ def main() -> int:
     parser.add_argument("--model", default=None)
     parser.add_argument("--exp", default=None)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--with-digest", action="store_true",
+                        help="I8 control: self_disc targets + the library digest block")
     parser.add_argument("--profile", default=None)
     args = parser.parse_args()
     if args.selftest:
         return selftest()
     run_dir = pathlib.Path(args.run_dir)
-    baseline_root = pathlib.Path(args.baseline_root or (run_dir / "baseline_1440"))
+    default_root = run_dir / (BASELINE_DIGEST_DIR if args.with_digest else BASELINE_DIR)
+    baseline_root = pathlib.Path(args.baseline_root or default_root)
     if args.stage == "data":
-        build_data(run_dir, baseline_root)
+        from library.profile import load_profile
+
+        build_data(
+            run_dir,
+            baseline_root,
+            with_digest=args.with_digest,
+            profile=load_profile(args.profile) if args.with_digest else None,
+        )
         return 0
     if not args.model:
         parser.error("--model is required for --stage eval")

@@ -218,6 +218,7 @@ def summarize(run_dir: pathlib.Path, split: str) -> Dict[str, Any]:
                 "primary": payload.get("primary"),
                 "precision": payload.get("precision"),
                 "recall": payload.get("recall"),
+                "illegal_types": payload.get("illegal_types") or {},
                 "normal_false_positives": payload.get("normal_false_positives"),
                 "select_agreement": payload.get("select_agreement"),
                 "prompt_tokens_mean_estimate": payload.get(
@@ -226,7 +227,11 @@ def summarize(run_dir: pathlib.Path, split: str) -> Dict[str, Any]:
                 "source": str(path),
             }
     from library.bootstrap import paired_bootstrap
-    from library.metrics import load_preds
+    from library.metrics import load_preds, resolve_normal_weight
+
+    # The delta distribution follows the gate convention: NORMAL rows scaled to the
+    # D_test class prior, taken from the run's split manifest.
+    normal_weight = resolve_normal_weight(run_dir / "split_manifest.json")
 
     def _bootstrap(old_suffix: str, new_suffix: str) -> Optional[Dict[str, Any]]:
         old_path = run_dir / f"preds_{split}_self{old_suffix}.jsonl"
@@ -235,7 +240,8 @@ def summarize(run_dir: pathlib.Path, split: str) -> Dict[str, Any]:
             return None
         try:
             return paired_bootstrap(
-                load_preds(old_path), load_preds(new_path), draws=1000
+                load_preds(old_path), load_preds(new_path), draws=1000,
+                target_neg_pos_ratio=normal_weight,
             ).to_dict()
         except ValueError:
             return None
@@ -251,7 +257,8 @@ def summarize(run_dir: pathlib.Path, split: str) -> Dict[str, Any]:
                 continue
             try:
                 modes[mode]["bootstrap_vs_baseline"] = paired_bootstrap(
-                    load_preds(old), load_preds(new), draws=1000
+                    load_preds(old), load_preds(new), draws=1000,
+                    target_neg_pos_ratio=normal_weight,
                 ).to_dict()
             except ValueError:
                 pass
@@ -273,9 +280,9 @@ def summarize(run_dir: pathlib.Path, split: str) -> Dict[str, Any]:
     lines = [f"# T2 library-block ablation ({split})", ""]
     lines.append(
         "| variant | mode | ad_f1 | ad_acc | ati_acc | ati_macro_f1 | P | FP | "
-        "prompt tokens | select agree |"
+        "illegal_type | prompt tokens | select agree |"
     )
-    lines.append("|---|---|---|---|---|---|---|---|---|---|")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for variant in VARIANTS:
         for mode in ("self", "forced"):
             item = (variants.get(variant) or {}).get(mode)
@@ -289,6 +296,7 @@ def summarize(run_dir: pathlib.Path, split: str) -> Dict[str, Any]:
                     f"{primary[key] * 100:.2f}pp" for key in QUAD_KEYS
                 )
                 + f" | {item['precision']:.3f} | {item['normal_false_positives']} | "
+                f"{(item.get('illegal_types') or {}).get('count', 0)} | "
                 f"{item['prompt_tokens_mean_estimate']} | "
                 f"{agreement if agreement is not None else 'n/a'} |"
             )

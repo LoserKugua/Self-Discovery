@@ -1,5 +1,9 @@
 # P0 lite：T1/T2 评测侧改进
 
+**口径说明**：本文的四元组是不加权口径。`library/metrics.py` 已改为按测试先验加权（`D_val` 的 `w_split=5.961739`），不加权值现在记在 `unweighted` 字段；按旧口径读本文数字会高估 AD-F1 约一倍。口径改动与实测见 [../improvements.md](../improvements.md) IMP-010。
+
+**解码口径**：本文所有变体都是 `temperature 1.0`、每条采样一次，同一 checkpoint 的种子间差未测（I9）。当前 profile 的 gate 评测改为 T=0，`library.eval_final --seeds` 可量出种子间差（IMP-012）；T2 的 +2.9 到 +8.7pp 没有扣除解码噪声，要按新口径重测后才能写成结论。
+
 T1（两段判定 + 阈值校准）和 T2（库块 prompt 消融）的实测。逐样本 preds、metrics、校准与消融 JSON 保存在 [handoff/results/lib_r0/](../../handoff/results/lib_r0/)，不依赖 `results/`。两者都只改评测侧：S4 目标与 SFT 数据不动，T2 的四个单调用变体与两调用共用同一个 checkpoint。
 
 归档的 `results/lib/r0` 与 `checkpoints/` 已清理，因此用一条裁剪版 pipeline 重建了 r0：S4 `596/960` 目标（归档轮为 692），D_val `ad_f1` self 71.88pp、forced 78.21pp（归档轮 71.93 / 77.60pp）。下面的比较都在同一条 pipeline 的同一批 360 行上做，阈值与变体选择不读 D_val 标签。

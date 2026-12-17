@@ -32,7 +32,7 @@ D_test 972（与 train_pool 整体互斥）
 ```
 
 - `sample_id = hash(window_start, traces)`；现有数据没有 id 字段，渲染后的 trace 块把重复窗口分开。
-- 加权 `w = n_neg / n_pos = 857/115 = 7.452174`，只由 `D_test` 实测标签算一次，写进 `split_manifest.json`。
+- 加权 `w = n_neg / n_pos = 857/115 = 7.452174`，只由 `D_test` 实测标签算一次，写进 `split_manifest.json`；被评集合的权重是 `w_split = w × n_pos_split / n_neg_split`，测试集为 1.0。
 - 拟合路由、校准阈值、规则、选 R0 只能用 `D_probe`；`D_val` 只作接受/拒绝；测试集只在最终 checkpoint 定稿后评一次。代码里由 `knowledge.eg_lite.assert_no_val/assert_no_test`、`library.coverage.load_coverage(allow_val=)`、`library.enforce.TestEvalGuard` 强制。
 - 划分硬门由 `scripts/checks/check_split_manifest.py` 检查：互斥、包含、每层数量、rollouts 归位、`w` 唯一、无 `POD_FAILURE`。
 
@@ -91,7 +91,7 @@ G = 常驻的全局路径（S0 自拟计划在 lite 中只登记，不作为数�
 
 ## 7. 指标与判定
 
-固定四元组 `(ad_f1, ad_acc, ati_acc, ati_macro_f1)`，0–1 存储，报告展示为 pp。主口径不加权，与 `utils/metrics` 逐位一致；加权 AD 只作报告，`w` 固定为 `857/115`。
+固定四元组 `(ad_f1, ad_acc, ati_acc, ati_macro_f1)`，0–1 存储，报告展示为 pp。主口径把 NORMAL 行按 `w_split = w × n_pos_split / n_neg_split` 加权，`ad_f1` 与测试集先验一致；不加权口径留在 `unweighted` 里作对照，与 `utils/metrics` 逐位一致，不参与判决。
 
 - Gate A：H1 库有增量、H2 路由可学、H3 增益来自库；阈值预注册在 `config/lib_*.yaml: gates`。
 - Gate A-cascade：E→D 级联（E 判 NORMAL 才调完整库），独立判决，不覆盖 Gate A。

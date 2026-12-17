@@ -260,7 +260,9 @@ def _target_block(
     calibrated_quad = _quad(calibrated, normal_weight)
     argmax_point = _operating_point(_argmax_confusion(preds))
     calibrated_point = _operating_point(_confusion(preds, tau))
-    bootstrap = paired_bootstrap(list(preds), calibrated, draws=draws)
+    bootstrap = paired_bootstrap(
+        list(preds), calibrated, draws=draws, target_neg_pos_ratio=normal_weight
+    )
     return {
         "name": name,
         "path": str(path),
@@ -412,7 +414,7 @@ def run(
             "min_precision": float(min_precision),
             "selection_feasible": selection["feasible"],
             "primary": block["calibrated"]["primary"],
-            "weighted": block["calibrated"]["weighted"],
+            "unweighted": block["calibrated"]["unweighted"],
             "support": block["calibrated"]["support"],
             "per_type": block["calibrated"]["per_type"],
             "per_date": block["calibrated"]["per_date"],

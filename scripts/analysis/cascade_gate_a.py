@@ -76,25 +76,50 @@ def main() -> int:
     parser.add_argument("--baseline", default="results/lib/r0/preds_group_A.jsonl")
     parser.add_argument("--out", default="results/lib/r0/cascade_gate_a.json")
     parser.add_argument("--draws", type=int, default=1000)
+    parser.add_argument(
+        "--split-manifest", default="results/lib/r0/split_manifest.json"
+    )
     args = parser.parse_args()
 
     from library.bootstrap import paired_bootstrap
-    from library.metrics import compute
+    from library.metrics import (
+        compute,
+        effective_normal_weight,
+        resolve_normal_weight,
+    )
+
+    w_test = resolve_normal_weight(pathlib.Path(args.split_manifest))
+
+    def quad(preds):
+        if w_test is None:
+            return compute(preds)
+        return compute(
+            preds, weighted=True,
+            normal_weight=effective_normal_weight(preds, w_test),
+        )
 
     base = _load(pathlib.Path(args.base))
     second = _load(pathlib.Path(args.second))
     baseline = _load(pathlib.Path(args.baseline))
     cascade = _cascade(base, second)
-    base_quad = compute(base)
-    cascade_quad = compute(cascade)
+    base_quad = quad(base)
+    cascade_quad = quad(cascade)
     payload = {
         "note": (
             "post-hoc, not the pre-registered Gate A; the existing gate_a_verdict.json "
             "stays FAIL. base=E (digest only), second=D (full library), gate=E's class"
         ),
         "n": len(cascade),
+        "normal_weight": w_test,
+        "convention": (
+            "primary (NORMAL rows scaled to the D_test class prior)"
+            if w_test is not None
+            else "unweighted (no w found)"
+        ),
         "base": base_quad.to_dict(),
         "cascade": cascade_quad.to_dict(),
+        "base_unweighted": compute(base).to_dict(),
+        "cascade_unweighted": compute(cascade).to_dict(),
         "base_says_normal": sum(1 for pred in base if not pred.pred_is_anomaly),
         "second_changed_to_anomaly": sum(
             1
@@ -106,9 +131,11 @@ def main() -> int:
     for name, old in (("H3c_vs_E", base), ("H2c_vs_A", baseline)):
         if {p.sample_id for p in old} != {p.sample_id for p in cascade}:
             raise SystemExit(f"[cascade] {name} sample sets differ")
-        result = paired_bootstrap(old, cascade, draws=args.draws)
+        result = paired_bootstrap(
+            old, cascade, draws=args.draws, target_neg_pos_ratio=w_test
+        )
         payload[name] = {
-            "delta": _delta(cascade_quad, compute(old)),
+            "delta": _delta(cascade_quad, quad(old)),
             "prob_gain": result.prob_gain(),
         }
     out = pathlib.Path(args.out)

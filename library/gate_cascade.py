@@ -68,6 +68,18 @@ def build_cascade(base: Sequence[Any], second: Sequence[Any]) -> List[Any]:
     return rows
 
 
+def _weighted_quad(preds: Sequence[Any], normal_weight: Optional[float]) -> Any:
+    from library.metrics import compute, effective_normal_weight
+
+    if normal_weight is None:
+        return compute(preds)
+    return compute(
+        preds,
+        weighted=True,
+        normal_weight=effective_normal_weight(preds, normal_weight),
+    )
+
+
 def _thresholds(profile: Any) -> Dict[str, float]:
     section = profile.section("gates_cascade") or profile.section("gates")
     return {
@@ -87,7 +99,14 @@ def evaluate(
     draws: int = 1000,
 ) -> Dict[str, Any]:
     from library.bootstrap import paired_bootstrap
-    from library.metrics import accept_quad, compute, save_preds
+    from library.metrics import (
+        accept_quad,
+        compute,
+        effective_normal_weight,
+        resolve_normal_weight,
+        save_preds,
+    )
+    from library.split import SplitManifest
 
     base_path = base_path or (run_dir / "preds_group_E.jsonl")
     second_path = second_path or (run_dir / "preds_group_D.jsonl")
@@ -98,10 +117,23 @@ def evaluate(
     cascade = build_cascade(base, second)
     save_preds(run_dir / "cascade_preds.jsonl", cascade)
 
-    base_quad = compute(base)
-    second_quad = compute(second)
-    baseline_quad = compute(baseline)
-    cascade_quad = compute(cascade)
+    # Every arm is scored under the primary convention, i.e. with the NORMAL rows scaled
+    # to D_test's class prior. The unweighted arms are kept next to them because the
+    # earlier published verdict used that convention.
+    try:
+        w_test = resolve_normal_weight(run_dir / "split_manifest.json")
+    except Exception:  # pragma: no cover - manifest is required in practice
+        w_test = None
+    base_quad = _weighted_quad(base, w_test)
+    second_quad = _weighted_quad(second, w_test)
+    baseline_quad = _weighted_quad(baseline, w_test)
+    cascade_quad = _weighted_quad(cascade, w_test)
+    unweighted = {
+        "base_quad": compute(base).to_dict(),
+        "second_quad": compute(second).to_dict(),
+        "baseline_quad": compute(baseline).to_dict(),
+        "cascade_quad": compute(cascade).to_dict(),
+    }
     thresholds = _thresholds(profile)
     base_by_id = {pred.sample_id: pred for pred in base}
     second_by_id = {pred.sample_id: pred for pred in second}
@@ -110,8 +142,12 @@ def evaluate(
     h1 = (gate_a.get("comparisons") or {}).get("H1") or {}
     h1_pass = bool(h1.get("pass"))
 
-    h2_boot = paired_bootstrap(baseline, cascade, draws=draws)
-    h3_boot = paired_bootstrap(base, cascade, draws=draws)
+    h2_boot = paired_bootstrap(
+        baseline, cascade, draws=draws, target_neg_pos_ratio=w_test
+    )
+    h3_boot = paired_bootstrap(
+        base, cascade, draws=draws, target_neg_pos_ratio=w_test
+    )
     h2_pass, h2_detail = accept_quad(
         cascade_quad,
         baseline_quad,
@@ -137,10 +173,16 @@ def evaluate(
         },
         "thresholds": thresholds,
         "n": len(cascade),
+        "normal_weight": w_test,
+        "convention": (
+            "primary (NORMAL rows scaled to the D_test class prior); unweighted is "
+            "recorded beside it and never decides"
+        ),
         "base_quad": base_quad.to_dict(),
         "second_quad": second_quad.to_dict(),
         "baseline_quad": baseline_quad.to_dict(),
         "cascade_quad": cascade_quad.to_dict(),
+        "unweighted": unweighted,
         "base_says_normal": sum(1 for pred in base if not pred.pred_is_anomaly),
         "second_changed_to_anomaly": sum(
             1
@@ -192,6 +234,10 @@ def render(payload: Mapping[str, Any]) -> str:
     lines = ["# Gate A-cascade (E -> D)", ""]
     lines.append(f"- policy: {payload['policy']['trigger']}; D only where E says NORMAL")
     lines.append(f"- n: {payload['n']}")
+    lines.append(
+        f"- metric convention: {payload.get('convention') or 'not recorded'}; "
+        f"`w_test={payload.get('normal_weight')}`"
+    )
     lines.append(f"- verdict: **{'PASS' if payload['gate_a_cascade_pass'] else 'FAIL'}**")
     lines.append("")
     lines.append("| arm | ad_f1 | ad_acc | ati_acc | ati_macro_f1 |")
@@ -233,10 +279,15 @@ def _json(path: pathlib.Path, default: Any = None) -> Any:
 
 
 def gate_ok(run_dir: pathlib.Path) -> bool:
-    """True when the original Gate A or the new cascade gate passed."""
+    """True when Gate A, cascade Gate A, or the P1 Gate (Implement.md §6) passed."""
     original = _json(run_dir / "gate_a_verdict.json", {}) or {}
     cascade = _json(run_dir / "gate_a_cascade_verdict.json", {}) or {}
-    return bool(original.get("gate_a_pass") or cascade.get("gate_a_cascade_pass"))
+    p1_gate = _json(run_dir / "p1_gate_verdict.json", {}) or {}
+    return bool(
+        original.get("gate_a_pass")
+        or cascade.get("gate_a_cascade_pass")
+        or p1_gate.get("p1_gate_pass")
+    )
 
 
 def selftest() -> int:
@@ -303,7 +354,7 @@ def main() -> int:
     from library.profile import load_profile
 
     profile = load_profile(args.profile)
-    evaluate(
+    payload = evaluate(
         pathlib.Path(args.run_dir),
         profile,
         base_path=pathlib.Path(args.base) if args.base else None,
@@ -311,7 +362,8 @@ def main() -> int:
         baseline_path=pathlib.Path(args.baseline) if args.baseline else None,
         draws=args.draws,
     )
-    return 0
+    # The exit code is the verdict: the pipeline gates the training stages on it.
+    return 0 if payload.get("gate_a_cascade_pass") else 1
 
 
 if __name__ == "__main__":

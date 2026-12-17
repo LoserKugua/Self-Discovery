@@ -40,17 +40,82 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
+ALL_KNOWN_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "JVM")
+
+
+def _active_anomaly_types(graphs: Sequence[Any]) -> Tuple[str, ...]:
+    observed = {
+        str(getattr(g, "gt_type", "") or "").upper()
+        for g in graphs
+        if getattr(g, "gt_is_anomaly", False) and getattr(g, "gt_type", None)
+    }
+    if "JVM" in observed:
+        return ALL_KNOWN_ANOMALY_TYPES
+    return ANOMALY_TYPES
 FAMILY_KEYS: Dict[str, Tuple[str, ...]] = {
     "node.M.cpu": ("cpu",),
     "node.M.mem": ("mem",),
     "node.M.disk_io": ("disk",),
-    "node.M.latency": ("latency",),
-    "node.T.err_span": ("err_span", "err_span_ratio", "err_span_count"),
-    "node.T.self_time": ("self_time",),
+    "node.M.latency": ("latency", "net_lat", "root_dur", "leaf_self"),
+    "node.T.err_span": ("err_span", "err_span_ratio", "err_span_count", "total_err_spans"),
+    "node.T.self_time": ("self_time", "leaf_self"),
     "node.L.severity": ("severity", "kw_hits", "err_log"),
-    "edge.latency": ("edge_lat", "edge"),
+    "edge.latency": ("edge_lat", "edge", "callee_gap", "net_err", "net_retrans"),
 }
+# Semantically aligned primary dimensions for P1 discriminative rules. Keeping primary
+# terms domain-aligned ensures rules capture causal fault signatures instead of spurious
+# correlations across unrelated families.
+P1_PRIMARY_PREFIXES: Dict[str, Tuple[str, ...]] = {
+    "CPU": ("p1_cpu_", "max_rel_dev_cpu", "robust_z_cpu"),
+    "MEMORY": ("p1_mem_", "max_rel_dev_mem", "robust_z_mem"),
+    "DISK": ("p1_disk_", "max_rel_dev_disk_io", "robust_z_disk_io"),
+    "NETWORK": (
+        "p1_topo_callee_gap_",
+        "p1_topo_edge_dur_ms",
+        "p1_topo_root_dur_ms",
+        "p1_net_",
+        "p1_trace_",
+        "p1_total_err_spans",
+        "max_edge_lat_dev",
+        "robust_z_edge_lat",
+    ),
+    "JVM": (
+        "p1_jvm_",
+        "p1_log_gc_",
+        "p1_log_err_kw_",
+    ),
+}
+P1_GUARD_DIMS: Tuple[str, ...] = (
+    "p1_cpu_pos_fz",
+    "p1_cpu_pos_rel",
+    "p1_cpu_over_mem",
+    "p1_cpu_over_disk",
+    "p1_cpu_over_jvm",
+    "p1_mem_pos_fz",
+    "p1_mem_pos_rel",
+    "p1_mem_over_cpu",
+    "p1_mem_over_disk",
+    "p1_mem_over_jvm",
+    "p1_disk_pos_fz",
+    "p1_disk_pos_rel",
+    "p1_disk_fs_fz",
+    "p1_disk_sub_hits",
+    "p1_disk_over_cpu",
+    "p1_disk_over_mem",
+    "p1_jvm_pos_fz",
+    "p1_jvm_heap_fz",
+    "p1_jvm_cpu_fz",
+    "p1_jvm_over_cpu",
+    "p1_jvm_over_mem",
+    "p1_log_gc_cnt",
+    "p1_net_bw_fz",
+    "p1_trace_max_dur_ms",
+    "p1_topo_callee_gap_ms",
+    "p1_topo_callee_gap_quiet",
+    "p1_net_err_fz",
+)
 EVIDENCE_TOKEN = re.compile(r"\b([MLT]\d+)\b")
+VERIFY_TAG = re.compile(r"(?is)\[Verify\]")
 PREDICATE_DIMENSION = re.compile(
     r"([A-Za-z_][A-Za-z0-9_]*)\s*(?:<=|>=|<|>|==|=)"
 )
@@ -92,9 +157,10 @@ def type_share(graphs: Sequence[Any]) -> Dict[str, float]:
         graph.gt_type for graph in graphs if graph.gt_is_anomaly and graph.gt_type
     )
     total = sum(counts.values())
+    active = _active_anomaly_types(graphs)
     return {
         label: round(counts.get(label, 0) / max(total, 1), 6)
-        for label in ANOMALY_TYPES
+        for label in active
     }
 
 
@@ -124,7 +190,7 @@ def fit_necessary(
         {family for graph in graphs for family in (graph.signals or {})}
     )
     rules: List[Any] = []
-    for label in ANOMALY_TYPES:
+    for label in _active_anomaly_types(graphs):
         if share.get(label, 0.0) < min_share:
             continue
         members = _members(graphs, "train", label)
@@ -153,6 +219,18 @@ def fit_necessary(
     return rules
 
 
+def _graph_features(graph: Any) -> Tuple[List[float], List[str]]:
+    """Combined P0 signature and P1 entity/topology features in stable column order."""
+    values = [float(v) for v in (getattr(graph, "signature", None) or ())]
+    names = list(getattr(graph, "dimension_names", None) or ())
+    p1 = getattr(graph, "p1_features", None) or {}
+    if p1:
+        for key in sorted(p1):
+            names.append(str(key))
+            values.append(float(p1[key]))
+    return values, names
+
+
 def _thresholds(values: Sequence[float], grid: int) -> List[float]:
     ordered = sorted(set(float(value) for value in values))
     if len(ordered) < 2:
@@ -164,11 +242,93 @@ def _thresholds(values: Sequence[float], grid: int) -> List[float]:
     return sorted(set(round(value, 8) for value in picks))
 
 
+def _pos_quantiles(values: Sequence[float], quantiles: Sequence[float]) -> List[float]:
+    ordered = sorted(float(value) for value in values)
+    if not ordered:
+        return []
+    picks = []
+    for q in quantiles:
+        idx = min(len(ordered) - 1, max(0, int(q * len(ordered))))
+        picks.append(round(ordered[idx], 6))
+    return sorted(set(picks))
+
+
+def _stratified_folds(rows: Sequence[Any], n_folds: int = 5) -> List[set]:
+    by_label: Dict[str, List[int]] = {}
+    for idx, graph in enumerate(rows):
+        key = graph.gt_type if (graph.gt_is_anomaly and graph.gt_type) else "NORMAL"
+        by_label.setdefault(key, []).append(idx)
+    folds: List[set] = [set() for _ in range(n_folds)]
+    for indices in by_label.values():
+        for pos, idx in enumerate(indices):
+            folds[pos % n_folds].add(idx)
+    return folds
+
+
+def _eval_conditions(
+    conds: Sequence[Mapping[str, Any]],
+    feat_rows: Sequence[Mapping[str, float]],
+    indices: Iterable[int],
+) -> List[bool]:
+    out: List[bool] = []
+    for idx in indices:
+        row = feat_rows[idx]
+        ok = True
+        for cond in conds:
+            val = row.get(str(cond["dimension"]))
+            if val is None or not _satisfies(val, str(cond["op"]), float(cond["value"])):
+                ok = False
+                break
+        out.append(ok)
+    return out
+
+
+def _oof_precision_and_tp(
+    cond_specs: Sequence[Tuple[str, str, float]],
+    train: Sequence[Any],
+    feat_rows: Sequence[Mapping[str, float]],
+    label: str,
+    folds: Sequence[set],
+) -> Tuple[float, int, int]:
+    """5-fold stratified OOF evaluation inside D_tr (thresholds refitted per fold)."""
+    total_tp = 0
+    total_fp = 0
+    n = len(train)
+    for val_set in folds:
+        tr_pos = [i for i in range(n) if i not in val_set and train[i].gt_type == label]
+        if not tr_pos:
+            continue
+        fold_conds = []
+        for dim, op, quantile in cond_specs:
+            vals = sorted(feat_rows[i].get(dim, 0.0) for i in tr_pos)
+            thr = vals[min(len(vals) - 1, max(0, int(quantile * len(vals))))]
+            fold_conds.append({"dimension": dim, "op": op, "value": thr})
+        for idx in val_set:
+            row = feat_rows[idx]
+            hit = all(
+                _satisfies(row.get(c["dimension"], 0.0), c["op"], c["value"])
+                for c in fold_conds
+            )
+            if not hit:
+                continue
+            if train[idx].gt_type == label:
+                total_tp += 1
+            else:
+                total_fp += 1
+    oof_prec = total_tp / max(total_tp + total_fp, 1)
+    return oof_prec, total_tp, total_fp
+
+
 def fit_discriminative(
     graphs: Sequence[Any],
     config: Mapping[str, Any],
 ) -> List[Any]:
-    """One-dimensional EG predicates for type t vs the other anomaly types."""
+    """1-term and 2-term composite EG/P1 predicates for type t vs ALL non-t (incl. NORMAL).
+
+    Optimizes against all non-t windows (including NORMAL) so D_tr fit matches the D_val
+    audit definition, and uses 5-fold stratified OOF inside D_tr when sample counts allow
+    so rules generalize cleanly to D_val.
+    """
     from library.rules import Rule
 
     train = [graph for graph in graphs if graph.split == "train"]
@@ -180,67 +340,208 @@ def fit_discriminative(
     max_per_type = int(config["max_discriminative_per_type"])
     if not train:
         return []
-    dimensions = list(train[0].dimension_names or [])
+
+    feat_rows: List[Dict[str, float]] = []
+    all_dims: List[str] = []
+    for idx, graph in enumerate(train):
+        vals, names = _graph_features(graph)
+        if idx == 0:
+            all_dims = list(names)
+        feat_rows.append(dict(zip(names, vals)))
+
+    has_p1 = any(name.startswith("p1_") for name in all_dims)
+    folds = _stratified_folds(train, n_folds=5)
     rules: List[Any] = []
-    for label in ANOMALY_TYPES:
+
+    for label in _active_anomaly_types(train):
         if share.get(label, 0.0) < min_share:
             continue
-        positives = [graph for graph in train if graph.gt_type == label]
-        negatives = [
-            graph
-            for graph in train
-            if graph.gt_is_anomaly and graph.gt_type and graph.gt_type != label
-        ]
-        if len(positives) < support_min or not negatives:
+        pos_idx = [i for i, g in enumerate(train) if g.gt_type == label]
+        neg_idx = [i for i, g in enumerate(train) if g.gt_type != label]
+        if len(pos_idx) < support_min or not neg_idx:
             continue
-        best: List[Tuple[float, int, str, str, float, int]] = []
-        for index, name in enumerate(dimensions):
-            values = [float(graph.signature[index]) for graph in train]
-            for threshold in _thresholds(values, grid):
-                for op in (">", "<="):
-                    tp = sum(
-                        1
-                        for graph in positives
-                        if _satisfies(float(graph.signature[index]), op, threshold)
+
+        # Require enough D_tr support so D_val (1/4 size) reliably clears support_min.
+        use_oof = has_p1 and len(pos_idx) >= 40
+        train_support_min = max(support_min, 40) if use_oof else support_min
+
+        if has_p1:
+            prefixes = P1_PRIMARY_PREFIXES.get(label, ())
+            primary_dims = [
+                d for d in all_dims if any(d.startswith(pref) for pref in prefixes)
+            ]
+            guard_dims = [d for d in P1_GUARD_DIMS if d in all_dims]
+        else:
+            primary_dims = list(all_dims)
+            guard_dims = []
+
+        # Each candidate: (oof_prec, oof_tp, full_prec, full_tp, full_fp, conditions)
+        candidates: List[Tuple[float, int, float, int, int, List[Dict[str, Any]]]] = []
+        q_grid = (0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.72, 0.78, 0.84)
+
+        # 1. Single-term predicates
+        for dim in primary_dims:
+            if use_oof:
+                pos_vals = sorted(feat_rows[i].get(dim, 0.0) for i in pos_idx)
+                for q in q_grid:
+                    thr = round(pos_vals[min(len(pos_vals) - 1, int(q * len(pos_vals)))], 6)
+                    if thr <= 0.0 and not ("_over_" in dim):
+                        continue
+                    tp = sum(1 for i in pos_idx if feat_rows[i].get(dim, 0.0) >= thr)
+                    if tp < train_support_min:
+                        continue
+                    fp = sum(1 for i in neg_idx if feat_rows[i].get(dim, 0.0) >= thr)
+                    prec = tp / max(tp + fp, 1)
+                    if prec < min_precision:
+                        continue
+                    oof_prec, oof_tp, _ = _oof_precision_and_tp(
+                        [(dim, ">=", q)], train, feat_rows, label, folds
                     )
-                    fp = sum(
-                        1
-                        for graph in negatives
-                        if _satisfies(float(graph.signature[index]), op, threshold)
+                    if oof_prec < min_precision or oof_tp < train_support_min:
+                        continue
+                    candidates.append(
+                        (
+                            oof_prec,
+                            oof_tp,
+                            prec,
+                            tp,
+                            fp,
+                            [{"dimension": dim, "op": ">=", "value": thr}],
+                        )
                     )
-                    if tp < support_min:
+            else:
+                values = [feat_rows[i].get(dim, 0.0) for i in range(len(train))]
+                for threshold in _thresholds(values, grid):
+                    for op in (">", "<="):
+                        tp = sum(
+                            1
+                            for i in pos_idx
+                            if _satisfies(feat_rows[i].get(dim, 0.0), op, threshold)
+                        )
+                        if tp < train_support_min:
+                            continue
+                        fp = sum(
+                            1
+                            for i in neg_idx
+                            if _satisfies(feat_rows[i].get(dim, 0.0), op, threshold)
+                        )
+                        prec = tp / max(tp + fp, 1)
+                        if prec < min_precision:
+                            continue
+                        if tp == len(pos_idx) and fp == len(neg_idx):
+                            continue
+                        candidates.append(
+                            (
+                                prec,
+                                tp,
+                                prec,
+                                tp,
+                                fp,
+                                [{"dimension": dim, "op": op, "value": threshold}],
+                            )
+                        )
+
+        # 2. Composite 2-term predicates (primary >= t1 AND guard op2 t2)
+        if use_oof and guard_dims:
+            q1_grid = (0.20, 0.30, 0.40, 0.50, 0.60, 0.70)
+            for dim1 in primary_dims:
+                pos_vals1 = sorted(feat_rows[i].get(dim1, 0.0) for i in pos_idx)
+                for q1 in q1_grid:
+                    t1 = round(pos_vals1[min(len(pos_vals1) - 1, int(q1 * len(pos_vals1)))], 6)
+                    if t1 <= 0.0 and not ("_over_" in dim1):
                         continue
-                    precision = tp / max(tp + fp, 1)
-                    if precision < min_precision:
+                    sub_pos = [i for i in pos_idx if feat_rows[i].get(dim1, 0.0) >= t1]
+                    if len(sub_pos) < train_support_min:
                         continue
-                    if tp == len(positives) and fp == len(negatives):
-                        continue
-                    best.append((precision, tp, name, op, threshold, fp))
-        best.sort(key=lambda item: (-item[0], -item[1], item[2], item[3], item[4]))
-        chosen: List[Tuple[float, int, str, str, float, int]] = []
-        for item in best:
-            if any(
-                existing[2] == item[2] and existing[3] == item[3]
-                for existing in chosen
-            ):
+                    sub_neg = [i for i in neg_idx if feat_rows[i].get(dim1, 0.0) >= t1]
+                    for dim2 in guard_dims:
+                        if dim2 == dim1:
+                            continue
+                        pos_vals2 = sorted(feat_rows[i].get(dim2, 0.0) for i in pos_idx)
+                        for op2, q2_list in ((">=", (0.20, 0.35, 0.50)), ("<=", (0.75, 0.85, 0.92))):
+                            for q2 in q2_list:
+                                t2 = round(pos_vals2[min(len(pos_vals2) - 1, int(q2 * len(pos_vals2)))], 6)
+                                if op2 == ">=" and t2 <= 0.0 and not ("_over_" in dim2):
+                                    continue
+                                tp = sum(
+                                    1
+                                    for i in sub_pos
+                                    if _satisfies(feat_rows[i].get(dim2, 0.0), op2, t2)
+                                )
+                                if tp < train_support_min:
+                                    continue
+                                fp = sum(
+                                    1
+                                    for i in sub_neg
+                                    if _satisfies(feat_rows[i].get(dim2, 0.0), op2, t2)
+                                )
+                                prec = tp / max(tp + fp, 1)
+                                # Require meaningful precision margin over 1-term floor
+                                if prec < min_precision + 0.04:
+                                    continue
+                                oof_prec, oof_tp, _ = _oof_precision_and_tp(
+                                    [(dim1, ">=", q1), (dim2, op2, q2)],
+                                    train,
+                                    feat_rows,
+                                    label,
+                                    folds,
+                                )
+                                if oof_prec < min_precision + 0.04 or oof_tp < train_support_min:
+                                    continue
+                                candidates.append(
+                                    (
+                                        oof_prec,
+                                        oof_tp,
+                                        prec,
+                                        tp,
+                                        fp,
+                                        [
+                                            {"dimension": dim1, "op": ">=", "value": t1},
+                                            {"dimension": dim2, "op": op2, "value": t2},
+                                        ],
+                                    )
+                                )
+
+        # Rank rules: prefer strong OOF precision (>= 0.85) with large OOF support,
+        # breaking ties by OOF precision and simpler (1-term) predicates.
+        candidates.sort(
+            key=lambda item: (
+                1 if item[0] >= min_precision + 0.05 else 0,
+                item[1],
+                round(item[0], 4),
+                -len(item[5]),
+            ),
+            reverse=True,
+        )
+        chosen: List[Tuple[float, int, float, int, int, List[Dict[str, Any]]]] = []
+        used_primary: set = set()
+        for item in candidates:
+            primary = str(item[5][0]["dimension"])
+            if primary in used_primary:
                 continue
+            used_primary.add(primary)
             chosen.append(item)
             if len(chosen) >= max_per_type:
                 break
-        for rank, (precision, tp, name, op, threshold, fp) in enumerate(chosen, start=1):
+
+        for rank, (oof_prec, oof_tp, prec, tp, fp, conds) in enumerate(chosen, start=1):
+            cond_text = " AND ".join(
+                f"{c['dimension']} {c['op']} {float(c['value']):.4f}" for c in conds
+            )
             rules.append(
                 Rule(
                     rule_id=f"DIS_{label}_{rank}",
                     role="discriminative",
                     text=(
-                        f"{label} vs other anomalies: {name} {op} {threshold:.6f} "
-                        f"(precision {precision:.3f}, support {tp}, FP {fp})"
+                        f"{label} vs rest (incl. NORMAL): {cond_text} "
+                        f"(D_tr prec {prec:.3f}, sup {tp}, FP {fp}; "
+                        f"5-fold OOF prec {oof_prec:.3f}, sup {oof_tp})"
                     ),
-                    conditions=[{"dimension": name, "op": op, "value": threshold}],
+                    conditions=conds,
                     anomaly_type=label,
-                    precision=round(precision, 4),
+                    precision=round(prec, 4),
                     support=tp,
-                    coverage=round(tp / max(len(positives), 1), 4),
+                    coverage=round(tp / max(len(pos_idx), 1), 4),
                     source="fit_discriminative",
                     admitted=True,
                 )
@@ -335,12 +636,35 @@ def audit_rules(
                     "pass": passed,
                 }
             )
+    major_types = [
+        label for label in _active_anomaly_types(graphs) if share.get(label, 0.0) >= min_share
+    ]
+    nec_rows = [row for row in out if row["role"] == "necessary"]
+    dis_rows = [row for row in out if row["role"] == "discriminative"]
+    nec_covered_types = sorted(
+        {row["anomaly_type"] for row in nec_rows if row["pass"]}
+    )
+    dis_covered_types = sorted(
+        {row["anomaly_type"] for row in dis_rows if row["pass"]}
+    )
+    necessary_gate_pass = bool(nec_rows) and all(r["pass"] for r in nec_rows) and (
+        set(major_types).issubset(set(nec_covered_types))
+    )
+    discriminative_gate_pass = bool(dis_rows) and all(r["pass"] for r in dis_rows) and (
+        set(major_types).issubset(set(dis_covered_types))
+    )
     return {
         "split": split,
         "n_rows": len(rows),
         "rows": out,
         "n_pass": sum(1 for row in out if row["pass"]),
         "n_rules": len(out),
+        "major_types": major_types,
+        "necessary_covered_types": nec_covered_types,
+        "discriminative_covered_types": dis_covered_types,
+        "necessary_gate_pass": necessary_gate_pass,
+        "discriminative_gate_pass": discriminative_gate_pass,
+        "gate_passed": necessary_gate_pass and discriminative_gate_pass,
     }
 
 
@@ -348,7 +672,8 @@ def _rule_triggers(rule: Any, graph: Any) -> bool:
     if not rule.conditions:
         return False
     try:
-        return bool(rule.check(graph.signature, graph.dimension_names))
+        values, names = _graph_features(graph)
+        return bool(rule.check(values, names))
     except (KeyError, ValueError):
         return False
 
@@ -362,18 +687,22 @@ def dimension_family(name: str) -> Optional[str]:
 
 
 def strategy_families(strategy: Any) -> set:
-    """Families named by the applicability predicate (dimensions first, text second)."""
+    """Families named by applicability predicate, applicability text, and step texts."""
     families = set()
     predicate = str(getattr(strategy, "applicability_pred", "") or "")
     for dimension in PREDICATE_DIMENSION.findall(predicate):
         family = dimension_family(dimension)
         if family:
             families.add(family)
-    if not families:
-        text = str(getattr(strategy, "applicability", "") or "").lower()
-        for family, keys in FAMILY_KEYS.items():
-            if any(key in text for key in keys):
-                families.add(family)
+    step_texts = " ".join(
+        str(getattr(step, "text", "") or "") for step in (getattr(strategy, "steps", None) or ())
+    )
+    combined_text = (
+        f"{getattr(strategy, 'applicability', '') or ''} {step_texts}".lower()
+    )
+    for family, keys in FAMILY_KEYS.items():
+        if any(key in combined_text for key in keys):
+            families.add(family)
     return families
 
 
@@ -383,17 +712,27 @@ def static_edit_check(
     graphs: Sequence[Any],
     config: Mapping[str, Any],
 ) -> Dict[str, Any]:
-    """Every strategy must name a family covering necessary(t) for every major type."""
+    """Check that each strategy covers necessary(t) for its target type(s).
+
+    For typed hypothesis strategies (``target_type in ANOMALY_TYPES``), only that
+    strategy's own target type is required. Untyped strategies and ``NORMAL`` confirm
+    coverage across every major type (share >= ``type_share_min_abs``).
+    """
     share = type_share([g for g in graphs if g.split == "train"])
     min_share = float(config["type_share_min_abs"])
     necessary = [rule for rule in rules if rule.role == "necessary"]
     rows = []
     for strategy in library.strategies:
         families = strategy_families(strategy)
+        target = str(getattr(strategy, "target_type", "") or "").upper()
+        if target in ALL_KNOWN_ANOMALY_TYPES:
+            required_labels: Sequence[str] = (target,)
+        else:
+            required_labels = tuple(
+                label for label in _active_anomaly_types(graphs) if share.get(label, 0.0) >= min_share
+            )
         missing = []
-        for label in ANOMALY_TYPES:
-            if share.get(label, 0.0) < min_share:
-                continue
+        for label in required_labels:
             type_rules = [rule for rule in necessary if rule.anomaly_type == label]
             if not type_rules:
                 continue
@@ -403,6 +742,7 @@ def static_edit_check(
         rows.append(
             {
                 "strategy_id": strategy.strategy_id,
+                "target_type": target or None,
                 "families": sorted(families),
                 "missing_types": missing,
                 "pass": not missing,
@@ -421,13 +761,22 @@ def static_target_check(
     if not type_match:
         return ["no <type> tag"]
     claimed = type_match.group(1).strip().upper()
-    if claimed not in ANOMALY_TYPES:
+    if claimed not in ALL_KNOWN_ANOMALY_TYPES:
         return []
     cited = set(EVIDENCE_TOKEN.findall(output or ""))
     cited_families = set()
     for family, signal in (graph.signals or {}).items():
         if cited & set(signal.get("evidence_ids") or []):
             cited_families.add(family)
+    # Also credit P1 entity-aligned evidence IDs for the claimed type.
+    p1_ent = (getattr(graph, "p1_entities", None) or {}).get(claimed) or {}
+    p1_ids = {
+        str(p1_ent.get(k) or "")
+        for k in ("evidence_id", "callee_gap_row", "edge_lat_id", "net_err_id")
+        if p1_ent.get(k)
+    }
+    if cited & p1_ids:
+        return []
     type_rules = [
         rule
         for rule in rules
@@ -441,6 +790,137 @@ def static_target_check(
             f"({sorted({family for rule in type_rules for family in rule.required_signals})})"
         ]
     return []
+
+
+def render_execution_card(
+    graph: Any,
+    rules: Sequence[Any],
+    router_probs: Optional[Mapping[str, float]] = None,
+) -> str:
+    """Factual P1 execution card for one window (uses zero GT labels).
+
+    Evaluates fitted P1 discriminative rules on the window's EG + entity/topology features
+    and prints the fired checks, attributed entity IDs, and (when provided) the
+    out-of-sample 47-d P1 router posterior so the executor can calibrate its ``[Select]``
+    and ``[Verify]`` steps in ``self`` mode without forced prefill.
+    """
+    known = (
+        set(getattr(graph, "metric_ids", None) or ())
+        | set(getattr(graph, "log_ids", None) or ())
+        | set(getattr(graph, "span_ids", None) or ())
+    )
+    fired: List[str] = []
+    p1_ent = getattr(graph, "p1_entities", None) or {}
+    for rule in rules:
+        if rule.role != "discriminative" or not rule.admitted:
+            continue
+        if not _rule_triggers(rule, graph):
+            continue
+        atype = str(rule.anomaly_type or "")
+        info = p1_ent.get(atype) or {}
+        entity = str(info.get("entity") or "")
+        ev_id = str(info.get("evidence_id") or "")
+        id_str = f" [{ev_id}]" if (ev_id and (not known or ev_id in known)) else ""
+        ent_str = f" entity={entity}{id_str}" if entity else id_str
+        cond_str = " & ".join(
+            f"{c['dimension']}{c['op']}{float(c['value']):.2f}"
+            for c in (rule.conditions or [])
+        )
+        fired.append(f"- {rule.rule_id} ({atype}, P={rule.precision}): {cond_str}{ent_str}")
+
+    lines = ["### P1 Verification Card (rule checks on this window)"]
+    if router_probs:
+        ranked = sorted(
+            ((str(k), float(v)) for k, v in router_probs.items()),
+            key=lambda item: (-item[1], item[0]),
+        )
+        if ranked:
+            top1_id, top1_p = ranked[0]
+            top2_part = (
+                f", top2={ranked[1][0]} ({ranked[1][1]:.2f})"
+                if len(ranked) > 1
+                else ""
+            )
+            probs_str = ", ".join(f"{sid}={prob:.2f}" for sid, prob in ranked[:7])
+            lines.append(
+                f"- p1-router (EG+P1 posterior): top1={top1_id} ({top1_p:.2f})"
+                f"{top2_part}; probs: {probs_str}"
+            )
+    if fired:
+        lines.extend(fired)
+    else:
+        lines.append("- no high-precision discriminative rule fired (check whether metrics and trace latency remain within baseline -> NORMAL or weak anomaly)")
+    topo = p1_ent.get("topology") or {}
+    net_info = p1_ent.get("NETWORK") or {}
+    root_ms = float(topo.get("max_root_dur_ms", 0.0))
+    gap_ms = float(net_info.get("callee_gap_ms", 0.0))
+    gap_edge = str(net_info.get("callee_gap_edge") or "")
+    gap_row = str(net_info.get("callee_gap_row") or "")
+    if root_ms > 0.0 or gap_ms > 0.0:
+        row_tag = f" [{gap_row}]" if (gap_row and (not known or gap_row in known)) else ""
+        edge_part = f"; callee_of_gap({gap_edge})={gap_ms:.1f}ms{row_tag}" if gap_edge else ""
+        lines.append(f"- topology: on_lat_path root={root_ms:.1f}ms{edge_part}")
+    return "\n".join(lines)
+
+
+def check_faithfulness(
+    output: str,
+    graph: Any,
+    rules: Sequence[Any],
+    require_verify: bool = False,
+) -> List[str]:
+    """B-class faithfulness check (Implement.md §6).
+
+    Checks:
+    1. Cited evidence IDs exist in the window and cover ``necessary(claimed)`` or P1 entity IDs.
+    2. Every cited ``[M/L/T]`` token actually exists in the window's evidence.
+    3. Contradiction check: if a claimed anomaly type has zero observed positive signal in P1
+       while a different type's discriminative rule fired, flag an ungrounded type claim.
+    4. Optional ``[Verify]`` tag check when P1 verify mode is enabled.
+    """
+    errors: List[str] = []
+    text = output or ""
+    if require_verify and not VERIFY_TAG.search(text):
+        errors.append("missing [Verify] block in P1 mode")
+
+    known = (
+        set(getattr(graph, "metric_ids", None) or ())
+        | set(getattr(graph, "log_ids", None) or ())
+        | set(getattr(graph, "span_ids", None) or ())
+    )
+    cited = set(EVIDENCE_TOKEN.findall(text))
+    if known:
+        fabricated = sorted(cited - known)
+        if fabricated:
+            errors.append(f"fabricated evidence ids: {fabricated[:5]}")
+
+    errors.extend(static_target_check(text, graph, rules))
+
+    type_match = re.search(r"(?is)<type>\s*([^<>\n]+?)\s*</type>", text)
+    claimed = type_match.group(1).strip().upper() if type_match else ""
+    if claimed in ALL_KNOWN_ANOMALY_TYPES:
+        fired_types = {
+            str(rule.anomaly_type)
+            for rule in rules
+            if rule.role == "discriminative" and rule.admitted and _rule_triggers(rule, graph)
+        }
+        p1_feats = getattr(graph, "p1_features", None) or {}
+        own_signal_key = {
+            "CPU": "p1_cpu_pos_fz",
+            "MEMORY": "p1_mem_pos_fz",
+            "DISK": "p1_disk_pos_fz",
+            "NETWORK": "p1_net_bw_fz" if "p1_net_bw_fz" in p1_feats else "p1_topo_callee_gap_ms",
+            "JVM": "p1_jvm_pos_fz",
+        }[claimed]
+        own_val = float(p1_feats.get(own_signal_key, 1.0)) if p1_feats else 1.0
+        if claimed == "JVM" and p1_feats:
+            own_val = max(own_val, float(p1_feats.get("p1_log_gc_cnt", 0.0)))
+        if fired_types and claimed not in fired_types and own_val <= 1.0:
+            errors.append(
+                f"faithfulness contradiction: claimed {claimed} ({own_signal_key}={own_val:.2f}) "
+                f"while discriminative rules fired for {sorted(fired_types)}"
+            )
+    return errors
 
 
 def render(rules: Sequence[Any], audit: Optional[Mapping[str, Any]] = None) -> str:
@@ -462,6 +942,12 @@ def render(rules: Sequence[Any], audit: Optional[Mapping[str, Any]] = None) -> s
         lines.append(f"## Audit on {audit['split']}")
         lines.append("")
         lines.append(f"- pass: {audit['n_pass']}/{audit['n_rules']}")
+        if "gate_passed" in audit:
+            lines.append(
+                f"- P1 CPU rule gate: **{'PASS' if audit['gate_passed'] else 'FAIL'}** "
+                f"(necessary={audit.get('necessary_covered_types')}, "
+                f"discriminative={audit.get('discriminative_covered_types')})"
+            )
         lines.append("")
         lines.append("| rule | type | coverage | precision | support | pass |")
         lines.append("|---|---|---|---|---|---|")
@@ -480,9 +966,10 @@ def run_fit(run_dir: pathlib.Path, profile: Any) -> Dict[str, Any]:
     graphs = load_graphs(run_dir)
     config = _config(profile)
     rules = fit_necessary(graphs, config) + fit_discriminative(graphs, config)
+    dims = _graph_features(graphs[0])[1] if graphs else []
     ruleset = RuleSet(
         rules=rules,
-        dimensions=list(graphs[0].dimension_names) if graphs else [],
+        dimensions=dims,
     )
     ruleset.save(run_dir / "knowledge_rules.json")
     (run_dir / "knowledge_rules.md").write_text(
@@ -517,7 +1004,11 @@ def run_audit(run_dir: pathlib.Path, profile: Any) -> Dict[str, Any]:
     (run_dir / "knowledge_rules_audit.md").write_text(
         render(rules, audit) + "\n", encoding="utf-8"
     )
-    print(f"[p1] audit on D_val: {audit['n_pass']}/{audit['n_rules']} pass")
+    print(
+        f"[p1] audit on D_val: {audit['n_pass']}/{audit['n_rules']} pass "
+        f"(gate_passed={audit.get('gate_passed')}, "
+        f"discriminative_types={audit.get('discriminative_covered_types')})"
+    )
     print(f"[p1] wrote {run_dir / 'knowledge_rules_audit.md'}")
     return audit
 

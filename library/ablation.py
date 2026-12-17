@@ -115,10 +115,10 @@ def assert_same_executor(settings: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def r0_choice(
-    scores: Mapping[Tuple[str, str], float],
+    table: Any,
     sample_ids: Sequence[str],
     strategy_ids: Sequence[str],
-    gt_by_id: Mapping[str, Tuple[bool, Optional[str]]],
+    normal_weight: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Pick and freeze R0 on D_probe.
 
@@ -127,22 +127,33 @@ def r0_choice(
     whose two F1s fall below half the candidate median are dropped, then the Pareto
     front is reduced by the fixed secondary order. The result is written to
     ``r0_choice.json`` and never revisited.
+
+    ``normal_weight`` is ``w_test``; the choice is made on the primary (deployment-prior)
+    quad, and the unweighted one is stored next to it so an old number can be traced.
     """
-    from library.metrics import Candidate, Quad, compute, pareto_front, select_pareto
+    from library.metrics import (
+        Candidate,
+        Quad,
+        compute,
+        effective_normal_weight,
+        pareto_front,
+        select_pareto,
+    )
     from library.router import _prediction_from_cell
 
+    weighted = normal_weight is not None
     quads: Dict[str, Quad] = {}
+    unweighted: Dict[str, Quad] = {}
     for strategy_id in strategy_ids:
         preds = [
-            _prediction_from_cell(
-                sample_id,
-                strategy_id,
-                scores,
-                *gt_by_id[sample_id],
-            )
+            _prediction_from_cell(sample_id, strategy_id, table)
             for sample_id in sample_ids
         ]
-        quads[strategy_id] = compute(preds)
+        weight = effective_normal_weight(preds, normal_weight) if weighted else 1.0
+        quads[strategy_id] = compute(
+            preds, weighted=weighted, normal_weight=weight
+        )
+        unweighted[strategy_id] = compute(preds)
 
     f1s = [min(quad.ad_f1, quad.ati_macro_f1) for quad in quads.values()]
     median = _median(f1s)
@@ -158,6 +169,14 @@ def r0_choice(
     return {
         "r0": chosen.candidate_id if chosen else None,
         "candidates": {sid: quad.to_dict() for sid, quad in quads.items()},
+        "candidates_unweighted": {
+            sid: quad.to_dict() for sid, quad in unweighted.items()
+        },
+        "convention": (
+            "primary (NORMAL rows scaled to the D_test class prior)"
+            if weighted
+            else "unweighted (no w given)"
+        ),
         "kept_after_filter": sorted(kept),
         "median_min_f1": round(median, 6),
         "pareto": detail,
@@ -178,35 +197,42 @@ def _median(values: Sequence[float]) -> float:
 
 
 def variants_from_matrix(
-    scores: Mapping[Tuple[str, str], float],
+    table: Any,
     sample_ids: Sequence[str],
     strategy_ids: Sequence[str],
-    gt_by_id: Mapping[str, Tuple[bool, Optional[str]]],
     r0_id: str,
     probabilities: Optional[Mapping[str, Mapping[str, float]]] = None,
+    normal_weight: Optional[float] = None,
 ) -> Dict[str, Any]:
     """R0(sim), R_oracle(sim) and R_argmax(sim), all from the same table.
 
     These three are subtracted only from each other: they share the coverage-table
     prompt shape, so their differences describe that shape and nothing else.
+
+    ``oracle_coverage`` still reads ``score >= 1.0``: "the cell answered this window
+    correctly" is exactly what a coverage score means. Predictions come from the table's
+    own columns, never from the score (see ``library.router._prediction_from_cell``).
     """
-    from library.metrics import compute, evaluate
+    from library.metrics import evaluate
     from library.router import _prediction_from_cell
+
+    gt_by_id = table.gt
+    scores = table.scores
 
     def quad_for(selector: Any, tag: str) -> Dict[str, Any]:
         preds = []
         for sample_id in sample_ids:
             strategy_id = selector(sample_id)
-            preds.append(
-                _prediction_from_cell(sample_id, strategy_id, scores, *gt_by_id[sample_id])
-            )
-        report = evaluate(preds)
+            preds.append(_prediction_from_cell(sample_id, strategy_id, table))
+        report = evaluate(preds, normal_weight=normal_weight)
         return {
             "source": "sim",
             "selector": tag,
             "quad": report.primary.to_dict(),
+            "unweighted": report.unweighted.to_dict(),
             "per_type": report.per_type,
             "n": report.n,
+            "normal_fpr": round(report.normal_fpr, 6),
         }
 
     r0 = quad_for(lambda sample_id: r0_id, "r0_row")
@@ -232,6 +258,11 @@ def variants_from_matrix(
             key: oracle_quad["quad"][key] - r0["quad"][key]
             for key in ("ad_f1", "ad_acc", "ati_acc", "ati_macro_f1")
         },
+        "convention": (
+            "primary (NORMAL rows scaled to the D_test class prior)"
+            if normal_weight is not None
+            else "unweighted (no w given)"
+        ),
     }
 
     if probabilities:
@@ -268,10 +299,10 @@ def variants_from_matrix(
 
 
 def offline_fallback_gain(
-    scores: Mapping[Tuple[str, str], float],
+    table: Any,
     decisions: Mapping[str, Tuple[str, str]],
     sample_ids: Sequence[str],
-    gt_by_id: Mapping[str, Tuple[bool, Optional[str]]],
+    normal_weight: Optional[float] = None,
 ) -> Dict[str, Any]:
     """What a runtime switch *would* have bought, computed offline.
 
@@ -281,6 +312,8 @@ def offline_fallback_gain(
     """
     from library.metrics import evaluate
     from library.router import _prediction_from_cell
+
+    scores = table.scores
 
     def build(use_fallback: bool) -> List[Any]:
         preds = []
@@ -292,17 +325,17 @@ def offline_fallback_gain(
                 fallback_score = scores.get((sample_id, fallback))
                 if (primary_score is None or primary_score <= 0.0) and fallback_score is not None:
                     chosen = fallback
-            preds.append(
-                _prediction_from_cell(sample_id, chosen, scores, *gt_by_id[sample_id])
-            )
+            preds.append(_prediction_from_cell(sample_id, chosen, table))
         return preds
 
-    without = evaluate(build(False))
-    with_fallback = evaluate(build(True))
+    without = evaluate(build(False), normal_weight=normal_weight)
+    with_fallback = evaluate(build(True), normal_weight=normal_weight)
     return {
         "source": "sim",
         "with_switch": with_fallback.primary.to_dict(),
         "without_switch": without.primary.to_dict(),
+        "with_switch_unweighted": with_fallback.unweighted.to_dict(),
+        "without_switch_unweighted": without.unweighted.to_dict(),
         "delta": {
             key: getattr(with_fallback.primary, key) - getattr(without.primary, key)
             for key in ("ad_f1", "ad_acc", "ati_acc", "ati_macro_f1")
@@ -436,21 +469,71 @@ def attribution(group_results: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any
 
 def selftest() -> int:
     """R0 selection, simulated variants, H1/H2/H3 judging and attribution."""
+    from library.router import _prediction_from_cell
+    from library.router_fit import CellTable
+
     strategy_ids = ["G", "S1", "S2"]
     sample_ids = [f"s{index}" for index in range(60)]
     gt_by_id: Dict[str, Tuple[bool, Optional[str]]] = {}
     scores: Dict[Tuple[str, str], float] = {}
+    predictions: Dict[Tuple[str, str], Tuple[Optional[bool], Optional[str]]] = {}
     for index, sample_id in enumerate(sample_ids):
         is_anomaly = index % 4 != 0
         gt_type = ("CPU", "MEMORY", "NETWORK", "DISK")[index % 4] if is_anomaly else None
         gt_by_id[sample_id] = (is_anomaly, gt_type)
+        # G names the window anomalous but gets every type wrong: score 0.5, not 1.0.
         scores[(sample_id, "G")] = 0.5 if is_anomaly else 1.0
-        scores[(sample_id, "S1")] = 1.0 if (is_anomaly and index % 2 == 0) else (0.0 if is_anomaly else 1.0)
-        scores[(sample_id, "S2")] = 1.0 if (is_anomaly and index % 2 == 1) else (0.0 if is_anomaly else 1.0)
+        predictions[(sample_id, "G")] = (
+            (True, "__WRONG__") if is_anomaly else (False, None)
+        )
+        for strategy_id, parity in (("S1", 0), ("S2", 1)):
+            solved = is_anomaly and index % 2 == parity
+            scores[(sample_id, strategy_id)] = (
+                1.0 if solved else (0.0 if is_anomaly else 1.0)
+            )
+            # A correctly-solved NORMAL window is (False, None) with score 1.0. Reading
+            # the prediction out of the score would turn it into a false positive.
+            predictions[(sample_id, strategy_id)] = (
+                (True, gt_type) if solved else (False, None)
+            )
+    table = CellTable(
+        scores=scores,
+        ad_success={sid: {} for sid in sample_ids},
+        gt=gt_by_id,
+        predictions=predictions,
+    )
 
-    choice = r0_choice(scores, sample_ids, strategy_ids, gt_by_id)
+    # the NORMAL inversion regression: 2 correct NORMAL + 2 missed anomalies is 0.5
+    tiny_table = CellTable(
+        scores={
+            ("n1", "S1"): 1.0, ("n2", "S1"): 1.0,
+            ("a1", "S1"): 0.0, ("a2", "S1"): 0.0,
+        },
+        ad_success={},
+        gt={"n1": (False, None), "n2": (False, None),
+            "a1": (True, "CPU"), "a2": (True, "DISK")},
+        predictions={
+            ("n1", "S1"): (False, None), ("n2", "S1"): (False, None),
+            ("a1", "S1"): (False, None), ("a2", "S1"): (False, None),
+        },
+    )
+    tiny_preds = [
+        _prediction_from_cell(sid, "S1", tiny_table) for sid in ("n1", "n2", "a1", "a2")
+    ]
+    from library.metrics import compute as compute_quad
+
+    assert abs(compute_quad(tiny_preds).ad_acc - 0.5) < 1e-12, compute_quad(tiny_preds)
+    print("normal inversion: 2 correct NORMAL rows stay NORMAL (ad_acc 0.5, not 0.0)")
+
+    choice = r0_choice(table, sample_ids, strategy_ids, normal_weight=4.0)
     print(f"r0 chosen: {choice['r0']} (kept {choice['kept_after_filter']})")
     assert choice["r0"] is not None
+    # the primary quad scales the 30 NORMAL rows, so AD accuracy rises when the entry
+    # is right on NORMAL windows and wrong on half the anomalies
+    assert (
+        choice["candidates"]["S1"]["ad_acc"]
+        > choice["candidates_unweighted"]["S1"]["ad_acc"]
+    ), (choice["candidates"]["S1"], choice["candidates_unweighted"]["S1"])
 
     probabilities = {
         "G": {sid: 0.3 for sid in sample_ids},
@@ -458,7 +541,8 @@ def selftest() -> int:
         "S2": {sid: (0.1 if index % 2 == 0 else 0.8) for index, sid in enumerate(sample_ids)},
     }
     variants = variants_from_matrix(
-        scores, sample_ids, strategy_ids, gt_by_id, choice["r0"], probabilities
+        table, sample_ids, strategy_ids, choice["r0"], probabilities,
+        normal_weight=4.0,
     )
     print(f"H1 delta ad_f1={variants['h1_delta']['ad_f1']:.3f} "
           f"oracle_coverage={variants['oracle_coverage']}")
@@ -510,7 +594,7 @@ def selftest() -> int:
 
     # offline fallback gain
     decisions = {sid: ("S1", "S2") for sid in sample_ids}
-    fallback = offline_fallback_gain(scores, decisions, sample_ids, gt_by_id)
+    fallback = offline_fallback_gain(table, decisions, sample_ids, normal_weight=4.0)
     print(f"offline fallback delta ad_f1={fallback['delta']['ad_f1']:.3f} "
           f"(not a runtime switch)")
 

@@ -218,6 +218,7 @@ def check_module_selftests() -> Tuple[bool, List[str]]:
         "library.evolve_p2",
         "library.baseline_1440",
         "library.evolve",
+        "library.build_initial_library",
         "library.build_sft_targets",
         "library.eval_final",
         "library.eval_variants",
@@ -326,11 +327,14 @@ def check_prompt_control() -> Tuple[bool, List[str]]:
     from library.prompts import (
         ABLATION_GROUPS,
         ALLOWED_ANOMALY_TYPES,
+        EVIDENCE_MARKER,
         SITUATION,
         PromptSpec,
         assert_controlled,
         assemble_guidance,
         build_group_prompt,
+        build_prompt,
+        find_unfilled_placeholders,
         template_hash,
     )
 
@@ -378,6 +382,15 @@ def check_prompt_control() -> Tuple[bool, List[str]]:
         if library_present != has_library:
             ok = False
             notes.append(f"group {group}: library present={library_present} want {has_library}")
+        if prompt.count(EVIDENCE_MARKER) != 1:
+            ok = False
+            notes.append(
+                f"group {group}: evidence block count={prompt.count(EVIDENCE_MARKER)} want 1"
+            )
+        unfilled = find_unfilled_placeholders(prompt)
+        if unfilled:
+            ok = False
+            notes.append(f"group {group}: unfilled placeholders {unfilled}")
 
     # the forced prefill is the only difference between forced and self
     forced = build_group_prompt(
@@ -389,9 +402,47 @@ def check_prompt_control() -> Tuple[bool, List[str]]:
     if "[Select] primary S1" not in forced:
         ok = False
         notes.append("forced mode did not prefill [Select]")
+    if forced.find("[Select] primary S1") >= forced.find(EVIDENCE_MARKER):
+        ok = False
+        notes.append("forced directive must sit before the evidence block in eval order")
+    if forced.count(EVIDENCE_MARKER) != 1 or find_unfilled_placeholders(forced):
+        ok = False
+        notes.append("forced eval prompt has duplicate evidence or unfilled placeholders")
     if "[Select] primary S1" in prompts["D"]:
         ok = False
         notes.append("self mode prefilled [Select]")
+    forced_prompts = {
+        group: build_group_prompt(
+            group, record, guidance, ALLOWED_ANOMALY_TYPES, SITUATION,
+            PromptSpec(
+                block_order="eval",
+                select_mode="forced",
+                strategy_id="S2" if group in ("C", "D") else "S1",
+                fallback_id="G",
+                template_hash=template_hash(),
+            ),
+            library_text, r0_text, digest,
+        )
+        for group in ABLATION_GROUPS
+    }
+    forced_report = assert_controlled(
+        forced_prompts, library_text, digest, r0_text, LIB_EMPTY_LIBRARY
+    )
+    if not forced_report["identical_after_stripping"]:
+        ok = False
+        notes.append(
+            f"forced groups differ outside controlled blocks: {forced_report['mismatched_groups']}"
+        )
+    cover_prompt = build_prompt(
+        record, guidance, ALLOWED_ANOMALY_TYPES, SITUATION,
+        PromptSpec(block_order="cover", select_mode="forced", strategy_id="S1",
+                   fallback_id="G", template_hash=template_hash()),
+        library_block=library_text,
+        digest_block=digest,
+    )
+    if cover_prompt.count(EVIDENCE_MARKER) != 1 or find_unfilled_placeholders(cover_prompt):
+        ok = False
+        notes.append("cover prompt has duplicate evidence or unfilled placeholders")
     return ok, notes
 
 
@@ -403,10 +454,12 @@ def check_prompt_variants() -> Tuple[bool, List[str]]:
     from helper.prompt import LIB_FORCED_PREFILL
     from library.prompts import (
         ALLOWED_ANOMALY_TYPES,
+        EVIDENCE_MARKER,
         SITUATION,
         PromptSpec,
         build_chat_prompt,
         build_prompt,
+        find_unfilled_placeholders,
         template_hash,
     )
     from library.strategy import Library, Step, Strategy, make_global_entry
@@ -507,6 +560,22 @@ def check_prompt_variants() -> Tuple[bool, List[str]]:
     if LIB_FORCED_PREFILL.format(strategy_id="S1", fallback_id="G").strip() not in forced_user:
         ok = False
         notes.append("system variant dropped the forced-selection prefill")
+    for label, text_part, expect_evidence in (
+        ("baseline_user", baseline_user, 1),
+        ("system", system, 0),
+        ("system_user", user, 1),
+        ("forced_system_user", forced_user, 1),
+    ):
+        if text_part.count(EVIDENCE_MARKER) != expect_evidence:
+            ok = False
+            notes.append(
+                f"{label}: evidence block count={text_part.count(EVIDENCE_MARKER)} "
+                f"want {expect_evidence}"
+            )
+        unfilled = find_unfilled_placeholders(text_part)
+        if unfilled:
+            ok = False
+            notes.append(f"{label}: unfilled placeholders {unfilled}")
 
     # T1: the class letter is often fused into the marker token (">A"), and the
     # candidate distribution at that token is what the calibrated decision reads.

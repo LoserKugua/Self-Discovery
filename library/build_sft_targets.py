@@ -12,8 +12,17 @@ Three outcomes are kept apart, never merged:
 ``gt_rationalization`` no attempt solved it, so the target is generated with the GT
                        label block in the prompt and validated afterwards
 
-The training input is rebuilt without the label block after generation. A target that
-was produced under GT conditioning must not carry the GT into the SFT prompt.
+The training input is a separate render from the generation prompt. Blind solves run
+under a forced ``[Select]`` prefill and GT rationalizations run with the reference label
+block in the prompt; neither reaches the SFT row. Every input is re-rendered from the
+record in the deployed ``self`` form (``--input-mode self``, the default), so ``[Select]``
+lives only in the target and a training row matches the evaluator's prompt for the same
+window byte for byte. ``--input-mode forced`` exists for a declared forced-deployment
+experiment; do not mix the two forms in one dataset.
+
+``--offline-cache`` rebuilds the rows from ``gt_rollouts.jsonl`` and
+``blind_repairs.jsonl`` without loading a model; a cache miss is an error instead of a GPU
+start.
 
 Validation here is the A-class check only: format, evidence IDs exist, label matches the
 ground truth, step count/order matches the selected strategy, and the cited modality
@@ -22,6 +31,7 @@ conclusion; that is the B-class check P0 does not implement.
 
     python -m library.build_sft_targets --stage blind --run-dir results/lib/r0
     python -m library.build_sft_targets --stage targets --run-dir results/lib/r0
+    python -m library.build_sft_targets --stage targets --run-dir results/lib/r0 --offline-cache
     python -m library.build_sft_targets --stage rollouts --run-dir results/lib/r0
 """
 
@@ -51,11 +61,19 @@ CLASS_PATTERN = re.compile(
 )
 TYPE_PATTERN = re.compile(r"(?is)<type>\s*([^<>\n]+?)\s*</type>")
 SELECT_PATTERN = re.compile(
-    r"(?im)^\s*\[Select\]\s+primary\s+([A-Za-z0-9_]+)"
-    r"(?:[^\n;]*)?(?:[;\n]\s*fallback\s+([A-Za-z0-9_]+))?"
+    r"(?im)^\s*\[Select\]\s+primary\s+([A-Za-z0-9_.-]+)"
+    r"(?:\s*\(why:\s*([^)\n]*)\))?"
+    r"[^\n;]*(?:[;\n]\s*fallback\s+([A-Za-z0-9_.-]+))?"
 )
+# The reason the old builder hardcoded into every target. Kept as a constant so a cached
+# rollout written by it can be recognised and rewritten instead of being shipped again.
+CONSTANT_SELECT_REASON = "chosen by the frozen route"
+NONE_SELECT_VALUES = {"NONE", "NULL", "NA", "N/A"}
+# reject: drop a window whose primary failed but a fallback solved it (the old rule).
+# gt_rationalize: keep the route's [Select] and get the target from the GT pass.
+FALLBACK_POLICIES = {"reject", "gt_rationalize", "use_topk"}
 STEP_LINE_PATTERN = re.compile(
-    r"(?im)^\s*\[([A-Za-z0-9_]+)\.(\d+)\]\s*(.+?)\s*$"
+    r"(?im)^\s*\[([A-Za-z0-9_.-]+)\.(\d+)\]\s*(.+?)\s*$"
 )
 EVIDENCE_TOKEN = re.compile(r"\b([MLT]\d+)\b")
 SECTION_NAMES = {
@@ -69,7 +87,12 @@ SECTION_NAMES = {
 class ParsedTarget:
     select_primary: Optional[str] = None
     select_fallback: Optional[str] = None
+    # The ``why:`` clause of the [Select] line. Generated from the window's own evidence
+    # when the model did not write one (see render_select_reason); a constant string
+    # teaches nothing, so it is never left in place.
+    select_reason: str = ""
     steps: List[Tuple[str, int, str]] = field(default_factory=list)
+    verify_line: str = ""
     explanation: str = ""
     detection: str = ""
     type_section: str = ""
@@ -94,12 +117,15 @@ class ParsedTarget:
         think_lines: List[str] = []
         if self.select_primary:
             fallback = self.select_fallback or self.select_primary
+            reason = self.select_reason.strip() or CONSTANT_SELECT_REASON
             think_lines.append(
                 f"[Select] primary {self.select_primary} "
-                f"(why: chosen by the frozen route); fallback {fallback}"
+                f"(why: {reason}); fallback {fallback}"
             )
         for strategy_id, index, text in self.steps:
             think_lines.append(f"[{strategy_id}.{index}] {text}")
+        if self.verify_line.strip():
+            think_lines.append(f"[Verify] {self.verify_line.strip()}")
         think = "\n".join(think_lines)
         think_block = f"<think>\n{think}\n</think>" if think else "<think>\n</think>"
         return (
@@ -137,6 +163,10 @@ class Attempt:
             "branch": self.branch,
             "primary": self.primary,
             "fallback": self.fallback,
+            # Kept for audit only. The target stage never reads it back: the SFT input
+            # is re-rendered from the record, because a rollout written by one process
+            # and selected by another must not drive the training text.
+            "prompt": self.prompt,
             "output": self.output,
             "pred_is_anomaly": self.pred_is_anomaly,
             "pred_type": self.pred_type,
@@ -266,16 +296,103 @@ def parse_target(text: str) -> ParsedTarget:
             continue
         seen_steps.add(key)
         steps.append((match.group(1), int(match.group(2)), match.group(3).strip()))
+    verify_match = re.search(r"(?im)^\s*\[Verify\]\s*(.+?)\s*$", search_space)
+    select_primary = select_match.group(1) if select_match else None
+    if select_primary and select_primary.strip().upper() in NONE_SELECT_VALUES:
+        # The guard prompt used to order a [Select] line while rendering no strategy, so
+        # the model wrote ``primary None``. Normalise it to "no selection" instead of
+        # rejecting the whole rollout.
+        select_primary = None
     return ParsedTarget(
-        select_primary=select_match.group(1) if select_match else None,
-        select_fallback=select_match.group(2) if select_match else None,
+        select_primary=select_primary,
+        select_fallback=(
+            select_match.group(3) if select_match and select_match.group(3) else None
+        ),
+        select_reason=(
+            (select_match.group(2) or "").strip() if select_match and select_primary else ""
+        ),
         steps=steps,
+        verify_line=(verify_match.group(1).strip() if verify_match else ""),
         explanation=contents["1"],
         detection=contents["2"],
         type_section=contents["3"],
         think_source=think_source,
         body_source=body_source,
     )
+
+
+def _clean_think_text(text: str) -> str:
+    """Normalize a single <think> step line identically across blind and GT sources."""
+    cleaned = re.sub(r"\s+", " ", str(text or "")).strip()
+    cleaned = re.sub(r"^(?:[-*•]\s+)+", "", cleaned)
+    cleaned = re.sub(r"^(?:Step\s+\d+\s*[:.)-]?\s*)", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"^\*\*(.+?)\*\*\s*[:.-]?\s*", r"\1: ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+def normalize_think_steps(parsed: ParsedTarget) -> ParsedTarget:
+    """Apply uniform <think> formatting to both blind_success and gt_rationalization.
+
+    Eliminates superficial stylistic cues (markdown bullets, repeated Step prefixes,
+    erratic whitespace) that would otherwise leak whether a target came from blind
+    rollout or GT rationalization (B4).
+    """
+    parsed.select_reason = re.sub(r"\s+", " ", str(parsed.select_reason or "")).strip()
+    parsed.steps = [
+        (strategy_id, index, _clean_think_text(text))
+        for strategy_id, index, text in parsed.steps
+    ]
+    if parsed.verify_line:
+        parsed.verify_line = _clean_think_text(parsed.verify_line)
+    return parsed
+
+
+def build_p1_verify_line(
+    graph: Any,
+    p1_rules: Sequence[Any],
+    router_probs: Optional[Mapping[str, float]] = None,
+) -> str:
+    """Factual, zero-GT-leakage [Verify] summary derived solely from EG + P1 rules + OOS router."""
+    from library.knowledge_rules import _rule_triggers
+
+    fired: List[str] = []
+    p1_ent = getattr(graph, "p1_entities", None) or {}
+    known = (
+        set(getattr(graph, "metric_ids", None) or ())
+        | set(getattr(graph, "log_ids", None) or ())
+        | set(getattr(graph, "span_ids", None) or ())
+    )
+    for rule in p1_rules:
+        if rule.role != "discriminative" or not rule.admitted:
+            continue
+        if not _rule_triggers(rule, graph):
+            continue
+        atype = str(rule.anomaly_type or "")
+        info = p1_ent.get(atype) or {}
+        ent = str(info.get("entity") or "")
+        ev_id = str(info.get("evidence_id") or "")
+        id_part = f" [{ev_id}]" if (ev_id and (not known or ev_id in known)) else ""
+        ent_part = f"@{ent}{id_part}" if ent else id_part
+        fired.append(f"{rule.rule_id}({atype}{ent_part})")
+    topo = p1_ent.get("topology") or {}
+    net_info = p1_ent.get("NETWORK") or {}
+    root_ms = float(topo.get("max_root_dur_ms", 0.0))
+    gap_ms = float(net_info.get("callee_gap_ms", 0.0))
+    gap_edge = str(net_info.get("callee_gap_edge") or "")
+    rule_clause = ", ".join(fired[:3]) if fired else "none"
+    router_clause = ""
+    if router_probs:
+        ranked = sorted(
+            ((str(k), float(v)) for k, v in router_probs.items()),
+            key=lambda item: (-item[1], item[0]),
+        )
+        if ranked:
+            router_clause = f"router={ranked[0][0]}({ranked[0][1]:.2f}); "
+    topo_clause = f"root={root_ms:.1f}ms"
+    if gap_edge:
+        topo_clause += f", callee_gap({gap_edge})={gap_ms:.1f}ms"
+    return f"{router_clause}p1_rules={rule_clause}; {topo_clause}"
 
 
 def evidence_ids_for(record: Mapping[str, Any]) -> List[str]:
@@ -285,6 +402,178 @@ def evidence_ids_for(record: Mapping[str, Any]) -> List[str]:
     return sorted(set(metric_ids) | set(log_ids) | set(span_ids))
 
 
+# Which signal a hypothesis entry reads first. The key is the entry's ``target_type``,
+# so a hypothesis library routes its own applicability text to the same evidence.
+HYPOTHESIS_PRIMARY_SIGNAL = {
+    "CPU": "node.M.cpu",
+    "MEMORY": "node.M.mem",
+    "NETWORK": "edge.latency",
+    "DISK": "node.M.disk_io",
+}
+STRONGEST_DEV_ORDER = (
+    "node.M.cpu",
+    "node.M.mem",
+    "node.M.disk_io",
+    "node.M.latency",
+    "edge.latency",
+)
+
+
+def _short_number(value: float) -> str:
+    from knowledge.eg_lite import _fmt_value
+
+    return _fmt_value(float(value))
+
+
+def _signal_reason_text(entry: Mapping[str, Any], fallback_name: str) -> str:
+    """One grounded clause about a signal: entity, level move, z and the cited id."""
+    extras = entry.get("extras") or {}
+    entity = str(entry.get("entity") or "").strip()
+    series = str(entry.get("metric_name") or fallback_name).strip()
+    ids = entry.get("evidence_ids") or []
+    metric_id = str(ids[0]) if ids else ""
+    pieces: List[str] = []
+    if metric_id:
+        pieces.append(metric_id)
+    label = " ".join(part for part in (entity, series) if part)
+    if label:
+        pieces.append(label)
+    baseline = extras.get("baseline_median")
+    value = extras.get("value_at_window")
+    relative = extras.get("signed_relative")
+    z_score = extras.get("floored_z", extras.get("robust_z"))
+    if baseline is not None and value is not None and relative is not None:
+        pieces.append(
+            f"{_short_number(float(baseline))}->{_short_number(float(value))}"
+            f" ({float(relative) * 100:+.0f}%, "
+            + (
+                "z=flat)"
+                if z_score is None or float(z_score) <= 1e-9
+                else f"z={float(z_score):.1f})"
+            )
+        )
+    return " ".join(pieces).strip()
+
+
+def _error_clause(graph: Any) -> str:
+    signals = getattr(graph, "signals", {}) or {}
+    spans = signals.get("node.T.err_span") or {}
+    extras = spans.get("extras") or {}
+    count = int(extras.get("err_span_count", 0.0)) if spans.get("present") else 0
+    return f"{count} err spans"
+
+
+def render_select_reason(graph: Any, strategy: Any, primary_id: Optional[str] = None) -> str:
+    """A deterministic, evidence-citing ``why`` clause for the [Select] line.
+
+    The reason is read off the window's own signals, never off a label: a fixed string
+    ("chosen by the frozen route") teaches the model nothing, and the reason is what the
+    model would have to produce at deployment to justify a choice.
+    """
+    if graph is None or strategy is None:
+        return ""
+    signals = getattr(graph, "signals", {}) or {}
+    target = str(getattr(strategy, "target_type", "") or "").upper()
+    primary_id = primary_id or getattr(strategy, "strategy_id", None)
+    if target == "JVM":
+        jvm_info = (getattr(graph, "p1_entities", None) or {}).get("JVM") or {}
+        ev_id = str(jvm_info.get("evidence_id") or "").strip()
+        ent = str(jvm_info.get("entity") or "").strip()
+        metric = str(jvm_info.get("metric") or "").strip()
+        med = jvm_info.get("med")
+        val = jvm_info.get("val")
+        rel = jvm_info.get("pos_rel")
+        fz = jvm_info.get("pos_fz")
+        if ev_id or metric:
+            pieces: List[str] = []
+            if ev_id:
+                pieces.append(ev_id)
+            label = " ".join(part for part in (ent, metric) if part)
+            if label:
+                pieces.append(label)
+            if med is not None and val is not None and rel is not None:
+                z_part = (
+                    "z=flat)"
+                    if fz is None or float(fz) <= 1e-9
+                    else f"z={float(fz):.1f})"
+                )
+                pieces.append(
+                    f"{_short_number(float(med))}->{_short_number(float(val))}"
+                    f" ({float(rel) * 100:+.0f}%, {z_part}"
+                )
+            text = " ".join(pieces).strip()
+            if text:
+                return text
+    if target in HYPOTHESIS_PRIMARY_SIGNAL:
+        name = HYPOTHESIS_PRIMARY_SIGNAL[target]
+        entry = signals.get(name) or {}
+        if entry.get("present"):
+            text = _signal_reason_text(entry, name)
+            if target == "NETWORK":
+                text = f"{text}; {_error_clause(graph)}".strip("; ")
+            if text:
+                return text
+    if target == "NORMAL":
+        # The exclusion hypothesis has to cite what it ruled out. The statement is a
+        # measurement (largest move + error count), not a claim about the label.
+        errors = _error_clause(graph)
+        strongest: Optional[Tuple[float, Mapping[str, Any]]] = None
+        for name in STRONGEST_DEV_ORDER:
+            entry = signals.get(name) or {}
+            if not entry.get("present"):
+                continue
+            strength = abs(float(entry.get("value", 0.0)))
+            if strongest is None or strength > strongest[0]:
+                strongest = (strength, entry)
+        if strongest is not None:
+            extras = strongest[1].get("extras") or {}
+            ids = strongest[1].get("evidence_ids") or []
+            metric_id = str(ids[0]) if ids else ""
+            relative = float(extras.get("signed_relative", 0.0))
+            return (
+                f"highest move {relative * 100:+.0f}%"
+                + (f" on {metric_id}" if metric_id else "")
+                + f"; {errors}"
+            )
+        return errors
+    # ``G`` and mined entries have no target layer: cite the strongest move instead.
+    best: Optional[Tuple[float, str]] = None
+    for name in STRONGEST_DEV_ORDER:
+        entry = signals.get(name) or {}
+        if not entry.get("present"):
+            continue
+        text = _signal_reason_text(entry, name)
+        if not text:
+            continue
+        strength = abs(float(entry.get("value", 0.0)))
+        if best is None or strength > best[0]:
+            best = (strength, text)
+    if best is not None:
+        return best[1]
+    return _error_clause(graph)
+
+
+def resolve_select_reason(
+    context: "RunContext", entry: Any, parsed: ParsedTarget
+) -> str:
+    """Keep the model's grounded reason; otherwise render one from the evidence.
+
+    A blind solve often writes a usable ``why``; a GT rationalization never sees the
+    [Select] line (it is prefilled), so its reason must be rendered. Cached rollouts from
+    the old builder carry the constant string, which is treated as "missing".
+    """
+    existing = (parsed.select_reason or "").strip()
+    if (
+        existing
+        and existing.lower() != CONSTANT_SELECT_REASON
+        and EVIDENCE_TOKEN.search(existing)
+    ):
+        return existing
+    graph = context.graphs.get(entry.sample_id)
+    strategy = context.library.get(parsed.select_primary) if parsed.select_primary else None
+    return render_select_reason(graph, strategy, parsed.select_primary)
+
+
 def step_modality(strategy: Any, index: int) -> Optional[str]:
     if strategy is None:
         return None
@@ -292,6 +581,26 @@ def step_modality(strategy: Any, index: int) -> Optional[str]:
         if step.index == index - 1:
             return (step.modality or "X").upper()
     return None
+
+
+def coerce_step_schema(parsed: ParsedTarget, strategy: Any) -> List[str]:
+    """Drop a single trailing summary step the model appended after the last real step.
+
+    ``library_it0`` entries have N steps; many correct rollouts execute 1..N and then
+    write an extra N+1 "evaluate anomaly rules" line, because the global entry has that
+    shape. Strict equality rejected those rollouts outright (126 GT + 240 blind in the
+    r0 audit), so exactly this one shape is truncated to the schema. Any other index
+    difference, a step that cites another entry, or two extra steps stay errors.
+    """
+    if strategy is None or not parsed.steps:
+        return []
+    expected = list(range(1, len(strategy.steps) + 1))
+    indexes = [index for _, index, _ in parsed.steps]
+    ids = {strategy_id for strategy_id, _, _ in parsed.steps}
+    if indexes == expected + [len(strategy.steps) + 1] and ids == {strategy.strategy_id}:
+        parsed.steps = parsed.steps[: len(expected)]
+        return [f"dropped trailing step {strategy.strategy_id}.{len(expected) + 1}"]
+    return []
 
 
 def validate_target(
@@ -329,6 +638,7 @@ def validate_target(
     for _, _, text in parsed.steps:
         cited.update(EVIDENCE_TOKEN.findall(text))
     cited.update(EVIDENCE_TOKEN.findall(parsed.explanation))
+    cited.update(EVIDENCE_TOKEN.findall(parsed.select_reason))
     missing = sorted(cited - known)
     if missing:
         errors.append(f"cited evidence ids not in the prompt: {missing[:8]}")
@@ -396,9 +706,18 @@ def score_attempt(
 
 
 def label_block_for(record: Mapping[str, Any]) -> str:
-    from helper.prompt import AIOPS2022_LABEL_BLOCK
+    from helper.prompt import AIOPS2021_LABEL_BLOCK, AIOPS2022_LABEL_BLOCK
 
     label = record.get("label") or {}
+    if "affected_service" in label and "affected_entity" not in label:
+        return AIOPS2021_LABEL_BLOCK.format(
+            has_anomaly=label.get("has_anomaly"),
+            affected_service=label.get("affected_service"),
+            anomaly_type=label.get("anomaly_type"),
+            failure_type=label.get("failure_type"),
+            anomaly_start=label.get("anomaly_start"),
+            anomaly_end=label.get("anomaly_end"),
+        )
     return AIOPS2022_LABEL_BLOCK.format(
         has_anomaly=label.get("has_anomaly"),
         affected_entity_level=label.get("affected_entity_level"),
@@ -410,28 +729,6 @@ def label_block_for(record: Mapping[str, Any]) -> str:
     )
 
 
-def build_spec(
-    strategy_id: Optional[str],
-    fallback_id: Optional[str],
-    library_hash: str,
-    library_version: int,
-    digest_version: str,
-    select_mode: str,
-) -> Any:
-    from library.prompts import PromptSpec, template_hash
-
-    return PromptSpec(
-        block_order="eval",
-        select_mode=select_mode,
-        strategy_id=strategy_id or "",
-        fallback_id=fallback_id or "",
-        template_hash=template_hash(),
-        library_hash=library_hash,
-        library_version=library_version,
-        digest_version=digest_version,
-    )
-
-
 def render_target_prompt(
     record: Mapping[str, Any],
     library: Any,
@@ -440,36 +737,73 @@ def render_target_prompt(
     fallback_id: Optional[str],
     label_block: str = "",
     guard_branch: bool = False,
+    select_mode: str = "forced",
+    dataset: Optional[str] = None,
 ) -> str:
-    from helper.prompt import LIB_EMPTY_LIBRARY
-    from library.prompts import (
-        ALLOWED_ANOMALY_TYPES,
-        SITUATION,
-        assemble_guidance,
-        build_prompt,
-    )
+    """Render one library prompt; ``select_mode`` decides whether the entry is forced.
 
-    spec = build_spec(
-        strategy_id,
-        fallback_id,
-        library.hash(),
-        library.version,
-        library.digest_version,
-        "self" if strategy_id is None else "forced",
-    )
+    ``forced`` is the generation shape: the frozen route's entry is prefilled so the
+    executor solves the window along that path, and a GT-conditioned call sees the
+    reference label. ``self`` is the deployment shape and the only one written into
+    ``TargetRow.input``. Both go through :func:`library.prompts.render_deploy_prompt`,
+    the same renderer the evaluator uses.
+    """
+    from helper.prompt import LIB_EMPTY_LIBRARY
+    from library.prompts import render_deploy_prompt
+
+    resolved_dataset = dataset
+    if resolved_dataset is None:
+        lbl = record.get("label") or {}
+        if (
+            (hasattr(library, "get") and library.get("H_JVM") is not None)
+            or ("affected_service" in lbl and "affected_entity" not in lbl)
+        ):
+            resolved_dataset = "aiops2021"
+        else:
+            resolved_dataset = "aiops2022"
     library_block, _ = library.render_budgeted()
     if guard_branch:
         library_block = LIB_EMPTY_LIBRARY
-    return build_prompt(
+    _, prompt = render_deploy_prompt(
         record,
-        assemble_guidance(),
-        ALLOWED_ANOMALY_TYPES,
-        SITUATION,
-        spec,
-        library_block=library_block,
-        digest_block=digest,
+        library,
+        digest,
+        select_mode=select_mode,
+        strategy_id=strategy_id,
+        fallback_id=fallback_id,
         label_block=label_block,
+        library_block=library_block,
         has_strategy_block=not guard_branch,
+        dataset=resolved_dataset,
+    )
+    return prompt
+
+
+def _build_sft_input(
+    context: "RunContext",
+    entry: Any,
+    record: Mapping[str, Any],
+    strategy_id: Optional[str],
+    fallback_id: Optional[str],
+    input_mode: str = "self",
+) -> str:
+    """The user message of one SFT row: the deployment render, nothing else.
+
+    The input must not depend on how the target was produced. A blind solve runs under a
+    forced prefill and a GT rationalization runs with the reference label in the prompt;
+    neither may reach the training text, so the input is re-rendered from the record.
+
+    ``guard`` windows also get the full library block, because that is what the
+    evaluator renders at deployment; the guard/no-strategy decision lives in the target
+    output, not in the input.
+    """
+    return render_target_prompt(
+        record,
+        context.library,
+        context.digests.get(entry.sample_id, ""),
+        strategy_id,
+        fallback_id,
+        select_mode=input_mode,
     )
 
 
@@ -508,6 +842,10 @@ class RunContext:
     index: Dict[str, Mapping[str, Any]]
     digests: Dict[str, str]
     guidance: str
+    crossfit: bool = False
+    fold_routers: Dict[int, Any] = field(default_factory=dict)
+    p1_rules: List[Any] = field(default_factory=list)
+    p1_verify_enabled: bool = False
 
     @classmethod
     def load(
@@ -515,10 +853,17 @@ class RunContext:
         run_dir: pathlib.Path,
         profile: Any,
         library_path: Optional[pathlib.Path] = None,
+        crossfit: bool = False,
     ) -> "RunContext":
-        from knowledge.eg_lite import eg_config_from_profile, load_eg_split, render_digest
+        from knowledge.eg_lite import (
+            eg_config_from_profile,
+            graph_vector_for_dimensions,
+            load_eg_split,
+            render_digest_with_p1,
+        )
         from library.coverage_runner import build_sample_index
         from library.router import Router
+        from library.rules import RuleSet
         from library.split import SplitManifest
         from library.strategy import Library
         from library.prompts import assemble_guidance
@@ -526,12 +871,51 @@ class RunContext:
         manifest = SplitManifest.load(run_dir / "split_manifest.json")
         library = Library.load(library_path or latest_library(run_dir))
         router = Router.load(run_dir / "router.json")
+        fold_routers: Dict[int, Any] = {}
+        if crossfit:
+            missing = [
+                fold for fold in (0, 1)
+                if not (run_dir / f"router_fold{fold}.json").exists()
+            ]
+            if missing:
+                raise SystemExit(
+                    f"[sft] --crossfit needs router_fold{{0,1}}.json, missing "
+                    f"{missing}\n"
+                    f"fix: python -m library.router_fit --run-dir {run_dir} "
+                    f"--route-target hypothesis --crossfit (a mined library has to be "
+                    f"rebuilt with --init-mode hypothesis first)"
+                )
+            fold_routers = {
+                fold: Router.load(run_dir / f"router_fold{fold}.json")
+                for fold in (0, 1)
+            }
         graphs = {g.sample_id: g for g in load_eg_split(run_dir / "eg.jsonl", manifest)}
         index = build_sample_index(run_dir)
-        eg_config = eg_config_from_profile(profile)
-        digests = {
-            sample_id: render_digest(graph, eg_config) for sample_id, graph in graphs.items()
-        }
+        eg_config = eg_config_from_profile(profile, run_dir)
+        p1_rules: List[Any] = []
+        p1_verify_enabled = bool(
+            eg_config.digest_version == "digest-p1"
+            or profile.get("sft_data.faithfulness_checks")
+        )
+        rules_path = run_dir / "knowledge_rules.json"
+        if p1_verify_enabled and rules_path.exists():
+            p1_rules = list(RuleSet.load(rules_path).rules)
+        digests: Dict[str, str] = {}
+        for sample_id, graph in graphs.items():
+            router_probs = None
+            if p1_verify_enabled and p1_rules and eg_config.digest_version == "digest-p1":
+                active_router = router
+                if crossfit:
+                    fold = manifest.crossfit_fold_of(sample_id)
+                    if fold in fold_routers:
+                        active_router = fold_routers[fold]
+                vec = graph_vector_for_dimensions(
+                    graph, getattr(active_router, "dimension_names", None)
+                )
+                router_probs = active_router.probabilities(vec)
+            digests[sample_id] = render_digest_with_p1(
+                graph, eg_config, p1_rules, router_probs=router_probs
+            )
         return cls(
             run_dir=run_dir,
             profile=profile,
@@ -542,11 +926,17 @@ class RunContext:
             index=index,
             digests=digests,
             guidance=assemble_guidance(),
+            crossfit=crossfit,
+            fold_routers=fold_routers,
+            p1_rules=p1_rules,
+            p1_verify_enabled=p1_verify_enabled,
         )
 
     def entries(self, include_probe: bool = False) -> List[Any]:
         train = [entry for entry in self.manifest.by_split("train")]
-        if include_probe:
+        if include_probe or self.crossfit:
+            # Cross-fitting frees the 480 probe rows: each one is routed by the router
+            # fitted on the other fold, so it is out-of-sample like every other row.
             return sorted(train, key=lambda entry: entry.sample_id)
         probe_ids = {entry.sample_id for entry in self.manifest.probe_entries()}
         return sorted(
@@ -554,11 +944,30 @@ class RunContext:
             key=lambda entry: entry.sample_id,
         )
 
-    def signature(self, sample_id: str) -> Sequence[float]:
+    def route(self, entry: Any) -> Any:
+        """Route one entry with the model that did not see its fold (crossfit)."""
+        if self.crossfit:
+            fold = self.manifest.crossfit_fold_of(entry.sample_id)
+            router = self.fold_routers.get(fold)
+            if router is not None:
+                return router.route(
+                    entry.sample_id,
+                    self.signature(entry.sample_id, router=router),
+                )
+        return self.router.route(
+            entry.sample_id,
+            self.signature(entry.sample_id, router=self.router),
+        )
+
+    def signature(self, sample_id: str, router: Any = None) -> Sequence[float]:
+        from knowledge.eg_lite import graph_vector_for_dimensions
+
         graph = self.graphs.get(sample_id)
         if graph is None:
             raise KeyError(f"no EG signature for {sample_id}")
-        return graph.signature
+        active = router or self.router
+        dims = getattr(active, "dimension_names", None) if active is not None else None
+        return graph_vector_for_dimensions(graph, dims)
 
 
 def latest_library(run_dir: pathlib.Path) -> pathlib.Path:
@@ -591,8 +1000,6 @@ def generate_attempts(
     executor: Any = None,
 ) -> List[Attempt]:
     """One blind prompt per top-k entry, or ``n`` samples for the outer rollouts."""
-    from library.coverage import score_cell
-
     entries = context.entries(include_probe=include_probe)
     entries = limit_entries(entries, limit)
     planned: List[Tuple[Any, Any, str, str, str, Optional[str]]] = []
@@ -600,7 +1007,7 @@ def generate_attempts(
         record = context.index.get(entry.sample_id)
         if record is None:
             continue
-        route = context.router.route(entry.sample_id, context.signature(entry.sample_id))
+        route = context.route(entry)
         if route.branch == "guard":
             plans: List[Tuple[str, Optional[str]]] = [(None, None)]
         else:
@@ -749,6 +1156,7 @@ def repair_target(
         if attempt.strategy_id and not parsed.select_primary:
             parsed.select_primary = attempt.strategy_id
             parsed.select_fallback = attempt.fallback
+        coerce_step_schema(parsed, strategy)
         errors = validate_target(parsed, strategy, gt_is_anomaly, gt_type, evidence_ids)
         if not errors:
             return parsed, []
@@ -782,20 +1190,23 @@ def _target_row_from_parsed(
     parsed: ParsedTarget,
     strategy_id: Optional[str],
     source: str,
+    input_mode: str = "self",
 ) -> TargetRow:
     guard_branch = route.branch == "guard"
     fallback_id = None if guard_branch else route.fallback
-    input_prompt = render_target_prompt(
-        record,
-        context.library,
-        context.digests.get(entry.sample_id, ""),
-        strategy_id,
-        fallback_id,
-        guard_branch=guard_branch,
-    )
+    parsed.select_reason = resolve_select_reason(context, entry, parsed)
+    if context.p1_verify_enabled and context.p1_rules and not parsed.verify_line:
+        graph = context.graphs.get(entry.sample_id)
+        if graph is not None:
+            parsed.verify_line = build_p1_verify_line(
+                graph, context.p1_rules, router_probs=getattr(route, "probabilities", None)
+            )
+    normalize_think_steps(parsed)
     return TargetRow(
         sample_id=entry.sample_id,
-        input=input_prompt,
+        input=_build_sft_input(
+            context, entry, record, strategy_id, fallback_id, input_mode
+        ),
         output=parsed.assistant_message(),
         label=dict(record.get("label") or {}),
         timeseries=list(record.get("timeseries") or []),
@@ -820,34 +1231,62 @@ def generate_gt_target(
     repair_max: int,
     gt_cache: Optional[Mapping[str, Mapping[str, Any]]] = None,
     gt_cache_path: Optional[pathlib.Path] = None,
+    input_mode: str = "self",
 ) -> Tuple[Optional[TargetRow], str, List[str]]:
     """GT-conditioned rationalization, then the input is rebuilt without the label."""
-    from library.coverage import score_cell
-
     guard_branch = route.branch == "guard"
     strategy_id = None if guard_branch else (route.primary or "G")
     fallback_id = None if guard_branch else route.fallback
     evidence = evidence_ids_for(record)
     cached = (gt_cache or {}).get(entry.sample_id)
     if cached is not None:
+        # Every cached row is re-parsed and re-validated with the current checks and the
+        # current library. A row rejected under an older schema rule (e.g. a step whose
+        # modality was corrected) must become usable without regenerating it; returning
+        # the stored errors verbatim would make a validation fix unreachable.
         errors = list(cached.get("errors") or [])
-        if not cached.get("valid"):
-            return None, "rejected", errors or ["cached GT rejection"]
         try:
             parsed = parse_target(str(cached.get("output") or ""))
         except ValueError as exc:
             return None, "rejected", [f"cached GT output unparseable: {exc}"]
+        if strategy_id and not parsed.select_primary:
+            parsed.select_primary = strategy_id
+            parsed.select_fallback = fallback_id
         strategy = context.library.get(strategy_id) if strategy_id else None
+        coerce_step_schema(parsed, strategy)
         errors = validate_target(
             parsed, strategy, entry.label_has_anomaly, entry.anomaly_type, evidence
         )
-        if errors:
-            return None, "rejected", errors
-        return (
-            _target_row_from_parsed(context, entry, record, route, parsed, strategy_id, "gt_rationalization"),
-            "gt_rationalization",
-            [],
+        stale_strategy = bool(
+            strategy_id
+            and parsed.select_primary
+            and parsed.select_primary != strategy_id
         )
+        if errors and not (executor is not None and stale_strategy):
+            return None, "rejected", errors
+        if not errors:
+            if not cached.get("valid") and gt_cache_path is not None:
+                # Persist the recovery so a later pass does not re-check the same rows.
+                _append_gt_cache(
+                    gt_cache_path,
+                    {
+                        "sample_id": entry.sample_id,
+                        "output": parsed.assistant_message(),
+                        "valid": True,
+                        "errors": [],
+                    },
+                )
+            return (
+                _target_row_from_parsed(
+                    context, entry, record, route, parsed, strategy_id,
+                    "gt_rationalization", input_mode,
+                ),
+                "gt_rationalization",
+                [],
+            )
+        # The route primary changed (e.g. tau or the library changed): the cached output
+        # is written under another entry, so it is a cache miss, not a rejection. Fall
+        # through and regenerate with the current strategy.
     prompt = render_target_prompt(
         record,
         context.library,
@@ -868,6 +1307,7 @@ def generate_gt_target(
             parsed.select_primary = strategy_id
             parsed.select_fallback = fallback_id
         strategy = context.library.get(strategy_id) if strategy_id else None
+        coerce_step_schema(parsed, strategy)
         errors = validate_target(
             parsed, strategy, entry.label_has_anomaly, entry.anomaly_type, evidence
         )
@@ -907,20 +1347,9 @@ def generate_gt_target(
                     },
                 )
             return None, "rejected", errors
-    # The SFT input never carries the reference label.
-    input_prompt = render_target_prompt(
-        record,
-        context.library,
-        context.digests.get(entry.sample_id, ""),
-        strategy_id,
-        fallback_id,
-        guard_branch=guard_branch,
-    )
-    pred, pred_type, _, _, _ = score_attempt(
-        parsed, entry.label_has_anomaly, entry.anomaly_type
-    )
     row = _target_row_from_parsed(
-        context, entry, record, route, parsed, strategy_id, "gt_rationalization"
+        context, entry, record, route, parsed, strategy_id, "gt_rationalization",
+        input_mode,
     )
     if gt_cache_path is not None:
         _append_gt_cache(
@@ -1001,6 +1430,7 @@ def refresh_attempt(
         parsed.select_primary = attempt.strategy_id
         parsed.select_fallback = attempt.fallback
     strategy = context.library.get(attempt.strategy_id) if attempt.strategy_id else None
+    coerce_step_schema(parsed, strategy)
     attempt.errors = validate_target(
         parsed, strategy, gt_is_anomaly, gt_type, evidence_ids_for(record)
     )
@@ -1022,13 +1452,26 @@ def select_targets(
     repair_max: int = 1,
     limit: int = 0,
     fallback_policy: str = "reject",
+    input_mode: str = "self",
+    h_norm_guard_p: float = 0.0,
 ) -> Tuple[List[TargetRow], List[TargetDecision], Dict[str, Any]]:
-    """Decide the source for every eligible window and build the training rows."""
-    if fallback_policy != "reject":
+    """Decide the source for every eligible window and build the training rows.
+
+    ``input_mode`` is the form of the SFT input, not of the generation prompt. The
+    deployed form is ``self``, so ``[Select]`` appears only in the target.
+    """
+    if fallback_policy not in FALLBACK_POLICIES:
         raise ValueError(
-            "P0 only supports fallback_policy='reject': a fallback success must not be "
-            "written as a primary [Select] label"
+            f"fallback_policy must be one of {sorted(FALLBACK_POLICIES)}, "
+            f"got {fallback_policy!r}"
         )
+    if fallback_policy == "use_topk":
+        raise ValueError(
+            "fallback_policy='use_topk' would write a non-route entry into [Select] and "
+            "needs the v4 relaxation select_in_router_topk; use 'gt_rationalize'"
+        )
+    if input_mode not in ("self", "forced"):
+        raise ValueError(f"input_mode must be self or forced, got {input_mode!r}")
     grouped: Dict[str, List[Attempt]] = {}
     for attempt in attempts:
         grouped.setdefault(attempt.sample_id, []).append(attempt)
@@ -1045,11 +1488,14 @@ def select_targets(
         "blind_invalid": 0,
         "blind_attempts": len(attempts),
         "blind_invalid_attempts": 0,
+        "blind_class_a_type_none": 0,
         "blind_repaired": 0,
         "gt_attempted": 0,
         "gt_rejected": 0,
         "fallback_success": 0,
+        "fallback_rationalized": 0,
         "branch_guard_anomaly_dropped": 0,
+        "h_norm_guard_anomaly_dropped": 0,
         "rejected": 0,
     }
     per_type: Dict[str, Dict[str, int]] = {
@@ -1075,7 +1521,7 @@ def select_targets(
         branch_key = (entry.anomaly_type or "NORMAL").upper() if entry.label_has_anomaly else "NORMAL"
         per_type.setdefault(branch_key, {"targets": 0, "rejected": 0, "total": 0})
         per_type[branch_key]["total"] += 1
-        route = context.router.route(entry.sample_id, context.signature(entry.sample_id))
+        route = context.route(entry)
         candidates = grouped.get(entry.sample_id, [])
         for attempt in candidates:
             refresh_attempt(
@@ -1088,6 +1534,14 @@ def select_targets(
         counters["blind_invalid_attempts"] += sum(
             1 for attempt in candidates if not attempt.valid
         )
+        from library.metrics import normalize_type
+
+        counters["blind_class_a_type_none"] += sum(
+            1
+            for attempt in candidates
+            if attempt.pred_is_anomaly is True
+            and normalize_type(attempt.pred_type) is None
+        )
         primary_attempts = [
             attempt
             for attempt in candidates
@@ -1097,6 +1551,52 @@ def select_targets(
         primary_attempt = primary_attempts[0] if primary_attempts else None
         primary_correct = bool(primary_attempt and primary_attempt.ad_correct)
         topk_correct = any(attempt.ad_correct for attempt in candidates)
+
+        # High-confidence quiet H_NORM anti-flip data-branch guard (P2 Option 2):
+        # training an anomaly target when the calibrated router assigns p_NORM >= thr
+        # and zero P1 discriminative rules fired teaches the model to flip quiet normal
+        # windows into false positives under the 7.45:1 deployment prior.
+        if (
+            h_norm_guard_p > 0.0
+            and entry.label_has_anomaly
+            and route.branch == "routed"
+            and route.primary
+            and float(route.p_primary or 0.0) >= h_norm_guard_p
+        ):
+            prim_strat = context.library.get(route.primary)
+            prim_tgt = str(getattr(prim_strat, "target_type", "") or "").upper()
+            if prim_tgt == "NORMAL":
+                graph = context.graphs.get(entry.sample_id)
+                fired_any = False
+                if graph is not None and context.p1_rules:
+                    from library.knowledge_rules import _rule_triggers
+
+                    fired_any = any(
+                        _rule_triggers(rule, graph)
+                        for rule in context.p1_rules
+                        if rule.role == "discriminative" and rule.admitted
+                    )
+                if not fired_any:
+                    counters["h_norm_guard_anomaly_dropped"] += 1
+                    counters["rejected"] += 1
+                    source_counts["rejected"] += 1
+                    per_type[branch_key]["rejected"] += 1
+                    decisions.append(
+                        TargetDecision(
+                            entry.sample_id,
+                            route.branch,
+                            route.primary,
+                            "rejected",
+                            f"GT is anomalous inside high-confidence quiet {route.primary} "
+                            f"(p={float(route.p_primary):.2f} >= {h_norm_guard_p:.2f}, "
+                            "no P1 rule fired); anti-flip guard drops sample",
+                            len(candidates),
+                            primary_correct,
+                            topk_correct,
+                            None,
+                        )
+                    )
+                    continue
         # A correct blind answer can fail only the A-class format check. Repair it once
         # with the same no-GT repair prompt used for the GT fallback; this is still a
         # blind success, not a GT rationalization.
@@ -1175,7 +1675,10 @@ def select_targets(
                     )
         if primary_attempt is not None:
             if primary_attempt.valid and primary_attempt.ad_correct and primary_attempt.parsed:
-                target = _row_from_attempt(context, entry, record, route, primary_attempt, "blind_success")
+                target = _row_from_attempt(
+                    context, entry, record, route, primary_attempt, "blind_success",
+                    input_mode,
+                )
                 rows.append(target)
                 counters["blind_valid"] += 1
                 source_counts["blind_success"] += 1
@@ -1200,20 +1703,23 @@ def select_targets(
         )
         if fallback_hit:
             counters["fallback_success"] += 1
-            source_counts["fallback_success"] += 1
-            if fallback_policy != "use":
+            if fallback_policy == "reject":
                 counters["rejected"] += 1
                 source_counts["rejected"] += 1
                 per_type[branch_key]["rejected"] += 1
                 decisions.append(
                     TargetDecision(
                         entry.sample_id, route.branch, route.primary, "rejected",
-                        "primary failed but a fallback entry solved it; P0 does not "
-                        "rewrite the [Select] label", len(candidates),
-                        primary_correct, topk_correct, None,
+                        "primary failed but a fallback entry solved it; "
+                        "fallback_policy=reject keeps the [Select] label on the route",
+                        len(candidates), primary_correct, topk_correct, None,
                     )
                 )
                 continue
+            # gt_rationalize: keep the route's [Select] and get a target from the
+            # GT-conditioned pass. The fallback success is evidence that the window is
+            # solvable, not a licence to rewrite the selection label.
+            counters["fallback_rationalized"] += 1
 
         counters["gt_attempted"] += 1
         if route.branch == "guard" and entry.label_has_anomaly:
@@ -1238,7 +1744,7 @@ def select_targets(
             )
         target, source, errors = generate_gt_target(
             context, entry, record, route, executor, repair_max,
-            gt_cache=gt_cache, gt_cache_path=gt_cache_path,
+            gt_cache=gt_cache, gt_cache_path=gt_cache_path, input_mode=input_mode,
         )
         if target is None:
             counters["gt_rejected"] += 1
@@ -1267,7 +1773,8 @@ def select_targets(
         )
 
     stats = _build_stats(
-        context, entries, rows, decisions, counters, source_counts, branch_counts, per_type
+        context, entries, rows, decisions, counters, source_counts, branch_counts,
+        per_type, input_mode, crossfit=context.crossfit,
     )
     return rows, decisions, stats
 
@@ -1279,11 +1786,33 @@ def _row_from_attempt(
     route: Any,
     attempt: Attempt,
     source: str,
+    input_mode: str = "self",
 ) -> TargetRow:
     assert attempt.parsed is not None
+    guard_branch = route.branch == "guard"
+    attempt.parsed.select_reason = resolve_select_reason(
+        context, entry, attempt.parsed
+    )
+    if context.p1_verify_enabled and context.p1_rules and not attempt.parsed.verify_line:
+        graph = context.graphs.get(entry.sample_id)
+        if graph is not None:
+            attempt.parsed.verify_line = build_p1_verify_line(
+                graph, context.p1_rules, router_probs=getattr(route, "probabilities", None)
+            )
+    normalize_think_steps(attempt.parsed)
     return TargetRow(
         sample_id=entry.sample_id,
-        input=attempt.prompt,
+        # Re-rendered from the record: the rollout's own prompt is a generation prompt
+        # (forced prefill, and for a GT fallback a reference label) and must not be
+        # reused as training text.
+        input=_build_sft_input(
+            context,
+            entry,
+            record,
+            None if guard_branch else attempt.strategy_id,
+            None if guard_branch else attempt.fallback,
+            input_mode,
+        ),
         output=attempt.parsed.assistant_message(),
         label=dict(record.get("label") or {}),
         timeseries=list(record.get("timeseries") or []),
@@ -1299,6 +1828,58 @@ def _row_from_attempt(
     )
 
 
+def _label_of(row: Any) -> str:
+    label = getattr(row, "label", None) or (row.get("label") if isinstance(row, Mapping) else None) or {}
+    if not label.get("has_anomaly"):
+        return "NORMAL"
+    return str(label.get("anomaly_type") or "NORMAL").upper()
+
+
+def _label_x_source(
+    rows: Sequence[TargetRow],
+    per_type: Mapping[str, Mapping[str, int]],
+) -> Tuple[Dict[str, Dict[str, int]], Optional[float]]:
+    """Given labels by target source, plus the GT/blind imbalance across labels.
+
+    If anomalies arrive mostly from GT rationalization and NORMAL rows mostly from blind
+    solves, the model can learn the label from the text style instead of the evidence.
+    The gap makes that measurable instead of an assumption.
+    """
+    observed = {_label_of(r) for r in rows} | set(per_type.keys())
+    labels = (
+        ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK", "JVM")
+        if "JVM" in observed
+        else ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK")
+    )
+    table: Dict[str, Dict[str, int]] = {
+        label: {"blind_success": 0, "gt_rationalization": 0, "rejected": 0}
+        for label in labels
+    }
+    for row in rows:
+        label = _label_of(row)
+        bucket = table.setdefault(
+            label, {"blind_success": 0, "gt_rationalization": 0, "rejected": 0}
+        )
+        if row.source in bucket:
+            bucket[row.source] += 1
+    for label, counts in per_type.items():
+        bucket = table.setdefault(
+            label, {"blind_success": 0, "gt_rationalization": 0, "rejected": 0}
+        )
+        bucket["rejected"] += int(counts.get("rejected", 0))
+    normal = table["NORMAL"]
+    normal_total = normal["blind_success"] + normal["gt_rationalization"]
+    anomaly_total = sum(
+        table[label]["blind_success"] + table[label]["gt_rationalization"]
+        for label in labels if label != "NORMAL"
+    )
+    anomaly_gt = sum(table[label]["gt_rationalization"] for label in labels if label != "NORMAL")
+    if not normal_total or not anomaly_total:
+        return table, None
+    gap = abs(anomaly_gt / anomaly_total - normal["gt_rationalization"] / normal_total)
+    return table, round(gap, 4)
+
+
 def _build_stats(
     context: RunContext,
     entries: Sequence[Any],
@@ -1308,6 +1889,8 @@ def _build_stats(
     source_counts: Mapping[str, int],
     branch_counts: Mapping[str, int],
     per_type: Mapping[str, Mapping[str, int]],
+    input_mode: str = "self",
+    crossfit: bool = False,
 ) -> Dict[str, Any]:
     from library.strategy import Library
 
@@ -1317,20 +1900,43 @@ def _build_stats(
     # eligible count. The D_tr ratio is kept for traceability and for the report.
     eligible = max(counters.get("eligible", 0), 1)
     d_tr_size = len(context.manifest.id_sets()["train"])
+    label_x_source, source_gap = _label_x_source(rows, per_type)
     target_ratio = len(rows) / eligible
     target_ratio_d_tr = len(rows) / max(d_tr_size, 1)
     min_ratio = float(context.profile.get("sft_data.min_target_ratio_abs") or 0.6)
     max_fallback = float(context.profile.get("sft_data.max_gt_fallback_rate_abs") or 0.6)
-    gt_rate = counters.get("gt_attempted", 0) / eligible
+    gt_attempted = int(counters.get("gt_attempted", 0))
+    fallback_rat = int(counters.get("fallback_rationalized", 0))
+    pure_gt_count = max(0, gt_attempted - fallback_rat)
+    gt_rate = gt_attempted / eligible
+    pure_gt_rate = pure_gt_count / eligible
+    fallback_rat_rate = fallback_rat / eligible
+    faithfulness_violations = 0
+    if context.p1_rules and context.p1_verify_enabled:
+        from library.knowledge_rules import check_faithfulness
+
+        for row in rows:
+            graph = context.graphs.get(row.sample_id)
+            if graph is not None and check_faithfulness(
+                row.output, graph, context.p1_rules, require_verify=True
+            ):
+                faithfulness_violations += 1
     production = {
         "min_target_ratio_abs": min_ratio,
         "max_gt_fallback_rate_abs": max_fallback,
-        "denominator": "D_tr \\ D_probe (S4-eligible)",
+        "denominator": (
+            "D_tr (crossfit: every row is out-of-sample for the router that routes it)"
+            if crossfit
+            else "D_tr \\ D_probe (S4-eligible)"
+        ),
         "eligible": eligible,
         "n_d_tr": d_tr_size,
+        "crossfit": bool(crossfit),
         "target_ratio": round(target_ratio, 4),
         "target_ratio_d_tr": round(target_ratio_d_tr, 4),
         "gt_fallback_rate": round(gt_rate, 4),
+        "pure_gt_fallback_rate": round(pure_gt_rate, 4),
+        "fallback_rationalized_rate": round(fallback_rat_rate, 4),
         "target_ratio_ok": target_ratio >= min_ratio,
         "gt_fallback_rate_ok": gt_rate <= max_fallback,
         "passed": target_ratio >= min_ratio and gt_rate <= max_fallback,
@@ -1353,7 +1959,18 @@ def _build_stats(
     return {
         "eligible": counters.get("eligible", 0),
         "n_targets": len(rows),
+        "input_mode": input_mode,
         "source_counts": dict(source_counts),
+        "label_x_source": label_x_source,
+        "source_imbalance_gap": source_gap,
+        "fallback_rationalized": fallback_rat,
+        "pure_gt_fallback_count": pure_gt_count,
+        "pure_gt_fallback_rate": round(pure_gt_rate, 4),
+        "fallback_rationalized_rate": round(fallback_rat_rate, 4),
+        "think_normalized": True,
+        "p1_verify_enabled": bool(context.p1_verify_enabled and context.p1_rules),
+        "faithfulness_violations": faithfulness_violations,
+        "h_norm_guard_anomaly_dropped": counters.get("h_norm_guard_anomaly_dropped", 0),
         "branch_counts": dict(branch_counts),
         "blind_pass_rate_at_1": round(
             sum(1 for decision in decisions if decision.primary_correct) / eligible, 4
@@ -1381,6 +1998,14 @@ def _build_stats(
                 4,
             ),
         },
+        "blind_class_a_type_none": {
+            "count": counters.get("blind_class_a_type_none", 0),
+            "rate": round(
+                counters.get("blind_class_a_type_none", 0)
+                / max(counters.get("blind_attempts", 0), 1),
+                4,
+            ),
+        },
         "per_type_target_coverage": {
             key: dict(value) for key, value in per_type.items()
         },
@@ -1396,9 +2021,13 @@ def _build_stats(
         "library_version": context.library.version,
         "round_index": context.library.round_index,
         "n_d_tr": d_tr_size,
+        "crossfit": bool(crossfit),
         "split_policy": (
-            "targets are built on D_tr \\ D_probe; the [Select] label is the frozen "
-            "router's out-of-sample decision, never a label read"
+            "crossfit: every D_tr row is routed by the router_fold fitted on the other "
+            "fold, so [Select] stays out-of-sample on all 1440 rows"
+            if crossfit
+            else "targets are built on D_tr \\ D_probe; the [Select] label is the "
+            "frozen router's out-of-sample decision, never a label read"
         ),
     }
 
@@ -1409,7 +2038,7 @@ def _route_distribution(context: RunContext, entries: Sequence[Any]) -> Dict[str
     for entry in entries:
         if entry.sample_id not in context.graphs:
             continue
-        route = context.router.route(entry.sample_id, context.signature(entry.sample_id))
+        route = context.route(entry)
         branch_counts[route.branch] = branch_counts.get(route.branch, 0) + 1
         key = route.primary or "__none__"
         primary_counts[key] = primary_counts.get(key, 0) + 1
@@ -1491,8 +2120,59 @@ def _make_executor(profile: Any, temperature: float, max_tokens: int) -> Any:
     return make_executor(profile, temperature=temperature, max_tokens=max_tokens)
 
 
+class _LazyExecutor:
+    """Start the vLLM executor on the first generation call, not on construction.
+
+    ``--stage targets`` can be served entirely from ``gt_rollouts.jsonl`` and
+    ``blind_repairs.jsonl``. Loading a model for that case wastes a GPU and fails on a
+    CPU box, so the executor is built only when a cache miss actually needs generation.
+    ``offline`` turns a miss into an error with a runnable fix instead of a silent GPU
+    start.
+    """
+
+    def __init__(
+        self,
+        profile: Any,
+        temperature: float,
+        max_tokens: int,
+        offline: bool = False,
+    ) -> None:
+        self.profile = profile
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.offline = offline
+        self._executor: Any = None
+        self.generated = 0
+
+    def _ensure(self) -> Any:
+        if self._executor is not None:
+            return self._executor
+        if self.offline:
+            raise SystemExit(
+                "[sft] --offline-cache was given but the target stage needs generation:\n"
+                "[sft]   gt_rollouts.jsonl / blind_repairs.jsonl do not cover every sample\n"
+                "[sft] fix: rerun without --offline-cache:\n"
+                "[sft]      python -m library.build_sft_targets --stage targets "
+                "--run-dir <run-dir> --model-path <reference-model>"
+            )
+        self.profile.require_gpu("sft-data")
+        self._executor = _make_executor(
+            self.profile, temperature=self.temperature, max_tokens=self.max_tokens
+        )
+        return self._executor
+
+    def generate(self, prompts: Sequence[str]) -> List[str]:
+        self.generated += len(prompts)
+        return self._ensure().generate(prompts)
+
+    def close(self) -> None:
+        if self._executor is not None:
+            self._executor.close()
+            self._executor = None
+
+
 def run_blind(args: argparse.Namespace) -> int:
-    from library.profile import load_profile
+    from library.profile import load_profile, read_float
 
     run_dir = pathlib.Path(args.run_dir)
     profile = load_profile(args.profile)
@@ -1502,6 +2182,7 @@ def run_blind(args: argparse.Namespace) -> int:
         run_dir,
         profile,
         pathlib.Path(args.library) if args.library else None,
+        crossfit=bool(getattr(args, "crossfit", False)),
     )
     top_k = int(args.top_k or profile.get("sft_data.top_k_blind") or 2)
     entries = limit_entries(context.entries(include_probe=args.include_probe), args.limit)
@@ -1510,7 +2191,7 @@ def run_blind(args: argparse.Namespace) -> int:
         for entry in entries:
             if entry.sample_id not in context.graphs:
                 continue
-            route = context.router.route(entry.sample_id, context.signature(entry.sample_id))
+            route = context.route(entry)
             planned += 1 if route.branch == "guard" else min(top_k, len(route.probabilities))
         print(f"[sft] dry run: {len(entries)} samples -> {planned} blind prompts")
         return 0
@@ -1522,7 +2203,7 @@ def run_blind(args: argparse.Namespace) -> int:
     )
     executor = _make_executor(
         profile,
-        temperature=float(profile.get("coverage.temperature") or 0.0),
+        temperature=read_float(profile, "coverage.temperature", 0.0),
         max_tokens=max_tokens,
     )
     try:
@@ -1531,7 +2212,7 @@ def run_blind(args: argparse.Namespace) -> int:
             top_k=top_k,
             limit=args.limit,
             n_per_strategy=1,
-            temperature=float(profile.get("coverage.temperature") or 0.0),
+            temperature=read_float(profile, "coverage.temperature", 0.0),
             include_probe=args.include_probe,
             executor=executor,
         )
@@ -1546,7 +2227,7 @@ def run_blind(args: argparse.Namespace) -> int:
 
 def run_rollouts(args: argparse.Namespace) -> int:
     """Outer-loop rollouts at T=1.0, used by ADD."""
-    from library.profile import load_profile
+    from library.profile import load_profile, read_float
 
     run_dir = pathlib.Path(args.run_dir)
     profile = load_profile(args.profile)
@@ -1556,13 +2237,14 @@ def run_rollouts(args: argparse.Namespace) -> int:
         run_dir,
         profile,
         pathlib.Path(args.library) if args.library else None,
+        crossfit=bool(getattr(args, "crossfit", False)),
     )
     top_k = int(args.top_k or profile.get("sft_data.top_k_blind") or 2)
     n = int(profile.get("outer.rollout_n") or 2)
     # ``rollout_n`` is per sample, not per strategy. With top_k entries the draw is
     # spread over them so the round's generation budget stays near the profile value.
     n_per_strategy = max(1, n // max(top_k, 1))
-    temperature = float(profile.get("outer.rollout_temperature") or 1.0)
+    temperature = read_float(profile, "outer.rollout_temperature", 1.0)
     entries = limit_entries(context.entries(include_probe=False), args.limit)
     if args.dry_run:
         print(
@@ -1596,7 +2278,7 @@ def run_rollouts(args: argparse.Namespace) -> int:
 
 
 def run_targets(args: argparse.Namespace) -> int:
-    from library.profile import load_profile
+    from library.profile import load_profile, read_float
 
     run_dir = pathlib.Path(args.run_dir)
     profile = load_profile(args.profile)
@@ -1606,6 +2288,7 @@ def run_targets(args: argparse.Namespace) -> int:
         run_dir,
         profile,
         pathlib.Path(args.library) if args.library else None,
+        crossfit=bool(getattr(args, "crossfit", False)),
     )
     blind_path = run_dir / "blind_rollouts.jsonl"
     if not blind_path.exists():
@@ -1614,23 +2297,33 @@ def run_targets(args: argparse.Namespace) -> int:
             f"fix: python -m library.build_sft_targets --stage blind --run-dir {run_dir}"
         )
     attempts = read_attempts(blind_path)
+    input_mode = str(getattr(args, "input_mode", "self") or "self")
+    if input_mode not in ("self", "forced"):
+        raise SystemExit(
+            f"[sft] --input-mode must be self or forced, got {input_mode!r}"
+        )
     repair_max = int(profile.get("sft_data.gt_repair_max") or 1)
+    fallback_policy = str(
+        getattr(args, "fallback_policy", None)
+        or profile.get("sft_data.fallback_policy")
+        or "gt_rationalize"
+    )
     if args.dry_run:
         print(
             f"[sft] dry run: {len(attempts)} blind attempts ready for target selection "
-            f"over {len(context.entries())} windows"
+            f"over {len(context.entries())} windows; input_mode={input_mode}"
         )
         return 0
-    profile.require_gpu("sft-data")
     max_tokens = int(
         args.max_tokens
         or profile.get("sft_data.gt_max_tokens")
         or 4096
     )
-    executor = _make_executor(
+    executor = _LazyExecutor(
         profile,
-        temperature=float(profile.get("coverage.temperature") or 0.0),
+        temperature=read_float(profile, "coverage.temperature", 0.0),
         max_tokens=max_tokens,
+        offline=bool(getattr(args, "offline_cache", False)),
     )
     try:
         rows, decisions, stats = select_targets(
@@ -1639,9 +2332,16 @@ def run_targets(args: argparse.Namespace) -> int:
             executor=executor,
             repair_max=repair_max,
             limit=args.limit,
+            fallback_policy=fallback_policy,
+            input_mode=input_mode,
+            h_norm_guard_p=float(getattr(args, "h_norm_guard_p", 0.0) or 0.0),
         )
+        stats["h_norm_guard_p"] = round(float(getattr(args, "h_norm_guard_p", 0.0) or 0.0), 4)
     finally:
         executor.close()
+    print(
+        f"[sft] inputs={input_mode} generated_prompts={executor.generated}"
+    )
     paths = write_targets(run_dir, rows, decisions, stats)
     production = stats["production_lines"]
     print(
@@ -1737,6 +2437,7 @@ def selftest() -> int:
     restored = Attempt.from_dict(json.loads(json.dumps(attempt.to_dict())))
     assert restored.parsed is not None and restored.parsed.select_primary == "S1"
     assert restored.parsed.assistant_message() == parsed.assistant_message()
+    assert restored.prompt == attempt.prompt
 
     # the assistant message is exactly the S4 shape
     message = parsed.assistant_message()
@@ -1780,6 +2481,24 @@ def selftest() -> int:
 
     class _Graph:
         signature = [0.0, 1.0]
+        # Enough of a signal to render an evidence-citing [Select] reason: the reason
+        # must come from the window, so the fake graph carries one real-looking row.
+        signals = {
+            "node.M.cpu": {
+                "value": 0.42,
+                "extras": {
+                    "baseline_median": 0.21,
+                    "value_at_window": 0.42,
+                    "signed_relative": 1.0,
+                    "robust_z": 3.5,
+                },
+                "entity": "node-1",
+                "metric_name": "container_cpu_usage_seconds",
+                "evidence_ids": ["M00"],
+                "present": True,
+                "digest_line": "M00 node-1 container_cpu_usage_seconds +100%",
+            }
+        }
 
     class _Router:
         def route(self, sample_id, signature):
@@ -1866,9 +2585,45 @@ def selftest() -> int:
     )
     assert len(rows) == 2, (rows, decisions)
     assert {row.source for row in rows} == {"blind_success", "gt_rationalization"}
+    # The [Select] reason must be evidence-driven: a constant string teaches nothing.
+    reasons = [
+        match.group(1)
+        for row in rows
+        if (match := re.search(r"\(why:\s*(.*?)\);\s*fallback", row.output))
+    ]
+    assert reasons, rows
+    assert all(reason.strip() for reason in reasons), reasons
+    assert all(reason.strip() != CONSTANT_SELECT_REASON for reason in reasons), reasons
+    assert any(
+        re.search(r"\b[MLT]\d+\b", reason) for reason in reasons
+    ), f"no reason cites an evidence id: {reasons}"
     assert stats["production_lines"]["target_ratio_ok"] is True
     assert stats["source_counts"]["gt_rationalization"] == 1
     assert stats["branch_counts"] == {"guard": 1, "abstain": 0, "routed": 1}
+    assert stats["input_mode"] == "self"
+
+    # Every training input is the deployment render: complete, evidence present, and
+    # byte-identical to what the evaluator would send for the same window. A blind solve
+    # ran under a forced prefill and the GT row ran with the reference label, so neither
+    # generation prompt may appear in the training text.
+    from library.prompts import render_deploy_prompt
+
+    for row in rows:
+        assert row.input.strip(), row.sample_id
+        assert "### Input Evidence" in row.input, row.sample_id
+        assert "### Reference label" not in row.input, row.sample_id
+        assert "(forced by the router)" not in row.input, row.sample_id
+        _, deploy = render_deploy_prompt(
+            context.index[row.sample_id],
+            library,
+            context.digests[row.sample_id],
+            select_mode="self",
+        )
+        assert row.input == deploy, f"SFT input != deployment prompt: {row.sample_id}"
+    # The generation shape keeps the prefill; only the training text drops it.
+    assert "(forced by the router)" in render_target_prompt(
+        _record("s1", "CPU"), library, "", "S1", "G"
+    )
     import shutil
 
     shutil.rmtree(selftest_dir, ignore_errors=True)
@@ -1891,7 +2646,35 @@ def main() -> int:
     parser.add_argument("--stage", default="all", choices=("blind", "targets", "rollouts", "all"))
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--input-mode",
+        default="self",
+        choices=("self", "forced"),
+        help="form of the SFT input; self is the deployed form and the default",
+    )
+    parser.add_argument(
+        "--offline-cache",
+        action="store_true",
+        help="rebuild targets from gt_rollouts.jsonl / blind_repairs.jsonl only",
+    )
     parser.add_argument("--include-probe", action="store_true")
+    parser.add_argument(
+        "--crossfit",
+        action="store_true",
+        help="use all of D_tr via router_fold{0,1}.json (needs router_fit --crossfit)",
+    )
+    parser.add_argument(
+        "--fallback-policy",
+        default=None,
+        choices=sorted(FALLBACK_POLICIES),
+        help="default from sft_data.fallback_policy (gt_rationalize)",
+    )
+    parser.add_argument(
+        "--h-norm-guard-p",
+        type=float,
+        default=0.0,
+        help="drop GT-anomalous S4 targets when calibrated H_NORM p_primary >= thr and no P1 rule fires",
+    )
     parser.add_argument("--allow-below-floor", action="store_true")
     args = parser.parse_args()
     if args.selftest:

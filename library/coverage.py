@@ -36,9 +36,9 @@ COVERAGE_SCHEMA_VERSION = 1
 
 CLASS_PATTERN = re.compile(r"<class>\s*([AB])\.", re.IGNORECASE | re.DOTALL)
 TYPE_PATTERN = re.compile(r"<type>\s*([^<>\n]+?)\s*</type>", re.IGNORECASE)
-SELECT_PATTERN = re.compile(r"\[Select\]\s*primary\s+(\w+)", re.IGNORECASE)
+SELECT_PATTERN = re.compile(r"\[Select\]\s*primary\s+([A-Za-z0-9_.-]+)", re.IGNORECASE)
 SELECT_FALLBACK_PATTERN = re.compile(
-    r"\[Select\]\s*primary\s+(\w+).*?fallback\s+(\w+)",
+    r"\[Select\]\s*primary\s+([A-Za-z0-9_.-]+).*?fallback\s+([A-Za-z0-9_.-]+)",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -467,9 +467,15 @@ def evaluate(
     for sample in samples:
         for strategy in strategies:
             for seed in seeds:
+                sample_id = str(sample.get("sample_id") or "")
+                try:
+                    spec = prompt_builder.spec_for(strategy, seed, sample_id=sample_id)
+                except TypeError:
+                    # A test double may implement the two-argument form.
+                    spec = prompt_builder.spec_for(strategy, seed)
                 key = prompt_cache_key(
-                    spec=prompt_builder.spec_for(strategy, seed),
-                    sample_id=str(sample.get("sample_id") or ""),
+                    spec=spec,
+                    sample_id=sample_id,
                     strategy_hash=strategy.prompt_signature(),
                     model_weight_hash=model_weight_hash(executor.config.model_path)
                     if executor
@@ -601,7 +607,14 @@ def summarize(run: CoverageRun, library: Any) -> Dict[str, Any]:
                 matrix.n_cells(strategy_id, sample_id) for sample_id in matrix.sample_ids
             ),
         }
+    from library.metrics import normalize_type
+
     rejected = [r for r in run.records if r.split == "val"]
+    class_a_type_none = sum(
+        1
+        for r in run.records
+        if r.pred_is_anomaly is True and normalize_type(r.pred_type) is None
+    )
     return {
         "split": rejected[0].split if rejected else "",
         "cells": len(run.records),
@@ -612,6 +625,10 @@ def summarize(run: CoverageRun, library: Any) -> Dict[str, Any]:
         "prefill_miss": run.prefill_miss,
         "prefill_miss_rate": round(
             run.prefill_miss / max(run.generated_count, 1), 4
+        ),
+        "class_a_type_none_count": class_a_type_none,
+        "class_a_type_none_rate": round(
+            class_a_type_none / max(len(run.records), 1), 4
         ),
         "seeds": run.seeds,
         "elapsed_seconds": round(run.elapsed_seconds, 1),

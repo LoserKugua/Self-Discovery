@@ -104,6 +104,10 @@ class Strategy:
     layer: int = 1
     mutation_rules: List[str] = field(default_factory=list)
     schema_version: int = STRATEGY_SCHEMA_VERSION
+    # GT layer this entry tests (NORMAL / CPU / MEMORY / NETWORK / DISK) when the
+    # library was built from hypotheses. None for the global entry and for mined ones.
+    # Not part of prompt_signature(): it changes routing, not the rendered block.
+    target_type: Optional[str] = None
 
     # -- validation ---------------------------------------------------------
     def validate(self, max_steps: int, max_words: int) -> List[str]:
@@ -169,6 +173,9 @@ class Strategy:
             layer=int(raw.get("layer") or 1),
             mutation_rules=list(raw.get("mutation_rules") or []),
             schema_version=int(raw.get("schema_version") or STRATEGY_SCHEMA_VERSION),
+            target_type=(
+                str(raw.get("target_type")).upper() if raw.get("target_type") else None
+            ),
         )
 
 
@@ -433,6 +440,64 @@ def _truncation_key(strategy: Strategy) -> Tuple[float, float, str]:
     return (drop, auc, strategy.strategy_id)
 
 
+def permute_strategy_steps(
+    strategy: Strategy,
+    n_variants: int = 5,
+    seed: int = 20261207,
+    id_prefix: Optional[str] = None,
+) -> List[Strategy]:
+    """The perturbation null control: the same steps in a different order.
+
+    A library that cannot beat this null has no evidence that the *path* carries
+    information -- any ordering of the same probes scores as well, so an oracle gain
+    measured against the real entries alone could be prompt noise. Each variant keeps
+    every (text, modality) pair intact and only reorders them, so the step tags stay
+    truthful; only the sequence differs.
+
+    Permutations are drawn deterministically from ``seed`` and never include the
+    identity. Fewer than ``n_variants`` are returned when the step count allows fewer
+    distinct non-identity orderings.
+    """
+    import itertools
+    import random
+
+    pairs = [(step.text, step.modality) for step in strategy.steps]
+    if len(pairs) < 2:
+        return []
+    prefix = id_prefix or f"{strategy.strategy_id}_perm"
+    identity = tuple(range(len(pairs)))
+    candidates = [
+        order
+        for order in itertools.permutations(identity)
+        if order != identity
+    ]
+    generator = random.Random(seed)
+    generator.shuffle(candidates)
+    variants: List[Strategy] = []
+    for index, order in enumerate(candidates[: max(0, n_variants)], start=1):
+        variants.append(
+            Strategy(
+                strategy_id=f"{prefix}{index}",
+                name=f"{strategy.name} (step order permuted {index})",
+                applicability=strategy.applicability,
+                steps=[
+                    Step(
+                        index=position,
+                        text=pairs[source][0],
+                        modality=pairs[source][1],
+                    )
+                    for position, source in enumerate(order)
+                ],
+                signature_d1=strategy.signature_d1,
+                source_operator="null_permutation",
+                parent_ids=[strategy.strategy_id],
+                group_key=strategy.group_key,
+                layer=strategy.layer,
+            )
+        )
+    return variants
+
+
 def truncate_by_rule(library: Library) -> Tuple[Library, List[str]]:
     """Apply the hard entry cap with the documented order, never by mean AUC alone."""
     if len(library.strategies) <= library.max_strategies:
@@ -518,6 +583,27 @@ def selftest() -> int:
     victim = _truncation_victim(library.strategies)
     assert victim == "S1", f"exclusive entry was picked as the victim: {victim}"
     print("exclusive coverage protection ok")
+
+    # the permutation null control: same steps, same modalities, different order
+    base = library.get("S1")  # three steps, so three distinct orderings exist
+    variants = permute_strategy_steps(base, n_variants=3, seed=7)
+    assert len(variants) == 3, [v.strategy_id for v in variants]
+    original = [(step.text, step.modality) for step in base.steps]
+    for variant in variants:
+        assert variant.strategy_id.startswith(base.strategy_id + "_perm")
+        assert [(step.text, step.modality) for step in variant.steps] != original
+        assert sorted((step.text, step.modality) for step in variant.steps) == sorted(original)
+        assert [step.index for step in variant.steps] == list(range(len(original)))
+    again = permute_strategy_steps(base, n_variants=3, seed=7)
+    assert [v.strategy_id for v in again] == [v.strategy_id for v in variants]
+    assert [
+        [(step.text, step.modality) for step in v.steps] for v in again
+    ] == [[(step.text, step.modality) for step in v.steps] for v in variants]
+    # a one-step entry has no non-identity permutation, so it yields no null variant
+    assert permute_strategy_steps(
+        Strategy("S0", "single", "x", [Step(0, "only step", "M")])
+    ) == []
+    print(f"permutation null ok: {len(variants)} variants of {base.strategy_id}")
 
     # G is never dropped
     tiny = Library(strategies=[make_global_entry(["a b"])])

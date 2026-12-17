@@ -2667,14 +2667,12 @@ You may be given a numbered list of candidate analysis strategies. Each strategy
 
 Procedure:
 1. If a candidate list is present, write the `[Select]` line naming exactly one strategy id and one fallback id. If no candidate list is present, skip this line.
-2. If you selected a strategy, instantiate it step by step, citing the evidence IDs that each step reads. Otherwise reason directly over the evidence.
-3. Conclude.
+2. If you selected a strategy, instantiate every step in order, citing the evidence IDs that each step reads. Otherwise reason directly over the evidence.
+3. Conclude with sections 1, 2, and 3.
 
-Output format inside the thinking block, on separate lines:
+Format before section 1, on separate lines:
 [Select] primary <id> (why: <one clause>); fallback <id>
 [<id>.<step number>] <what that step finds, citing evidence IDs>
-
-Then close the thinking block and write the three numbered sections below.
 """
 
 LIB_OUTPUT_FORMAT = """
@@ -2685,10 +2683,12 @@ Use the exact structure below. Do not include any other text outside these secti
 [One concise, evidence-grounded paragraph explaining the decision. Mention only the span/metric/log IDs and entity names that directly support it.]
 
 **2. Anomaly Detection:**
-[Write exactly one listed option wrapped in <class>...</class>: <class>A. The window contains a supported anomaly.</class> or <class>B. The window does not contain a supported anomaly.</class>]
+[Write exactly one listed option wrapped in <class>...</class>:
+- <class>A. The window contains a supported anomaly.</class> (ONLY when a specific anomaly type from {allowed_anomaly_types} is supported)
+- <class>B. The window does not contain a supported anomaly.</class> (REQUIRED when no supported anomaly is found and type is None)]
 
 **3. Anomaly Type Identification:**
-[Write exactly one anomaly type from {allowed_anomaly_types} wrapped in <type>...</type>. If no supported anomaly is identified, write <type>None</type>.]
+[Write exactly one anomaly type from {allowed_anomaly_types} wrapped in <type>...</type>. If you chose class B (no supported anomaly), write <type>None</type>. Never pair class A with <type>None</type>.]
 """
 
 LIB_EVIDENCE_BLOCK = """
@@ -2710,13 +2710,16 @@ Logs:
 # Group C/D: the whole library, with or without the digest.
 # Group E: no strategy at all, digest only.
 # The `{digest_block}` and `{library_block}` slots are the only controlled variables.
+# The evidence block is inserted by `library/prompts.py` according to `block_order`
+# (`cover` vs `eval`); do not append LIB_EVIDENCE_BLOCK here or its unfilled
+# `{window_block}`/`{trace_text}` placeholders leak into every rendered prompt.
 LIB_INPUT = (
     LIB_TASK_HEADER
     + "\n{digest_block}\n"
     + "{library_block}\n"
-    + LIB_SELECT_RULES
+    + "{select_rules_block}\n"
+    + "{forced_block}\n"
     + LIB_OUTPUT_FORMAT
-    + LIB_EVIDENCE_BLOCK
 )
 
 # Five-group ablation uses ONE template for every group. The library slot is always
@@ -2727,23 +2730,26 @@ LIB_EMPTY_LIBRARY = """### Candidate Analysis Strategies
 (none: no candidate strategy is provided for this window)"""
 LIB_INPUT_NO_LIBRARY = LIB_INPUT  # retained name, now identical to LIB_INPUT
 
-# Forced-selection variant: the assistant turn is pre-filled with `[Select] primary <id>`
-# and generation continues from there. Used by the coverage matrix, group A-E evaluation
-# and the `forced` D_val evaluation form.
-LIB_FORCED_PREFILL = "[Select] primary {strategy_id} (forced by the router); fallback {fallback_id}\n"
+# Forced-selection directive: placed inside `{forced_block}` (right after strategy
+# selection rules, before output format and evidence) rather than dangling after 6k
+# tokens of evidence, which caused closed-think Qwen3.5 to emit `<class>A` + `<type>None`.
+LIB_FORCED_PREFILL = (
+    "Forced strategy assignment: [Select] primary {strategy_id} (forced by the router); fallback {fallback_id}\n"
+    "You must use strategy {strategy_id}, instantiate its steps in order with evidence IDs, and then output sections 1, 2, and 3.\n"
+)
 
 # Rationalization (S4) template: same prompt shape, plus the target the model must write.
 LIB_RATIONALE = (
     LIB_TASK_HEADER
     + "\n{digest_block}\n"
     + "{library_block}\n"
-    + LIB_SELECT_RULES
+    + "{select_rules_block}\n"
+    + "{forced_block}\n"
     + """
 ### Reference label (ground truth for this window)
 {label_block}
 """
     + LIB_OUTPUT_FORMAT
-    + LIB_EVIDENCE_BLOCK
 )
 
 # Rule audit rendering (L0.6 step 2). Read-only text, never sent to the executor.

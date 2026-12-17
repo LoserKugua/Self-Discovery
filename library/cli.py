@@ -37,21 +37,24 @@ def make_executor(
     """
     from library.coverage import Executor, ExecutorConfig
     from library.gvm import closed_think_template
+    from library.profile import read_float, read_int
 
     model_path = str(profile.get("dataset_llm_path") or "LLMs/Qwen3.5-9B")
     config = ExecutorConfig(
         model_path=model_path,
         temperature=float(
-            temperature if temperature is not None
-            else (profile.get("coverage.temperature") or 0.0)
+            temperature
+            if temperature is not None
+            else read_float(profile, "coverage.temperature", 0.0)
         ),
-        top_p=float(profile.get("eval.top_p") or 1.0),
+        top_p=read_float(profile, "eval.top_p", 1.0),
         max_tokens=int(
-            max_tokens if max_tokens is not None
-            else (profile.get("eval.max_tokens") or 4096)
+            max_tokens
+            if max_tokens is not None
+            else read_int(profile, "eval.max_tokens", 4096)
         ),
         gpus_per_model=profile.gpu_count or 1,
-        batch_size=int(profile.get("eval.batch_size") or 64),
+        batch_size=read_int(profile, "eval.batch_size", 64),
         thinking_mode=thinking,
     )
     executor = Executor(config)

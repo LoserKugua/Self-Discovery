@@ -34,6 +34,7 @@ from knowledge.signals import (  # noqa: E402
     available_signals,
     deviation,
     extract,
+    extract_p1_evidence,
     parse_metric_series,
     sig_dimension_names,
     sig_vector,
@@ -54,6 +55,10 @@ EDGE_SIGNAL = "edge.latency"
 # otherwise every window would print "x1.1 window p95" and waste a line. This is a
 # presentation threshold, not a correctness judge.
 SELF_TIME_DIGEST_MIN_RATIO = 1.5
+# digest-lite-5: a family whose series sits below its D_tr NORMAL median is only worth a
+# deviation slot when its floored z is above this. Otherwise it is named in the quiet
+# summary. 5.0 is the acceptance value from issues_and_fixes.md I7 on D_val.
+NORM_QUIET_MIN_Z = 5.0
 
 
 @dataclass
@@ -80,6 +85,16 @@ class EvidenceGraph:
     # different minute (the lookahead). Never serialised: it is the input, and duplicating
     # it into eg.jsonl would multiply the file size for no gain.
     source: Dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    # The lookahead digest row, resolved at build time. It has to be stored: every
+    # evaluation path renders digests from eg.jsonl, where ``source`` is gone, so a
+    # lookahead computed only from ``source`` never reaches an eval prompt (verified:
+    # 0/596 D_tr targets carried the "next minute" row before this field existed).
+    lookahead_line: str = ""
+    lookahead_series_id: str = ""
+    # P1 additive fields: same-entity multi-signal features & trace topology summaries.
+    # Optional so pre-P1 eg.jsonl files deserialize unchanged.
+    p1_features: Dict[str, float] = field(default_factory=dict)
+    p1_entities: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         payload = asdict(self)
@@ -127,6 +142,7 @@ def build_eg(
 ) -> EvidenceGraph:
     names = list(config.signals_enabled)
     results = extract(record, config, names)
+    p1_features, p1_entities = extract_p1_evidence(record, config)
     label = record.get("label") or {}
     metric_ids, log_ids, span_ids = collect_evidence_ids(record)
     graph = EvidenceGraph(
@@ -146,7 +162,17 @@ def build_eg(
         log_ids=log_ids,
         span_ids=span_ids,
         source=record,
+        p1_features=p1_features,
+        p1_entities=p1_entities,
     )
+    lookahead = _lookahead_line(
+        graph,
+        config,
+        with_norm=getattr(config, "digest_version", "") == "digest-lite-5",
+    )
+    if lookahead:
+        graph.lookahead_line = lookahead[0].lstrip("- ").strip()
+        graph.lookahead_series_id = lookahead[1]
     return graph
 
 
@@ -155,6 +181,7 @@ def _signal_dict(result: SignalResult) -> Dict[str, Any]:
         "value": float(result.value),
         "extras": {key: float(value) for key, value in result.extras.items()},
         "entity": result.entity,
+        "metric_name": result.metric_name,
         "evidence_ids": list(result.evidence_ids),
         "digest_line": result.digest_line,
         "present": bool(result.present),
@@ -183,11 +210,13 @@ def _fmt_value(value: float) -> str:
     return f"{value:.4f}".rstrip("0").rstrip(".")
 
 
-def _family_line(graph: EvidenceGraph, name: str) -> Optional[str]:
+def _family_line(graph: EvidenceGraph, name: str, with_norm: bool = False) -> Optional[str]:
     """One resource row: what moved, from what level to what, and how many sigma.
 
     The absolute level is the part the earlier digest omitted, and it is what lets the
     reader separate "0.004 -> 0.05 per second, still idle" from "12 -> 48 cores busy".
+    ``with_norm`` adds the D_tr-NORMAL-floored z and the level comparison, which is the
+    digest-lite-5 body: the percentage alone cannot say whether the level is unusual.
     """
     entry = graph.signals.get(name) or {}
     if not entry.get("present"):
@@ -201,9 +230,49 @@ def _family_line(graph: EvidenceGraph, name: str) -> Optional[str]:
     z_score = float(extras.get("robust_z", 0.0))
     ids = entry.get("evidence_ids") or []
     label = f"{ids[0]} " if ids else ""
+    comparison = ""
+    if with_norm and "floored_z" in extras:
+        floored = float(extras.get("floored_z", 0.0))
+        p90 = extras.get("normal_p90_val")
+        qualified = float(extras.get("above_normal_median", 1.0)) >= 0.5
+        level = ">norm_p90" if (qualified and p90 is not None and value >= float(p90)) else (
+            "=norm" if qualified else "<norm_median"
+        )
+        comparison = f", z_norm={floored:.1f}, {level}"
     return (
         f"- resource {entity} {series}: {_fmt_value(baseline)} -> {_fmt_value(value)} "
-        f"({relative * 100:+.0f}%, {_fmt_z(z_score)}) [{label.strip()}]"
+        f"({relative * 100:+.0f}%, {_fmt_z(z_score)}{comparison}) [{label.strip()}]"
+    )
+
+
+def _edge_line(graph: EvidenceGraph, with_norm: bool = False) -> Optional[str]:
+    """The flattened-edge row with the same level / scale information as a family row."""
+    entry = graph.signals.get(EDGE_SIGNAL) or {}
+    if not entry.get("present"):
+        return None
+    extras = entry.get("extras") or {}
+    entity = str(entry.get("entity") or "")
+    ids = entry.get("evidence_ids") or []
+    metric_id = f"{ids[0]} " if ids else ""
+    baseline = extras.get("baseline_median")
+    value = extras.get("value_at_window")
+    relative = float(extras.get("signed_relative", 0.0))
+    z_score = float(extras.get("robust_z", 0.0))
+    comparison = ""
+    if with_norm and "floored_z" in extras:
+        floored = float(extras.get("floored_z", 0.0))
+        p90 = extras.get("normal_p90_val")
+        qualified = float(extras.get("above_normal_median", 1.0)) >= 0.5
+        level = ">norm_p90" if (
+            qualified and p90 is not None and value is not None and float(value) >= float(p90)
+        ) else ("=norm" if qualified else "<norm_median")
+        comparison = f", z_norm={floored:.1f}, {level}"
+    if baseline is None or value is None:
+        return f"- edge {metric_id}{entity} latency {relative * 100:+.0f}%".strip()
+    return (
+        f"- edge {metric_id}{entity} latency: {_fmt_value(float(baseline))} -> "
+        f"{_fmt_value(float(value))} ({relative * 100:+.0f}%, {_fmt_z(z_score)}"
+        f"{comparison})"
     )
 
 
@@ -222,6 +291,7 @@ def _lookahead_line(
     graph: EvidenceGraph,
     config: EgConfig,
     shown_series: Optional[set] = None,
+    with_norm: bool = False,
 ) -> Optional[str]:
     """The strongest deviation in the minute *after* the window.
 
@@ -230,7 +300,16 @@ def _lookahead_line(
     minute -- the sampled CPU window at 01:06:53 moves 33.6 -> 79.0 pct_usage at 01:07 and
     is flat at 01:06. A digest that only reads the window minute is silent exactly when the
     evidence is loudest, which is the likeliest cause of the MEMORY/DISK recall gap.
+
+    ``with_norm`` re-uses the fitted per-metric scale of the *same* series, so the
+    lookahead row is judged on the same denominator as the rows around it.
+
+    The line is computed once in :func:`build_eg` and stored on the graph, because
+    ``source`` is not serialised. Rendering from a reloaded ``eg.jsonl`` therefore uses
+    the stored text instead of returning nothing.
     """
+    if not graph.source and graph.lookahead_line:
+        return graph.lookahead_line, graph.lookahead_series_id
     best: Optional[Tuple[float, str]] = None
     for name in METRIC_FAMILY_SIGNALS:
         entry = graph.signals.get(name) or {}
@@ -257,10 +336,34 @@ def _lookahead_line(
             if index + 1 < len(item.timestamps):
                 stamp = item.timestamps[index + 1]
                 minute = stamp.split("T")[-1] if "T" in stamp else ""
+            comparison = ""
+            if with_norm and config.has_norm_stats():
+                stats = config.metric_stats(item.name) or {}
+                floor = float(stats.get("scale_floor") or 0.0)
+                med_level = stats.get("med_val")
+                # The same level gate as the window minute: a lookahead rise of an idle
+                # series is the same noise, one minute later.
+                if med_level is not None and item.values[index + 1] < float(med_level):
+                    continue
+                stdev = statistics.pstdev(baseline) if len(baseline) >= 2 else 0.0
+                divisor = max(stdev, floor) if floor > 0 else stdev
+                floored = (
+                    abs(item.values[index + 1] - median) / divisor
+                    if divisor > 1e-12
+                    else 0.0
+                )
+                med_val = stats.get("med_val")
+                p90_val = stats.get("p90_val")
+                level = ">norm_p90" if (
+                    p90_val is not None and item.values[index + 1] >= float(p90_val)
+                ) else "=norm"
+                if med_val is not None and item.values[index + 1] < float(med_val):
+                    level = "<norm_median"
+                comparison = f", z_norm={floored:.1f}, {level}"
             line = (
                 f"- resource {target_entity} {target_name or item.name}: next minute "
                 f"{_fmt_value(median)} -> {_fmt_value(item.values[index + 1])} "
-                f"({relative * 100:+.0f}%, {_fmt_z(z_score)}) [{item.metric_id}"
+                f"({relative * 100:+.0f}%, {_fmt_z(z_score)}{comparison}) [{item.metric_id}"
                 + (f" @{minute}" if minute else "") + "]"
             )
             if best is None or abs(relative) > best[0]:
@@ -454,9 +557,17 @@ def render_digest(
         # 2d and 4 keep v1's slot structure and only list every resource family.
         "digest-lite-2d": (False, False, True),
         "digest-lite-4": (False, True, True),
+        # 5 = 4 + levels + the D_tr-NORMAL scale: rows are ranked by floored z, series
+        # below their normal median are gated out, and every row carries z_norm and the
+        # level comparison. Requires metric_norm_stats.json (see --norm-stats).
+        "digest-lite-5": (True, True, True),
+        # p1 = 4 + entity-aligned positive rises and trace topology (callee_of / on_lat_path).
+        "digest-p1": (False, True, True),
     }
     if version == "digest-lite-2":
         return render_digest_v2(graph, config, max_lines)
+    if version == "digest-p1":
+        return _render_digest_p1(graph, config, max_lines)
     if version not in switches:
         raise ValueError(
             f"unknown digest version {version!r}; expected one of "
@@ -465,10 +576,11 @@ def render_digest(
     flags = switches[version]
     with_levels, include_lookahead = flags[0], flags[1]
     all_families = flags[2] if len(flags) > 2 else False
+    with_norm = version == "digest-lite-5"
     return _render_digest_v1(
         graph, config, max_lines,
         with_levels=with_levels, include_lookahead=include_lookahead,
-        all_families=all_families,
+        all_families=all_families, with_norm=with_norm,
     )
 
 
@@ -479,6 +591,7 @@ def _render_digest_v1(
     with_levels: bool = False,
     include_lookahead: bool = False,
     all_families: bool = False,
+    with_norm: bool = False,
 ) -> str:
     """At most ``digest_max_lines`` evidence lines with real IDs.
 
@@ -505,15 +618,23 @@ def _render_digest_v1(
         anomaly's own family in 93.5% of anomaly windows, all four in 99.4%; per type
         1.00 / 1.00 / 0.97 / 1.00 against 1.00 / 0.94 / 0.84 / 0.96. The extra row needs a
         slot, so this variant also raises the line budget to at least 8.
+    ``with_norm``
+        gate out series below the D_tr NORMAL median and print ``z_norm`` / the level
+        comparison from ``metric_norm_stats.json``. The ranking key stays the relative
+        move: ranking by the floored z instead dropped the max-amplitude AUC on D_val
+        from 0.809 to 0.727, because the floor suppresses the quiet-series jumps that
+        carry the anomaly signal. Without the stats it degrades to ``with_levels``.
     """
     budget = max_lines if max_lines is not None else config.digest_max_lines
     if all_families:
         budget = max(budget, 8)
     if budget <= 0:
         return ""
+    with_norm = with_norm and config.has_norm_stats()
     known = set(graph.metric_ids) | set(graph.log_ids) | set(graph.span_ids)
     chosen: List[str] = []
     seen_ids: set = set()
+    quiet_families: List[str] = []
 
     def try_add(name: str, sort_value: float, gate: bool = True) -> bool:
         entry = graph.signals.get(name)
@@ -523,11 +644,19 @@ def _render_digest_v1(
         # self-time row can mention the same span while saying different things, so keying
         # them together silently dropped the "0 errors" line on healthy windows.
         dedupe = name in METRIC_DEVIATION_SIGNALS or name == EDGE_SIGNAL
-        line = (
-            _family_line(graph, name)
-            if with_levels and name in METRIC_DEVIATION_SIGNALS
-            else str(entry.get("digest_line") or "")
-        )
+        if with_norm and config.level_gate and name in METRIC_DEVIATION_SIGNALS:
+            extras = entry.get("extras") or {}
+            qualified = float(extras.get("above_normal_median", 1.0)) >= 0.5
+            floored = float(extras.get("floored_z", 0.0))
+            if not qualified and floored < NORM_QUIET_MIN_Z:
+                quiet_families.append(str(entry.get("metric_name") or name))
+                return False
+        if with_norm and name == EDGE_SIGNAL:
+            line = _edge_line(graph, with_norm=True) or ""
+        elif with_levels and name in METRIC_DEVIATION_SIGNALS:
+            line = _family_line(graph, name, with_norm=with_norm)
+        else:
+            line = str(entry.get("digest_line") or "")
         line = (line or "").strip().lstrip("- ").strip()
         if not line or len(chosen) >= budget:
             return False
@@ -547,7 +676,8 @@ def _render_digest_v1(
         entry = graph.signals.get(name)
         if not entry or not entry.get("present"):
             continue
-        metric_rows.append((name, float(entry.get("value", 0.0))))
+        salience = float(entry.get("value", 0.0))
+        metric_rows.append((name, salience))
     metric_rows.sort(key=lambda pair: -pair[1])
     limit = (
         len(METRIC_DEVIATION_SIGNALS)
@@ -569,7 +699,7 @@ def _render_digest_v1(
         try_add(name, 0.0)
 
     if include_lookahead and len(chosen) < budget:
-        lookahead = _lookahead_line(graph, config)
+        lookahead = _lookahead_line(graph, config, with_norm=with_norm)
         if lookahead:
             line, series_id = lookahead
             # Only add it; a variant that also dropped the duplicate row would be two
@@ -577,7 +707,84 @@ def _render_digest_v1(
             if f"[{series_id}" not in "\n".join(chosen):
                 chosen.append(line.lstrip("- ").strip())
 
+    if with_norm and quiet_families and len(chosen) < budget:
+        chosen.append(
+            "quiet: " + ", ".join(sorted(set(quiet_families)))
+            + " within the D_tr normal median"
+        )
+
     return "\n".join(f"- {line}" for line in chosen[:budget])
+
+
+def _render_digest_p1(
+    graph: EvidenceGraph,
+    config: EgConfig,
+    max_lines: Optional[int] = None,
+) -> str:
+    """digest-p1: digest-lite-4 plus entity-aligned resource profile and trace topology."""
+    base_budget = max(max_lines if max_lines is not None else config.digest_max_lines, 10)
+    base_text = _render_digest_v1(
+        graph,
+        config,
+        max_lines=base_budget - 2,
+        with_levels=False,
+        include_lookahead=True,
+        all_families=True,
+        with_norm=False,
+    )
+    lines = [line for line in base_text.splitlines() if line.strip()]
+    known = set(graph.metric_ids) | set(graph.log_ids) | set(graph.span_ids)
+    p1_ent = graph.p1_entities or {}
+
+    # 1. Entity-aligned positive-rise profile (prefer CPU/MEMORY/DISK/JVM with real citable ID)
+    ent_parts: List[str] = []
+    for label_key, tag in (("CPU", "cpu"), ("MEMORY", "mem"), ("DISK", "disk"), ("JVM", "jvm")):
+        info = p1_ent.get(label_key) or {}
+        entity = str(info.get("entity") or "")
+        ev_id = str(info.get("evidence_id") or "")
+        pos_fz = float(info.get("pos_fz", 0.0))
+        pos_rel = float(info.get("pos_rel", 0.0))
+        if not entity or (ev_id and ev_id not in known):
+            continue
+        if pos_fz < 3.0 and pos_rel < 0.25:
+            continue
+        path_tag = ",on_lat_path" if info.get("on_lat_path") else ""
+        id_tag = f" [{ev_id}]" if ev_id else ""
+        ent_parts.append(
+            f"{tag}@{entity} ({info.get('metric', tag)} "
+            f"{_fmt_value(float(info.get('med', 0.0)))}->{_fmt_value(float(info.get('val', 0.0)))}, "
+            f"+{pos_rel * 100:.0f}%, z_norm={pos_fz:.1f}{path_tag}){id_tag}"
+        )
+    if ent_parts and len(lines) < base_budget:
+        lines.append("- p1-entities: " + "; ".join(ent_parts[:3]))
+
+    # 2. Trace topology line: on_lat_path root duration + callee_of cross-pod gap
+    topo = p1_ent.get("topology") or {}
+    net_info = p1_ent.get("NETWORK") or {}
+    root_ms = float(topo.get("max_root_dur_ms", 0.0))
+    gap_ms = float(net_info.get("callee_gap_ms", 0.0))
+    gap_edge = str(net_info.get("callee_gap_edge") or "")
+    gap_row = str(net_info.get("callee_gap_row") or "")
+    if gap_row and gap_row not in known:
+        gap_row = ""
+    leaf_pod = str(topo.get("bottleneck_leaf_pod") or "")
+    leaf_row = str(topo.get("bottleneck_leaf_row") or "")
+    if leaf_row and leaf_row not in known:
+        leaf_row = ""
+    if (root_ms > 0.0 or gap_ms > 0.0) and len(lines) < base_budget:
+        topo_parts = [f"root={root_ms:.1f}ms"]
+        if leaf_pod:
+            topo_parts.append(
+                f"on_lat_path_leaf={leaf_pod}" + (f" [{leaf_row}]" if leaf_row else "")
+            )
+        if gap_edge:
+            topo_parts.append(
+                f"callee_of_gap({gap_edge})={gap_ms:.1f}ms"
+                + (f" [{gap_row}]" if gap_row else "")
+            )
+        lines.append("- p1-topology: " + "; ".join(topo_parts))
+
+    return "\n".join(lines[:base_budget])
 
 
 def _ids_in_line(line: str) -> set:
@@ -586,18 +793,105 @@ def _ids_in_line(line: str) -> set:
     return set(re.findall(r"\b([MLT][0-9a-zA-Z]+)\b", line))
 
 
-def render_digest_block(graph: EvidenceGraph, config: EgConfig) -> str:
+def render_digest_block(
+    graph: EvidenceGraph,
+    config: EgConfig,
+    p1_rules: Optional[Sequence[Any]] = None,
+    router_probs: Optional[Mapping[str, float]] = None,
+) -> str:
     """The digest as it appears in a prompt, or an empty string when there is none."""
     body = render_digest(graph, config)
-    if not body:
-        return ""
-    return (
-        "### Signal Summary (computed deviations at the window minute)\n"
-        f"{body}"
-    )
+    blocks: List[str] = []
+    if body:
+        blocks.append(
+            "### Signal Summary (computed deviations at the window minute)\n"
+            f"{body}"
+        )
+    if p1_rules and getattr(config, "digest_version", "") == "digest-p1":
+        from library.knowledge_rules import render_execution_card
+
+        card = render_execution_card(graph, p1_rules, router_probs=router_probs)
+        if card:
+            blocks.append(card)
+    return "\n\n".join(blocks)
 
 
-def eg_config_from_profile(profile: Any) -> EgConfig:
+def render_digest_with_p1(
+    graph: EvidenceGraph,
+    config: EgConfig,
+    p1_rules: Optional[Sequence[Any]] = None,
+    router_probs: Optional[Mapping[str, float]] = None,
+) -> str:
+    """Digest body, appending the factual P1 Verification Card in ``digest-p1`` mode."""
+    body = render_digest(graph, config)
+    if p1_rules and getattr(config, "digest_version", "") == "digest-p1":
+        from library.knowledge_rules import render_execution_card
+
+        card = render_execution_card(graph, p1_rules, router_probs=router_probs)
+        if card:
+            return f"{body}\n\n{card}" if body else card
+    return body
+
+
+def graph_vector_for_dimensions(
+    graph: EvidenceGraph,
+    dimensions: Optional[Sequence[str]] = None,
+) -> List[float]:
+    """Return the feature vector matching ``dimensions`` (P0 15-d or P0+P1 47-d)."""
+    if not dimensions or len(dimensions) == len(graph.signature):
+        if not dimensions or list(dimensions) == list(graph.dimension_names):
+            return list(graph.signature)
+    lookup: Dict[str, float] = dict(zip(graph.dimension_names, graph.signature))
+    for key, value in (graph.p1_features or {}).items():
+        lookup[str(key)] = float(value)
+    return [float(lookup.get(dim, 0.0)) for dim in dimensions]
+
+
+def eg_config_from_profile(
+    profile: Any,
+    run_dir: Optional[pathlib.Path] = None,
+    dataset: Optional[str] = None,
+) -> EgConfig:
+    """Build the EG config, including the D_tr NORMAL scale when it is on disk.
+
+    ``eg.norm_stats`` may name the stats file explicitly; otherwise ``run_dir/
+    metric_norm_stats.json`` is used when it exists. A declared path that is missing is
+    an error, not a silent fallback: the digest would change meaning between the fit and
+    the evaluation, which is exactly the mixing the norm stats exist to prevent.
+    """
+    from knowledge.signals import load_metric_norm_stats
+
+    norm_stats: Dict[str, Dict[str, float]] = {}
+    declared = profile.get("eg.norm_stats")
+    candidates: List[pathlib.Path] = []
+    if declared:
+        declared_path = pathlib.Path(str(declared))
+        candidates.append(
+            declared_path if declared_path.is_absolute() else REPO_ROOT / declared_path
+        )
+    elif run_dir is not None:
+        candidates.append(pathlib.Path(run_dir) / "metric_norm_stats.json")
+    for candidate in candidates:
+        if candidate.exists():
+            norm_stats = load_metric_norm_stats(candidate)
+            break
+    else:
+        if declared:
+            raise FileNotFoundError(
+                f"eg.norm_stats={declared!r} does not exist; build it with\n"
+                f"python -m knowledge.eg_lite --fit-norm-stats --manifest "
+                f"<run-dir>/split_manifest.json --out {declared}"
+            )
+    resolved_dataset = str(dataset or profile.get("eg.dataset") or "aiops2022")
+    if dataset is None and run_dir is not None:
+        mpath = pathlib.Path(run_dir) / "split_manifest.json"
+        if mpath.exists():
+            try:
+                raw_m = json.loads(mpath.read_text(encoding="utf-8"))
+                if raw_m.get("dataset"):
+                    resolved_dataset = str(raw_m["dataset"])
+            except Exception:
+                pass
     return EgConfig(
         signals_enabled=list(profile.get("eg.signals_enabled") or available_signals()),
         deviation_baseline=str(profile.get("eg.deviation_baseline") or "prev_all"),
@@ -605,6 +899,9 @@ def eg_config_from_profile(profile: Any) -> EgConfig:
         digest_max_deviations=int(profile.get("eg.digest_max_deviations") or 3),
         weak_auc_margin_abs=float(profile.get("eg.weak_auc_margin_abs") or 0.10),
         digest_version=str(profile.get("eg.digest_version") or "digest-lite-4"),
+        norm_stats=norm_stats,
+        level_gate=bool(profile.get("eg.level_gate", True)),
+        dataset=resolved_dataset,
     )
 
 
@@ -707,18 +1004,87 @@ def main() -> int:
     parser.add_argument("--split", default=None, help="filter records by split")
     parser.add_argument("--out", default="results/lib/r0/eg.jsonl")
     parser.add_argument("--profile", default=None)
+    parser.add_argument(
+        "--manifest",
+        default=None,
+        help="split_manifest.json; required for --fit-norm-stats, tags splits on --out",
+    )
+    parser.add_argument(
+        "--fit-norm-stats",
+        action="store_true",
+        help="fit the per-metric D_tr NORMAL scale and write --out (metric_norm_stats.json)",
+    )
+    parser.add_argument(
+        "--norm-stats",
+        default=None,
+        help="metric_norm_stats.json to attach to the EG rows (default: same dir as --out)",
+    )
     parser.add_argument("--print-digest", type=int, default=0, help="show N digests")
     args = parser.parse_args()
 
     from library.profile import load_profile
 
     profile = load_profile(args.profile)
-    config = eg_config_from_profile(profile)
-
     input_path = pathlib.Path(args.input) if args.input else _default_evidence_path(
         args.dataset, args.split or "train"
     )
     records = load_records(input_path, args.split)
+
+    manifest = None
+    if args.manifest:
+        from library.split import SplitManifest
+
+        manifest = SplitManifest.load(pathlib.Path(args.manifest))
+
+    if args.fit_norm_stats:
+        from knowledge.signals import fit_metric_norm_stats, norm_stats_payload
+
+        if manifest is None:
+            raise SystemExit(
+                "[eg] --fit-norm-stats needs --manifest so only D_tr NORMAL rows are used\n"
+                "fix: python -m knowledge.eg_lite --fit-norm-stats "
+                "--manifest results/lib/r0/split_manifest.json "
+                "--out results/lib/r0/metric_norm_stats.json"
+            )
+        stats = fit_metric_norm_stats(records, manifest, dataset=args.dataset)
+        out_path = pathlib.Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(
+            json.dumps(norm_stats_payload(stats, manifest), ensure_ascii=False, indent=2)
+            + "\n",
+            encoding="utf-8",
+        )
+        print(f"[eg] wrote {out_path} metrics={len(stats)} fitted_on=D_tr NORMAL (dataset={args.dataset})")
+        return 0
+
+    config = eg_config_from_profile(profile, dataset=args.dataset)
+    stats_path: Optional[pathlib.Path] = None
+    if args.norm_stats:
+        stats_path = pathlib.Path(args.norm_stats)
+    else:
+        candidate = pathlib.Path(args.out).parent / "metric_norm_stats.json"
+        if candidate.exists():
+            stats_path = candidate
+    if stats_path is not None:
+        from knowledge.signals import load_metric_norm_stats
+
+        config = EgConfig(
+            signals_enabled=config.signals_enabled,
+            deviation_baseline=config.deviation_baseline,
+            digest_max_lines=config.digest_max_lines,
+            digest_max_deviations=config.digest_max_deviations,
+            weak_auc_margin_abs=config.weak_auc_margin_abs,
+            digest_version=config.digest_version,
+            norm_stats=load_metric_norm_stats(stats_path),
+            level_gate=config.level_gate,
+            dataset=args.dataset,
+        )
+    print(
+        f"[eg] norm_stats={len(config.norm_stats)}"
+        + (f" ({stats_path})" if stats_path else " (not fitted; unfloored deviation)")
+        + f" level_gate={config.level_gate}"
+    )
+
     out_path = pathlib.Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 

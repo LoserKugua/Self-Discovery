@@ -1,5 +1,10 @@
 # P0 lite / Gate A 结果
 
+> 本文是 r0 的 mined 库结果。r1 用假设库 + 水平门 digest 重跑了阶段 2–4 与 Gate A，
+> 同名的 H1/H2/H3 判定与数字见 [lib_r1_rerun.md](lib_r1_rerun.md) §4；两份不能拼表。
+
+**口径说明**：本文的四元组是不加权口径。`library/metrics.py` 已改为按测试先验加权（`D_val` 的 `w_split=5.961739`），不加权值现在记在 `unweighted` 字段；按旧口径读本文数字会高估 AD-F1 约一倍。口径改动与实测见 [../improvements.md](../improvements.md) IMP-010。
+
 两轮实验，同一个问题：**库 + 路由在训练之前是否已经有信息增量**。
 
 | 轮次 | 库的构造 | H1 | H2 | H3 | Gate A |
@@ -115,19 +120,20 @@ D_probe 上所有条目都解不对的样本共 49 个（20.4%）：
 
 ## 5. 证据层结论
 
-`D_tr` 上（1800 行，只读训练池）：
+`D_tr` 上（1440 行，`signal_scope` 记 manifest 与剔除数；先前的 1800 行版本混入了 360 行 D_val，数字见 IMP-013 的修复记录）：
 
 | 信号 | AUC CPU | AUC MEMORY | AUC NETWORK | AUC DISK |
 |---|---|---|---|---|
-| `node.M.cpu` | **0.832** | 0.806 | 0.607 | 0.845 |
-| `node.M.mem` | 0.685 | **0.880** | 0.514 | 0.812 |
-| `node.M.disk_io` | 0.490 | 0.580 | 0.489 | **0.777** |
-| `node.M.latency` | 0.555 | 0.422 | 0.715 | 0.497 |
-| `edge.latency` | 0.642 | 0.455 | **0.819** | 0.415 |
-| `node.T.self_time` | 0.718 | 0.564 | 0.757 | 0.554 |
-| `node.L.severity` | 0.539 | 0.541 | 0.729 | 0.546 |
+| `node.M.cpu` | **0.834** | 0.807 | 0.612 | 0.857 |
+| `node.M.mem` | 0.676 | **0.876** | 0.510 | 0.821 |
+| `node.M.disk_io` | 0.477 | 0.564 | 0.475 | **0.790** |
+| `node.M.latency` | 0.546 | 0.438 | 0.716 | 0.487 |
+| `node.T.err_span` | 0.533 | 0.514 | 0.677 | 0.533 |
+| `node.T.self_time` | 0.708 | 0.565 | 0.760 | 0.546 |
+| `node.L.severity` | 0.545 | 0.542 | 0.724 | 0.555 |
+| `edge.latency` | 0.635 | 0.452 | **0.809** | 0.404 |
 
-每个类型都有可分信号。**NETWORK 可分**（`edge.latency` 0.819），与历史 0.548 相反：历史表用节点视角 `request_duration_*` 的 argmax，丢了 istio 边。按历史口径在 D_test 重跑复现出 CPU 0.973 / MEMORY 0.884 / DISK 0.788 / NETWORK 0.541，证明实现无误，D_tr 上 CPU 只有 0.832 来自划分差异（阳性占比 11.8% → 44.4%）。
+每个类型都有可分信号。**NETWORK 可分**（`edge.latency` 0.809），与历史 0.548 相反：历史表用节点视角 `request_duration_*` 的 argmax，丢了 istio 边。按历史口径在 D_test 重跑复现出 CPU 0.973 / MEMORY 0.884 / DISK 0.788 / NETWORK 0.541，证明实现无误，D_tr 上 CPU 只有 0.834 来自划分差异（阳性占比 11.8% → 44.4%）。
 
 digest 只用了这些信号中固定槽位的 6 行，就能把 E 组推到 `ati_macro_f1=60.98pp`。**证据层的收益远大于库层的收益**，且两者不在同一量级。
 
@@ -303,7 +309,8 @@ source scripts/env.sh
 python -m library.split --rollouts "dataset/data/aiops_align/aiops2022/pos1_neg6/.aiops2022_self_disc_llm_Qwen3.5-9B_1800_no_discovery_work.jsonl.tmp"
 python scripts/checks/check_split_manifest.py --markdown results/lib/r0/split_check.md
 python -m knowledge.eg_lite --split train --out results/lib/r0/eg.jsonl
-python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl --out results/lib/r0/signal_report.json
+python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl \
+    --manifest results/lib/r0/split_manifest.json --out results/lib/r0/signal_report.json
 
 # R1: abstraction-only library, then the S0 channel (R2) on top of it
 python -m library.typing_lite

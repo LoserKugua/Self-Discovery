@@ -29,24 +29,26 @@
 | 环节 | 代码 | 说明 |
 |---|---|---|
 | 证据图与签名 | `knowledge/signals.py`、`knowledge/eg_lite.py` | 8 个可开关信号；`sig` 15 维；digest 五个版本（默认 `digest-lite-4`） |
-| 信号效用 | `knowledge/signal_report.py` | 两阶段；stage 1 只读 `D_tr` |
+| 信号效用 | `knowledge/signal_report.py` | 两阶段；stage 1 只读 `D_tr`，按 `split_manifest.json` 重打 `eg.jsonl` 的 split 并剔除 360 行 `D_val` |
 | 步骤模态 | `library/typing_lite.py` | 只看引用的证据 ID 前缀，判不了落 `X` |
 | 挖掘核心 | `library/gvm.py` | IMP-001 的多簇后验/LCB + 配额 + MMR，从构建器逐字搬来 |
 | 库 schema | `library/strategy.py` | 条目上限、8 步、8 词、1.5k token；截断顺序 |
-| 覆盖矩阵 | `library/coverage.py`、`library/coverage_runner.py` | `CoverageRecord`；`S[m,x]` 只是 `composite_score` 视图 |
+| 初始库 | `library/build_initial_library.py` | 默认 `--init-mode hypothesis`：`G` + `H_NORM`/`H_{CPU,MEM,NET,DISK}` 五条 4 步正交计划，CPU 可建；`mined` 保留 GVM 路径作对照 |
+| 覆盖矩阵 | `library/coverage.py`、`library/coverage_runner.py` | `CoverageRecord`；`S[m,x]` 只是 `composite_score` 视图；`--stage null-cover` 生成步骤重排对照 |
 | 路由 | `library/router.py`、`library/router_fit.py` | K 个独立 sigmoid head（不是 softmax）；guard/abstain/routed 三分支 |
 | 规则 | `library/rules.py` | `normal_guard` + `applicability(m)`，树优先于文本 |
-| 消融与判定 | `library/ablation.py`、`library/gate_a.py` | 五组实跑；H1/H2/H3 四元组 + `P(Δ>0)` |
-| S4 目标 | `library/build_sft_targets.py` | 盲解优先 + GT 兜底 + A 类校验 + 产量两条线 |
+| 消融与判定 | `library/ablation.py`、`library/gate_a.py` | 五组实跑；H1/H2/H3 + `H1_vs_null` 四元组 + `P(Δ>0)` |
+| S4 目标 | `library/build_sft_targets.py` | 盲解优先 + GT 兜底 + A 类校验 + 产量两条线；训练输入按部署形态 `self` 重建，与 `eval_final` 共用 `render_deploy_prompt` |
 | 外循环 | `library/evolve.py` | ADD/MERGE/PRUNE、规则审计、候选数校正的接受谓词、Pareto；每轮 S4/S5 在候选目录内重跑 |
-| 评测入口 | `library/eval_final.py` | `eval_val` 可重复；`eval_test` 要求 `FINAL_TEST=1` 且只跑一次 |
+| 评测入口 | `library/eval_final.py` | `eval_val` 可重复；`eval_test` 要求 `FINAL_TEST=1` 且只跑一次；默认 T=0、`--seeds` 量解码方差 |
+| 对照 | `library/baseline_1440.py --with-digest` | 同批 self_disc 目标、同预算，只在部署位置多一个 digest；`report.md` 出力三方可比 |
 | 报告 | `library/report.py` | 四元组、消融、路由、覆盖、S4 趋势、边界声明与 Gate B 清单 |
 | S0 探索 | `library/explore.py` | S0 自拟计划与 ADD 通道；P0 的 ADD 缺口定义在 `library/evolve.py` |
 | 阶段入口 | `data/build_lib_eval_dataset.py`、`models/build_ad_llm_library_dataset.py`、`evaluation/collect_preds.py`、`scripts/analysis/diagnose_lib_eval.py` | 评测集/S4/preds/诊断的独立 CLI，薄封装；`MODE=lib` 与 `--prompt-mode lib` 在 SFT 与拼装侧 |
 | P1 规则 | `library/knowledge_rules.py` | `necessary` / `discriminative` 拟合、D_val 审计、静态编辑检查；纯 CPU |
 | P2 构造器 | `library/evolve_p2.py` | 层控制 D4、SPLIT/MUTATE/RESCOPE/CARD；纯 CPU，正式 gate 未跑 |
 
-关键约定：库条目不进 `models/`，指标只有 `library/metrics.py` 一份，非加权口径与 `utils/metrics` 逐位一致。
+关键约定：库条目不进 `models/`，指标只有 `library/metrics.py` 一份。主口径按 `w_split = w_test × n_pos_split / n_neg_split` 给 NORMAL 行加权（`D_val` 5.9617、`D_test` 1.0），判决只读它；不加权口径留在 `unweighted`，与 `utils/metrics` 逐位一致，只作对照。
 
 ---
 

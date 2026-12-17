@@ -24,14 +24,15 @@ if str(REPO_ROOT) not in sys.path:
 diagnostic_only = True
 
 
-def _summary(preds) -> dict:
+def _summary(preds, normal_weight=None) -> dict:
     from library.metrics import evaluate
 
-    report = evaluate(preds)
+    report = evaluate(preds, normal_weight=normal_weight)
     support = report.support
     return {
         "n": report.n,
         "primary": report.primary.to_dict(),
+        "unweighted": report.unweighted.to_dict(),
         "precision": report.precision,
         "recall": report.recall,
         "normal_false_positives": report.normal_false_positives,
@@ -57,6 +58,13 @@ def _render(payload: dict) -> str:
     lines.append(f"n={payload['n']}")
     quad = Quad(**payload["primary"])
     lines.append("primary=" + quad.show())
+    unweighted = payload.get("unweighted") or {}
+    if unweighted:
+        lines.append(
+            "unweighted ad_f1={:.4f} ad_acc={:.4f} (reference only)".format(
+                unweighted.get("ad_f1", 0.0), unweighted.get("ad_acc", 0.0)
+            )
+        )
     lines.append(
         f"precision={payload['precision']:.4f} recall={payload['recall']:.4f} "
         f"FP={payload['normal_false_positives']}/{payload['normal_count']}"
@@ -109,17 +117,25 @@ def main() -> int:
     parser.add_argument("--preds", required=False)
     parser.add_argument("--json-out", default=None)
     parser.add_argument("--selftest", action="store_true")
+    parser.add_argument(
+        "--split-manifest",
+        default="results/lib/r0/split_manifest.json",
+        help="source of w_test, so the printed ad_f1 follows the deployment prior",
+    )
     args = parser.parse_args()
     if args.selftest:
         return selftest()
     if not args.preds:
         parser.error("--preds is required")
-    from library.metrics import load_preds
+    from library.metrics import load_preds, resolve_normal_weight
 
     path = pathlib.Path(args.preds)
     if not path.exists():
         raise SystemExit(f"[diagnose] missing {path}")
-    payload = _summary(load_preds(path))
+    payload = _summary(
+        load_preds(path),
+        normal_weight=resolve_normal_weight(pathlib.Path(args.split_manifest)),
+    )
     text = _render(payload)
     print(text)
     if args.json_out:

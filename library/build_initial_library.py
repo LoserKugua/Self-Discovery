@@ -40,6 +40,217 @@ GROUP_NICKNAME = {
 }
 
 
+# Distinct, hypothesis-organised plans. Each one is a short typed path that verifies one
+# anomaly hypothesis and can falsify it, plus the exclusion plan that confirms NORMAL.
+# They are written against the eight EG signals and the four-class type guidance, not
+# mined from the rollouts: mining the shipped self-discovery chains produced five
+# reorderings of one generic checklist, so the oracle gain could not be separated from
+# prompt perturbation (docs/improvements.md IMP-011).
+#
+# Constraints: <= library.max_steps steps, <= library.max_words_per_step words each,
+# last step is the explicit verdict, applicability names decidable EG signals.
+HYPOTHESIS_PLANS: Tuple[Dict[str, Any], ...] = (
+    {
+        "strategy_id": "H_NORM",
+        "name": "confirm normal by exclusion",
+        # The layer this entry tests. "NORMAL" is a real routing target: the entry is the
+        # exclusion hypothesis, and hypothesis routing predicts P(NORMAL | x).
+        "target_type": "NORMAL",
+        "applicability": (
+            "node.T.err_span, node.L.severity and node.M.* deviations all at baseline"
+        ),
+        "steps": (
+            ("LTM", "Rule out error spans, error logs, metric deviation"),
+            ("M", "Compare deviating metrics with their absolute baseline levels"),
+            ("TM", "Check whether one entity carries cross-service impact"),
+            ("LTM", "Conclude NORMAL when no type evidence survives"),
+        ),
+    },
+    {
+        "strategy_id": "H_CPU",
+        "name": "verify and falsify CPU",
+        "target_type": "CPU",
+        "applicability": "node.M.cpu elevated on one entity",
+        "steps": (
+            ("M", "Read node cpu utilization and system load"),
+            ("M", "Compare with previous minutes and adjacent entities"),
+            ("TM", "Check impact spans align with cpu deviation"),
+            ("LTM", "Conclude CPU, else falsify against memory and disk"),
+        ),
+    },
+    {
+        "strategy_id": "H_MEM",
+        "name": "verify and falsify MEMORY",
+        "target_type": "MEMORY",
+        "applicability": "node.M.mem rising with shrinking headroom",
+        "steps": (
+            ("M", "Read node memory usage and shrinking headroom"),
+            ("LM", "Check oom, allocation-failure and gc pressure logs"),
+            ("TM", "Check impact spans of the same entity"),
+            ("LTM", "Conclude MEMORY, else falsify against cpu and disk"),
+        ),
+    },
+    {
+        "strategy_id": "H_NET",
+        "name": "verify and falsify NETWORK",
+        "target_type": "NETWORK",
+        "applicability": "edge.latency elevated or node.T.err_span elevated",
+        "steps": (
+            ("TM", "Read edge request latency and error span ratio"),
+            ("M", "Compare path latency with called service resources"),
+            ("L", "Check timeout, refused and retransmission logs"),
+            ("LTM", "Conclude NETWORK, else falsify against resource saturation"),
+        ),
+    },
+    {
+        "strategy_id": "H_DISK",
+        "name": "verify and falsify DISK",
+        "target_type": "DISK",
+        "applicability": "node.M.disk_io elevated with queue backlog",
+        "steps": (
+            ("M", "Read disk utilization, await and queue depth"),
+            ("L", "Check io error and slow flush logs"),
+            ("TM", "Check impact spans align with io deviation"),
+            ("LTM", "Conclude DISK, else falsify against cpu and memory"),
+        ),
+    },
+)
+
+P1_HYPOTHESIS_PLANS: Tuple[Dict[str, Any], ...] = (
+    {
+        "strategy_id": "H_NORM",
+        "name": "confirm normal with cross-family P1 verification",
+        "target_type": "NORMAL",
+        "applicability": (
+            "no P1 discriminative rule fired and all four resource families at baseline"
+        ),
+        "steps": (
+            ("M", "Check CPU, memory, and disk positive rises"),
+            ("M", "Compare deviating metrics against baseline levels"),
+            ("T", "Inspect critical path duration and callee gap"),
+            ("L", "Check error spans and WARN/ERROR logs"),
+            ("LTM", "Verify whether any P1 rule fired"),
+            ("LTM", "Conclude NORMAL only if all families stay quiet"),
+        ),
+    },
+    {
+        "strategy_id": "H_CPU",
+        "name": "verify CPU entity and falsify competing types",
+        "target_type": "CPU",
+        "applicability": "node.M.cpu elevated on pod or node entity",
+        "steps": (
+            ("M", "Read pod and node CPU utilization rises"),
+            ("M", "Compare CPU rise against memory and disk"),
+            ("TM", "Check whether CPU entity sits on_lat_path"),
+            ("L", "Scan logs and spans for resource contention"),
+            ("LTM", "Reconcile entity evidence with P1 rule card"),
+            ("LTM", "Conclude CPU, else switch to stronger family"),
+        ),
+    },
+    {
+        "strategy_id": "H_MEM",
+        "name": "verify MEMORY entity and falsify competing types",
+        "target_type": "MEMORY",
+        "applicability": "node.M.mem working_set or system.mem rising on entity",
+        "steps": (
+            ("M", "Read pod working_set and node memory rises"),
+            ("M", "Exclude page-cache disk spikes and CPU saturation"),
+            ("TM", "Check trace latency on the memory entity"),
+            ("L", "Scan logs for oom, allocation, gc pressure"),
+            ("LTM", "Reconcile entity evidence with P1 rule card"),
+            ("LTM", "Conclude MEMORY, else switch to stronger family"),
+        ),
+    },
+    {
+        "strategy_id": "H_NET",
+        "name": "verify NETWORK topology gap and falsify resources",
+        "target_type": "NETWORK",
+        "applicability": "callee_of transit gap or edge.latency elevated",
+        "steps": (
+            ("T", "Read callee_of transit gap and root latency"),
+            ("M", "Check Istio edge latency and error rates"),
+            ("M", "Verify callee CPU, memory, disk stay normal"),
+            ("L", "Check timeout, refused, and retransmission logs"),
+            ("LTM", "Reconcile topology gap with P1 rule card"),
+            ("LTM", "Conclude NETWORK, else switch to resource fault"),
+        ),
+    },
+    {
+        "strategy_id": "H_DISK",
+        "name": "verify DISK I/O surge and falsify competing types",
+        "target_type": "DISK",
+        "applicability": "node.M.disk_io await, util, queue rising together",
+        "steps": (
+            ("M", "Read disk await, util, iowait, queue depth"),
+            ("M", "Check multiple disk metrics rising together"),
+            ("M", "Rule out primary CPU or memory spikes"),
+            ("LT", "Scan logs and traces for slow I/O"),
+            ("LTM", "Reconcile disk metrics with P1 rule card"),
+            ("LTM", "Conclude DISK, else switch to stronger family"),
+        ),
+    },
+)
+
+P1_HYPOTHESIS_PLANS_AIOPS2021: Tuple[Dict[str, Any], ...] = P1_HYPOTHESIS_PLANS + (
+    {
+        "strategy_id": "H_JVM",
+        "name": "verify JVM heap/GC/CPU pressure and falsify OS faults",
+        "target_type": "JVM",
+        "applicability": "JVM heap usage, JVM CPU load, or gc log burst",
+        "steps": (
+            ("M", "Read JVM heap usage and JVM CPU load"),
+            ("L", "Scan gc logs for pause or OOM spikes"),
+            ("M", "Exclude OS-level CPU, memory, and disk faults"),
+            ("T", "Check trace latency on affected JVM service"),
+            ("LTM", "Reconcile JVM entity evidence with P1 card"),
+            ("LTM", "Conclude JVM, else switch to stronger family"),
+        ),
+    },
+)
+
+INIT_MODES = ("hypothesis", "p1_hypothesis", "mined")
+
+
+def build_hypothesis_library(
+    max_steps: int,
+    max_words: int,
+    plans: Sequence[Mapping[str, Any]] = HYPOTHESIS_PLANS,
+) -> List[Any]:
+    """The hypothesis-organised entries, without ``G``.
+
+    One plan per anomaly type plus the exclusion plan, each ending on an explicit verdict
+    step. The plans are fixed text: nothing here reads labels, rollouts or gradients, so
+    the library cannot be accused of borrowing the coverage table it is judged on.
+    """
+    from library.strategy import Step, Strategy
+
+    strategies: List[Strategy] = []
+    for plan in plans:
+        steps = [
+            Step(index=index, text=text, modality=modality)
+            for index, (modality, text) in enumerate(plan["steps"])
+        ]
+        strategy = Strategy(
+            strategy_id=str(plan["strategy_id"]),
+            name=str(plan["name"]),
+            applicability=str(plan["applicability"]),
+            steps=steps,
+            signature_d1=str(plan["steps"][0][0]),
+            source_operator="init",
+            group_key=str(plan["strategy_id"]),
+            target_type=str(plan["target_type"]) if plan.get("target_type") else None,
+        )
+        problems = strategy.validate(max_steps, max_words)
+        if problems:
+            raise SystemExit(
+                f"[lib] hypothesis plan {strategy.strategy_id} violates the schema: "
+                f"{problems}\nfix: shorten the step text to <= {max_words} words or "
+                f"raise library.max_words_per_step"
+            )
+        strategies.append(strategy)
+    return strategies
+
+
 @dataclass
 class GroupSummary:
     key: str
@@ -209,8 +420,16 @@ def build(
     profile: Any,
     dry_run: bool = False,
     limit_groups: int = 0,
+    init_mode: str = "hypothesis",
+    dataset: str = "aiops2022",
 ) -> Dict[str, Any]:
-    """Mine every eligible group and write ``library_it0.json``."""
+    """Write ``library_it0.json`` from either the hypothesis plans or mined groups.
+
+    ``hypothesis`` (default) uses the fixed orthogonal plans above, so the library's
+    structure is declared before any matrix is measured. ``mined`` keeps the L0.3 GVM
+    path over ``typed_rollouts.jsonl`` for comparison; it needs a GPU and the executor.
+    ``G`` is added in both modes.
+    """
     from library.gvm import (
         ClusterSelectionConfig,
         RationaleEmbedder,
@@ -225,9 +444,13 @@ def build(
         truncate_by_rule,
     )
 
+    if init_mode not in INIT_MODES:
+        raise SystemExit(
+            f"[lib] --init-mode must be one of {INIT_MODES}, got {init_mode!r}"
+        )
     typed_path = run_dir / "typed_rollouts.jsonl"
     pattern_path = run_dir / "optimized_pattern.json"
-    if not typed_path.exists():
+    if init_mode == "mined" and not typed_path.exists():
         raise SystemExit(
             f"[lib] missing {typed_path}\n"
             f"fix: python -m library.typing_lite --out {typed_path}"
@@ -239,18 +462,34 @@ def build(
     max_strategies = int(profile.get("library.max_strategies") or 8)
     budget = int(profile.get("library.prompt_token_budget") or 1500)
 
-    groups, scores, summaries = collect_groups(typed_path, min_correct)
-    eligible = [summary for summary in summaries if summary.mined]
-    if limit_groups:
-        eligible = eligible[:limit_groups]
-    print(f"[lib] groups: {len(summaries)} total, {len(eligible)} eligible for mining")
-    for summary in summaries:
-        state = "mine" if summary.mined else "skip"
-        print(
-            f"[lib]   {summary.key:4s} n={summary.n_trajectories:5d} "
-            f"correct={summary.n_correct:5d} rate={summary.success_rate:.3f} -> {state}"
-            + ("" if summary.mined else f" ({summary.reason})")
+    if init_mode in ("hypothesis", "p1_hypothesis"):
+        summaries: List[GroupSummary] = []
+        eligible: List[GroupSummary] = []
+        groups: Dict[str, List[str]] = {}
+        scores: Dict[str, List[float]] = {}
+        active_plans = (
+            (P1_HYPOTHESIS_PLANS_AIOPS2021 if dataset == "aiops2021" else P1_HYPOTHESIS_PLANS)
+            if init_mode == "p1_hypothesis"
+            else HYPOTHESIS_PLANS
         )
+        print(
+            f"[lib] init-mode={init_mode}: {len(active_plans)} declared plans "
+            f"({', '.join(str(plan['strategy_id']) for plan in active_plans)}), "
+            "no mining"
+        )
+    else:
+        groups, scores, summaries = collect_groups(typed_path, min_correct)
+        eligible = [summary for summary in summaries if summary.mined]
+        if limit_groups:
+            eligible = eligible[:limit_groups]
+        print(f"[lib] groups: {len(summaries)} total, {len(eligible)} eligible for mining")
+        for summary in summaries:
+            state = "mine" if summary.mined else "skip"
+            print(
+                f"[lib]   {summary.key:4s} n={summary.n_trajectories:5d} "
+                f"correct={summary.n_correct:5d} rate={summary.success_rate:.3f} -> {state}"
+                + ("" if summary.mined else f" ({summary.reason})")
+            )
 
     raw_global = (
         load_global_entry(pattern_path)
@@ -267,7 +506,30 @@ def build(
     strategies: List[Strategy] = [make_global_entry(global_steps)]
     mining_records: List[Dict[str, Any]] = []
 
-    if dry_run:
+    if init_mode in ("hypothesis", "p1_hypothesis"):
+        if init_mode == "p1_hypothesis":
+            plans = (
+                P1_HYPOTHESIS_PLANS_AIOPS2021
+                if dataset == "aiops2021"
+                else P1_HYPOTHESIS_PLANS
+            )
+        else:
+            plans = HYPOTHESIS_PLANS
+        for strategy in build_hypothesis_library(max_steps, max_words, plans=plans):
+            strategies.append(strategy)
+            mining_records.append(
+                {
+                    "group": strategy.group_key,
+                    "mined": False,
+                    "strategy_id": strategy.strategy_id,
+                    "source": init_mode,
+                    "steps": [step.text for step in strategy.steps],
+                    "applicability": strategy.applicability,
+                    "target_type": strategy.target_type,
+                }
+            )
+        print(f"[lib] added {len(strategies) - 1} {init_mode} entries")
+    elif dry_run:
         print("[lib] dry run: no mining call issued")
     else:
         from utils.llm_utils import LLMClient
@@ -393,10 +655,12 @@ def build(
         print(f"[lib] WARNING {warning}")
 
     out = run_dir / "library_it0.json"
-    library.save(out)
+    if not dry_run:
+        library.save(out)
     stats = {
         "library_hash": library.hash(),
         "short_hash": library.short_hash(),
+        "init_mode": init_mode,
         "strategies": library.ids(),
         "groups": [summary.to_dict() for summary in summaries],
         "mining": mining_records,
@@ -409,34 +673,114 @@ def build(
             "exclusive-coverage / loo_quad order once the matrix exists"
         ),
     }
-    (run_dir / "library_stats.json").write_text(
-        json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    rendered = run_dir / "library_it0_rendered.txt"
-    rendered.write_text(text + "\n", encoding="utf-8")
+    if not dry_run:
+        (run_dir / "library_stats.json").write_text(
+            json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        rendered = run_dir / "library_it0_rendered.txt"
+        rendered.write_text(text + "\n", encoding="utf-8")
+    else:
+        # A dry run must not leave a library behind: an existing library_it0.json makes
+        # the pipeline skip the real stage-2 build.
+        print("[lib] dry run: nothing written")
 
-    print(f"[lib] wrote {out} hash={library.short_hash()} entries={library.ids()}")
+    if dry_run:
+        print(
+            f"[lib] would write {out} hash={library.short_hash()} "
+            f"entries={library.ids()}"
+        )
+    else:
+        print(f"[lib] wrote {out} hash={library.short_hash()} entries={library.ids()}")
     print(f"[lib] rendered {budget_report.get('tokens')} tokens (budget {budget})")
     for strategy in library.strategies:
         print(f"[lib]   {strategy.strategy_id} [{strategy.signature_d1}] {strategy.name}")
     return stats
 
 
+def selftest() -> int:
+    """The hypothesis plans satisfy the schema and cover the four types plus NORMAL."""
+    from library.strategy import Library, make_global_entry
+
+    strategies = build_hypothesis_library(8, 8)
+    ids = [strategy.strategy_id for strategy in strategies]
+    assert len(ids) == len(set(ids)), ids
+    assert ids == ["H_NORM", "H_CPU", "H_MEM", "H_NET", "H_DISK"], ids
+    assert "G" not in ids, "G is added by build(), never by the plan table"
+    for strategy in strategies:
+        assert strategy.steps, strategy.strategy_id
+        assert len(strategy.steps) == 4, strategy.strategy_id
+        assert strategy.applicability.strip(), strategy.strategy_id
+        # the last step is the explicit verdict; a mined-style trailing summary step is
+        # exactly what the A-class check kept rejecting in S4
+        assert any(
+            word in strategy.steps[-1].text.upper()
+            for word in ("CONCLUDE", "FALSIFY")
+        ), strategy.steps[-1].text
+        modalities = "".join(sorted({m for m in (s.modality for s in strategy.steps)}))
+        assert modalities.strip(), strategy.strategy_id
+        _ = modalities
+    targets = {plan["strategy_id"]: plan["target_type"] for plan in HYPOTHESIS_PLANS}
+    # Every entry names the GT layer it tests; "NORMAL" is the exclusion hypothesis, not
+    # "no target", because hypothesis routing predicts P(NORMAL | x) as one class.
+    assert targets["H_NORM"] == "NORMAL"
+    assert set(targets.values()) == {"NORMAL", "CPU", "MEMORY", "NETWORK", "DISK"}
+    # the four type plans must each name their own signal in the applicability text
+    signal_of = {
+        "H_CPU": "node.M.cpu",
+        "H_MEM": "node.M.mem",
+        "H_NET": "edge.latency",
+        "H_DISK": "node.M.disk_io",
+    }
+    for strategy in strategies:
+        signal = signal_of.get(strategy.strategy_id)
+        if signal:
+            assert signal in strategy.applicability, (
+                strategy.strategy_id,
+                strategy.applicability,
+            )
+    library = Library(strategies=[make_global_entry(["trace", "logs", "metrics", "conclude"])]
+                      + strategies, max_strategies=8, max_steps=8, max_words=8)
+    assert not library.problems(), library.problems()
+    rendered = library.render()
+    assert all(strategy_id in rendered for strategy_id in ids)
+    print("library.build_initial_library selftest: ok")
+    print(f"  plans: {ids} (4 steps each, last step is the verdict)")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--selftest", action="store_true")
     parser.add_argument("--run-dir", default="results/lib/r0")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--limit-groups", type=int, default=0)
+    parser.add_argument(
+        "--init-mode",
+        default="hypothesis",
+        choices=INIT_MODES,
+        help="hypothesis (default): declared orthogonal plans; mined: GVM over typed rollouts",
+    )
+    parser.add_argument(
+        "--dataset",
+        default="aiops2022",
+        help="dataset tag (aiops2022 4-class default; aiops2021 adds H_JVM)",
+    )
     args = parser.parse_args()
+
+    if args.selftest:
+        return selftest()
 
     from library.profile import load_profile
 
     profile = load_profile(args.profile)
-    if not args.dry_run:
+    # Only the mined mode generates text. The hypothesis plans are fixed strings, so a
+    # CPU box can build and inspect the library the gate will judge.
+    if not args.dry_run and args.init_mode == "mined":
         profile.require_gpu("lib")
     build(pathlib.Path(args.run_dir), profile, dry_run=args.dry_run,
-          limit_groups=args.limit_groups)
+          limit_groups=args.limit_groups, init_mode=args.init_mode,
+          dataset=args.dataset)
     return 0
 
 

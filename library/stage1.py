@@ -49,7 +49,7 @@ def _graphs(run_dir: pathlib.Path, profile: Any, split: str) -> Dict[str, Any]:
     else:
         path = run_dir / "eg_test.jsonl"
         if not path.exists():
-            config = eg_config_from_profile(profile)
+            config = eg_config_from_profile(profile, run_dir)
             rows = []
             for record in load_records(_default_evidence_path("aiops2022", "test"), "test"):
                 graph = build_eg(record, config, split="test")
@@ -293,7 +293,10 @@ def apply(
             )
         llm_report = evaluate(llm_preds, normal_weight=normal_weight)
         stage_report = evaluate(combined, normal_weight=normal_weight)
-        bootstrap = paired_bootstrap(llm_preds, combined, draws=1000)
+        bootstrap = paired_bootstrap(
+            llm_preds, combined, draws=1000,
+            target_neg_pos_ratio=normal_weight,
+        )
         save_preds(run_dir / f"preds_{name}_stage1.jsonl", combined)
         block = {
             "name": name,

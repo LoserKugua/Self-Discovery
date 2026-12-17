@@ -37,6 +37,10 @@ if str(REPO_ROOT) not in sys.path:
 
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 STRATUM_NAMES = ("NORMAL",) + ANOMALY_TYPES
+DATASET_ANOMALY_TYPES: Dict[str, Tuple[str, ...]] = {
+    "aiops2022": ("CPU", "MEMORY", "NETWORK", "DISK"),
+    "aiops2021": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM"),
+}
 
 DEFAULT_SEED = 20261207
 # Wall-clock sizes from Implement.md section 3.2. The counts are not budgets: they are
@@ -54,6 +58,25 @@ EXPECTED_BY_STRATUM = {
     "val": {"NORMAL": 200, "CPU": 40, "MEMORY": 40, "NETWORK": 40, "DISK": 40},
     "test": {"NORMAL": 857, "CPU": 29, "MEMORY": 29, "NETWORK": 29, "DISK": 28},
 }
+EXPECTED_COUNTS_BY_DATASET: Dict[str, Dict[str, int]] = {
+    "aiops2022": EXPECTED_COUNTS,
+    "aiops2021": {
+        "train_pool": 2000,
+        "train": 1600,
+        "val": 400,
+        "probe": 480,
+        "test": 1000,
+    },
+}
+EXPECTED_BY_STRATUM_BY_DATASET: Dict[str, Dict[str, Dict[str, int]]] = {
+    "aiops2022": EXPECTED_BY_STRATUM,
+    "aiops2021": {
+        "train_pool": {"NORMAL": 1000, "CPU": 200, "MEMORY": 200, "NETWORK": 200, "DISK": 200, "JVM": 200},
+        "train": {"NORMAL": 800, "CPU": 160, "MEMORY": 160, "NETWORK": 160, "DISK": 160, "JVM": 160},
+        "val": {"NORMAL": 200, "CPU": 40, "MEMORY": 40, "NETWORK": 40, "DISK": 40, "JVM": 40},
+        "test": {"NORMAL": 857, "CPU": 29, "MEMORY": 29, "NETWORK": 29, "DISK": 28, "JVM": 28},
+    },
+}
 
 
 @dataclass
@@ -67,6 +90,11 @@ class SplitEntry:
     rollout_file: str = ""
     rollout_count: int = 0
     label_has_anomaly: bool = False
+    # Cross-fit fold inside D_tr (0 or 1; -1 for D_val/D_test). Cross-fitting is how the
+    # targets use all 1440 D_tr rows while keeping [Select] out-of-sample: fold 0 is
+    # routed by the model fitted on fold 1 and vice versa. See docs/improvements.md
+    # IMP-016.
+    crossfit_fold: int = -1
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -80,8 +108,11 @@ class SplitManifest:
     normal_weight: Optional[float] = None
     probe_allocation: Dict[str, int] = field(default_factory=dict)
     val_allocation: Dict[str, int] = field(default_factory=dict)
+    crossfit: Dict[str, Any] = field(default_factory=dict)
     sources: Dict[str, str] = field(default_factory=dict)
     notes: List[str] = field(default_factory=list)
+    dataset: str = "aiops2022"
+    anomaly_types: List[str] = field(default_factory=lambda: list(ANOMALY_TYPES))
 
     # -- lookups ------------------------------------------------------------
     def by_split(self, name: str) -> List[SplitEntry]:
@@ -89,6 +120,19 @@ class SplitManifest:
 
     def probe_entries(self) -> List[SplitEntry]:
         return [entry for entry in self.entries if entry.in_probe and entry.split == "train"]
+
+    def crossfit_entries(self, fold: int) -> List[SplitEntry]:
+        return [
+            entry
+            for entry in self.entries
+            if entry.split == "train" and entry.crossfit_fold == fold
+        ]
+
+    def crossfit_fold_of(self, sample_id: str) -> int:
+        for entry in self.entries:
+            if entry.sample_id == sample_id and entry.split == "train":
+                return entry.crossfit_fold
+        return -1
 
     def id_sets(self) -> Dict[str, set]:
         train_ids = {e.sample_id for e in self.entries if e.split == "train"}
@@ -105,14 +149,19 @@ class SplitManifest:
         }
 
     def to_dict(self) -> Dict[str, Any]:
+        exp_counts = EXPECTED_COUNTS_BY_DATASET.get(self.dataset, EXPECTED_COUNTS)
+        exp_strata = EXPECTED_BY_STRATUM_BY_DATASET.get(self.dataset, EXPECTED_BY_STRATUM)
         return {
+            "dataset": self.dataset,
+            "anomaly_types": list(self.anomaly_types or DATASET_ANOMALY_TYPES.get(self.dataset, ANOMALY_TYPES)),
             "seed": self.seed,
             "counts": self.counts,
-            "expected_counts": EXPECTED_COUNTS,
-            "expected_by_stratum": EXPECTED_BY_STRATUM,
+            "expected_counts": exp_counts,
+            "expected_by_stratum": exp_strata,
             "normal_weight": self.normal_weight,
             "probe_allocation": self.probe_allocation,
             "val_allocation": self.val_allocation,
+            "crossfit": self.crossfit,
             "sources": self.sources,
             "notes": self.notes,
             "entries": [entry.to_dict() for entry in self.entries],
@@ -120,15 +169,32 @@ class SplitManifest:
 
     @classmethod
     def from_dict(cls, raw: Mapping[str, Any]) -> "SplitManifest":
+        entries = [SplitEntry(**entry) for entry in raw.get("entries") or []]
+        seed = int(raw.get("seed") or DEFAULT_SEED)
+        crossfit = raw.get("crossfit") or {}
+        if not crossfit or all(
+            entry.crossfit_fold < 0 for entry in entries if entry.split == "train"
+        ):
+            crossfit = assign_crossfit_folds(entries, seed)
+        dataset = str(raw.get("dataset") or "aiops2022")
+        if dataset == "aiops2022" and any(e.stratum == "JVM" or e.anomaly_type == "JVM" for e in entries):
+            dataset = "aiops2021"
+        atypes = list(
+            raw.get("anomaly_types")
+            or DATASET_ANOMALY_TYPES.get(dataset, ANOMALY_TYPES)
+        )
         return cls(
-            seed=int(raw.get("seed") or DEFAULT_SEED),
-            entries=[SplitEntry(**entry) for entry in raw.get("entries") or []],
+            seed=seed,
+            entries=entries,
             counts=raw.get("counts") or {},
             normal_weight=raw.get("normal_weight"),
             probe_allocation=raw.get("probe_allocation") or {},
             val_allocation=raw.get("val_allocation") or {},
+            crossfit=crossfit,
             sources=raw.get("sources") or {},
             notes=list(raw.get("notes") or []),
+            dataset=dataset,
+            anomaly_types=atypes,
         )
 
     def save(self, path: pathlib.Path) -> pathlib.Path:
@@ -144,11 +210,14 @@ class SplitManifest:
         return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
 
-def stratum_of(label: Mapping[str, Any]) -> str:
+def stratum_of(
+    label: Mapping[str, Any],
+    anomaly_types: Sequence[str] = ANOMALY_TYPES,
+) -> str:
     if not label.get("has_anomaly"):
         return "NORMAL"
     value = str(label.get("anomaly_type") or "").strip().upper()
-    return value if value in ANOMALY_TYPES else "NORMAL"
+    return value if value in anomaly_types else "NORMAL"
 
 
 def stable_sort_key(sample_id: str, seed: int) -> str:
@@ -156,7 +225,11 @@ def stable_sort_key(sample_id: str, seed: int) -> str:
     return hashlib.sha1(f"{seed}:{sample_id}".encode("utf-8")).hexdigest()
 
 
-def allocate(total: int, population: Mapping[str, int]) -> Dict[str, int]:
+def allocate(
+    total: int,
+    population: Mapping[str, int],
+    stratum_names: Sequence[str] = STRATUM_NAMES,
+) -> Dict[str, int]:
     """Largest-remainder allocation of ``total`` across strata."""
     overall = sum(population.values())
     if overall <= 0:
@@ -166,8 +239,8 @@ def allocate(total: int, population: Mapping[str, int]) -> Dict[str, int]:
     remainder = total - sum(floors.values())
     order = sorted(
         exact,
-        key=lambda name: (-(exact[name] - floors[name]), STRATUM_NAMES.index(name)
-                          if name in STRATUM_NAMES else 99),
+        key=lambda name: (-(exact[name] - floors[name]), stratum_names.index(name)
+                          if name in stratum_names else 99),
     )
     for name in order[:remainder]:
         floors[name] += 1
@@ -179,15 +252,23 @@ def allocate(total: int, population: Mapping[str, int]) -> Dict[str, int]:
 def build_manifest(
     train_records: Sequence[Mapping[str, Any]],
     test_records: Sequence[Mapping[str, Any]],
-    train_size: int = EXPECTED_COUNTS["train"],
-    val_size: int = EXPECTED_COUNTS["val"],
-    probe_size: int = EXPECTED_COUNTS["probe"],
+    train_size: Optional[int] = None,
+    val_size: Optional[int] = None,
+    probe_size: Optional[int] = None,
     seed: int = DEFAULT_SEED,
     rollout_files: Optional[Sequence[pathlib.Path]] = None,
     sources: Optional[Mapping[str, str]] = None,
+    dataset: str = "aiops2022",
 ) -> SplitManifest:
     """Carve D_val out of the training pool, then draw D_probe from D_tr."""
     from knowledge.eg_lite import sample_id_for
+
+    atypes = DATASET_ANOMALY_TYPES.get(dataset, ANOMALY_TYPES)
+    strata = ("NORMAL",) + tuple(atypes)
+    exp = EXPECTED_COUNTS_BY_DATASET.get(dataset, EXPECTED_COUNTS)
+    train_size = int(exp["train"] if train_size is None else train_size)
+    val_size = int(exp["val"] if val_size is None else val_size)
+    probe_size = int(exp["probe"] if probe_size is None else probe_size)
 
     pool: List[Tuple[str, Mapping[str, Any], str]] = []
     seen: Dict[str, int] = Counter()
@@ -198,10 +279,10 @@ def build_manifest(
             # Same window start and same trace block would be a true duplicate; the
             # hash already separates the one colliding timestamp, so this is a bug.
             raise AssertionError(f"duplicate sample_id {sample_id!r} in the training pool")
-        pool.append((sample_id, record, stratum_of(record.get("label") or {})))
+        pool.append((sample_id, record, stratum_of(record.get("label") or {}, atypes)))
 
     population = Counter(stratum for _, _, stratum in pool)
-    val_allocation = allocate(val_size, population)
+    val_allocation = allocate(val_size, population, strata)
 
     ordered = sorted(pool, key=lambda item: stable_sort_key(item[0], seed))
     val_ids: set = set()
@@ -222,7 +303,7 @@ def build_manifest(
     train_strata = Counter(
         stratum for sample_id, _, stratum in pool if sample_id in train_ids
     )
-    probe_allocation = allocate(probe_size, train_strata)
+    probe_allocation = allocate(probe_size, train_strata, strata)
     probe_candidates = sorted(
         (item for item in pool if item[0] in train_ids),
         key=lambda item: stable_sort_key(item[0], seed + 1),
@@ -255,7 +336,7 @@ def build_manifest(
     for record in test_records:
         sample_id = sample_id_for(record)
         label = record.get("label") or {}
-        stratum = stratum_of(label)
+        stratum = stratum_of(label, atypes)
         entries.append(
             SplitEntry(
                 sample_id=sample_id,
@@ -273,13 +354,14 @@ def build_manifest(
         if info:
             entry.rollout_file, entry.rollout_count = info
 
-    counts = _counts(entries)
+    counts = _counts(entries, strata)
     test_positive = counts["test"].get("anomaly", 0)
     test_negative = counts["test"].get("normal", 0)
     normal_weight = (
         round(test_negative / test_positive, 6) if test_positive else None
     )
 
+    crossfit = assign_crossfit_folds(entries, seed)
     manifest = SplitManifest(
         seed=seed,
         entries=entries,
@@ -287,17 +369,55 @@ def build_manifest(
         normal_weight=normal_weight,
         probe_allocation=dict(probe_allocation),
         val_allocation=dict(val_allocation),
+        crossfit=crossfit,
         sources=dict(sources or {}),
         notes=[
             "sample_id = hash(window_start, rendered traces) because the shipped splits "
             "carry no id field",
             "normal_weight w = n_neg / n_pos on D_test; the only w in the whole phase",
+            "crossfit_fold splits D_tr in two stratified halves for the S4 targets",
         ],
+        dataset=dataset,
+        anomaly_types=list(atypes),
     )
     return manifest
 
 
-def _counts(entries: Sequence[SplitEntry]) -> Dict[str, Dict[str, int]]:
+def assign_crossfit_folds(
+    entries: Sequence[SplitEntry], seed: int, folds: int = 2
+) -> Dict[str, Any]:
+    """Stratified two-fold assignment over D_tr, deterministic from ``seed``.
+
+    The two folds are the cross-fit halves: one produces the coverage rows/targets, the
+    other fits the router that routes it. Stratification keeps each fold's NORMAL/anomaly
+    mix equal to the split's, so neither fold's router is trained on a different prior.
+    """
+    groups: Dict[str, List[SplitEntry]] = {}
+    for entry in entries:
+        if entry.split != "train":
+            entry.crossfit_fold = -1
+            continue
+        groups.setdefault(entry.stratum, []).append(entry)
+    counts: Dict[str, Dict[str, int]] = {}
+    for stratum in sorted(groups):
+        group = sorted(groups[stratum], key=lambda item: stable_sort_key(item.sample_id, seed))
+        for index, entry in enumerate(group):
+            entry.crossfit_fold = index % folds
+        per_fold = {str(fold): 0 for fold in range(folds)}
+        for entry in group:
+            per_fold[str(entry.crossfit_fold)] += 1
+        counts[stratum] = per_fold
+    totals = {str(fold): 0 for fold in range(folds)}
+    for entry in entries:
+        if entry.split == "train" and entry.crossfit_fold >= 0:
+            totals[str(entry.crossfit_fold)] += 1
+    return {"folds": folds, "seed": seed, "by_stratum": counts, "by_fold": totals}
+
+
+def _counts(
+    entries: Sequence[SplitEntry],
+    stratum_names: Sequence[str] = STRATUM_NAMES,
+) -> Dict[str, Dict[str, int]]:
     counts: Dict[str, Dict[str, int]] = {}
     groups: Dict[str, List[SplitEntry]] = defaultdict(list)
     for entry in entries:
@@ -311,7 +431,7 @@ def _counts(entries: Sequence[SplitEntry]) -> Dict[str, Dict[str, int]]:
             "anomaly": sum(1 for entry in group if entry.label_has_anomaly),
             "normal": sum(1 for entry in group if not entry.label_has_anomaly),
         }
-        for stratum in STRATUM_NAMES:
+        for stratum in stratum_names:
             counts[name][stratum] = sum(1 for entry in group if entry.stratum == stratum)
     return counts
 
@@ -381,6 +501,7 @@ def main() -> int:
         seed=args.seed,
         rollout_files=[pathlib.Path(path) for path in args.rollouts],
         sources={"train_evidence": str(train_path), "test_evidence": str(test_path)},
+        dataset=args.dataset,
     )
     out = manifest.save(pathlib.Path(args.out))
     print(f"[split] wrote {out}")

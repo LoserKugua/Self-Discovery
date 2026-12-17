@@ -32,6 +32,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 SETTING_KEYS = ("ad_f1", "ad_acc", "ati_acc", "ati_macro_f1")
+DEFAULT_EVAL_SEED = 20261207
 
 
 @dataclass
@@ -78,10 +79,10 @@ class EvalRow:
 # --------------------------------------------------------------------------- #
 
 
-def _records_for_split(split: str) -> List[Mapping[str, Any]]:
+def _records_for_split(split: str, dataset: str = "aiops2022") -> List[Mapping[str, Any]]:
     from knowledge.eg_lite import _default_evidence_path, load_records
 
-    return load_records(_default_evidence_path("aiops2022", split), split)
+    return load_records(_default_evidence_path(dataset, split), split)
 
 
 def _graphs_for_split(
@@ -113,10 +114,11 @@ def _graphs_for_split(
                 graph = EvidenceGraph.from_dict(json.loads(line))
                 graphs[graph.sample_id] = graph
         return graphs
-    config = eg_config_from_profile(profile)
+    dataset = str(getattr(manifest, "dataset", None) or "aiops2022")
+    config = eg_config_from_profile(profile, run_dir, dataset=dataset)
     graphs: Dict[str, Any] = {}
     rows = []
-    for record in _records_for_split("test"):
+    for record in _records_for_split("test", dataset=dataset):
         graph = build_eg(record, config, split="test")
         graphs[graph.sample_id] = graph
         rows.append(json.dumps(graph.to_dict(), ensure_ascii=False))
@@ -167,15 +169,7 @@ def build_rows(
     evaluator uses it to execute the model's own choice without reading labels.
     """
     from knowledge.eg_lite import eg_config_from_profile, render_digest
-    from library.prompts import (
-        ALLOWED_ANOMALY_TYPES,
-        LIBRARY_POSITIONS,
-        SITUATION,
-        PromptSpec,
-        assemble_guidance,
-        build_chat_prompt,
-        template_hash,
-    )
+    from library.prompts import LIBRARY_POSITIONS, render_deploy_prompt
     from library.router import Router
     from library.split import SplitManifest
     from library.strategy import Library
@@ -189,6 +183,7 @@ def build_rows(
     assert library_position in LIBRARY_POSITIONS
 
     manifest = SplitManifest.load(run_dir / "split_manifest.json")
+    dataset = str(getattr(manifest, "dataset", None) or "aiops2022")
     library = Library.load(library_path or _latest_library(run_dir))
     router_path = run_dir / "final_router.json"
     if not router_path.exists():
@@ -203,10 +198,18 @@ def build_rows(
         records = dict(build_sample_index(run_dir))
     else:
         records = {
-            sample_id_for_record(record): record for record in _records_for_split(split)
+            sample_id_for_record(record): record
+            for record in _records_for_split(split, dataset=dataset)
         }
-    eg_config = eg_config_from_profile(profile)
-    guidance = assemble_guidance()
+    from knowledge.eg_lite import graph_vector_for_dimensions, render_digest_with_p1
+    from library.rules import RuleSet
+
+    eg_config = eg_config_from_profile(profile, run_dir)
+    p1_rules = (
+        list(RuleSet.load(run_dir / "knowledge_rules.json").rules)
+        if eg_config.digest_version == "digest-p1" and (run_dir / "knowledge_rules.json").exists()
+        else []
+    )
     if split == "probe":
         entries = _probe_entries(manifest, profile)
     else:
@@ -223,7 +226,17 @@ def build_rows(
         graph = graphs.get(entry.sample_id)
         if record is None or graph is None:
             continue
-        route = router.route(entry.sample_id, graph.signature)
+        vec = graph_vector_for_dimensions(graph, getattr(router, "dimension_names", None))
+        p1_disc_fired = False
+        if p1_rules:
+            from library.knowledge_rules import _rule_triggers
+
+            p1_disc_fired = any(
+                _rule_triggers(rule, graph)
+                for rule in p1_rules
+                if rule.role == "discriminative" and rule.admitted
+            )
+        route = router.route(entry.sample_id, vec, p1_disc_fired=p1_disc_fired)
         branch_counts[route.branch] = branch_counts.get(route.branch, 0) + 1
         primary = route.primary
         fallback = route.fallback
@@ -233,29 +246,9 @@ def build_rows(
         else:
             selection_counts["router"] += 1
         if mode == "forced" and route.branch != "guard" and primary:
-            spec = PromptSpec(
-                block_order="eval",
-                select_mode="forced",
-                strategy_id=primary,
-                fallback_id=fallback or primary,
-                template_hash=template_hash(),
-                library_hash=library.hash(),
-                library_version=library.version,
-                digest_version=library.digest_version,
-                library_position=library_position,
-                library_top_k=top_k,
-            )
+            select_mode = "forced"
         else:
-            spec = PromptSpec(
-                block_order="eval",
-                select_mode="self",
-                template_hash=template_hash(),
-                library_hash=library.hash(),
-                library_version=library.version,
-                digest_version=library.digest_version,
-                library_position=library_position,
-                library_top_k=top_k,
-            )
+            select_mode = "self"
         library_block, _ = library.render_budgeted()
         if top_k:
             ids = _top_k_ids(route, top_k)
@@ -264,15 +257,19 @@ def build_rows(
                 truncated["top_k_applied"] += 1
             else:
                 truncated["top_k_fallback_full"] += 1
-        system, prompt = build_chat_prompt(
+        system, prompt = render_deploy_prompt(
             record,
-            guidance,
-            ALLOWED_ANOMALY_TYPES,
-            SITUATION,
-            spec,
+            library,
+            render_digest_with_p1(
+                graph, eg_config, p1_rules, router_probs=route.probabilities
+            ),
+            select_mode=select_mode,
+            strategy_id=primary,
+            fallback_id=fallback,
             library_block=library_block,
-            digest_block=render_digest(graph, eg_config),
-            has_strategy_block=True,
+            library_position=library_position,
+            library_top_k=top_k,
+            dataset=dataset,
         )
         rows.append(
             EvalRow(
@@ -292,6 +289,7 @@ def build_rows(
         )
     prompt_lengths = [len(row.prompt) + len(row.system) for row in rows]
     stats = {
+        "dataset": dataset,
         "split": split,
         "mode": mode,
         "n": len(rows),
@@ -345,7 +343,8 @@ def write_rows(
     hash8 = str(stats.get("library_hash") or "")[:8] or "nolib"
     variant = str(stats.get("prompt_variant") or "baseline")
     suffix = "" if variant == "baseline" else f"_{variant}"
-    stem = f"aiops2022_lib_{stats['split']}_{stats['mode']}{suffix}_{hash8}"
+    dataset = str(stats.get("dataset") or "aiops2022")
+    stem = f"{dataset}_lib_{stats['split']}_{stats['mode']}{suffix}_{hash8}"
     path = out_dir / f"{stem}.jsonl"
     with path.open("w", encoding="utf-8") as handle:
         for row in rows:
@@ -370,7 +369,10 @@ def evaluator_command(
     exp: str,
     profile: Any,
     class_prob: bool = False,
+    seed: Optional[int] = None,
 ) -> List[str]:
+    from library.profile import read_float, read_int
+
     command = [
         sys.executable,
         "-m",
@@ -383,20 +385,31 @@ def evaluator_command(
         "on",
         "--exp",
         exp,
+        # read_float keeps an explicit 0: ``get(...) or 1.0`` turned a greedy gate
+        # evaluation into a single T=1.0 sample.
         "--temperature",
-        str(profile.get("eval.temperature") or 1.0),
+        str(read_float(profile, "eval.temperature", 0.0)),
         "--top-p",
-        str(profile.get("eval.top_p") or 0.95),
+        str(read_float(profile, "eval.top_p", 1.0)),
         "--max-tokens",
-        str(profile.get("eval.max_tokens") or 16000),
+        str(read_int(profile, "eval.max_tokens", 16000)),
         "--max-model-len",
-        str(profile.get("eval.max_model_len") or 65536),
+        str(read_int(profile, "eval.max_model_len", 65536)),
         "--batch-size",
-        str(profile.get("eval.batch_size") or 64),
+        str(read_int(profile, "eval.batch_size", 64)),
     ]
+    resolved_seed = eval_seed(profile) if seed is None else int(seed)
+    command.extend(["--seed", str(resolved_seed)])
     if class_prob:
         command.append("--class-prob")
     return command
+
+
+def eval_seed(profile: Any) -> int:
+    """The decoding seed recorded in the profile; the default matches the evaluator."""
+    from library.profile import read_int
+
+    return read_int(profile, "eval.seed", DEFAULT_EVAL_SEED)
 
 
 def run_evaluator(
@@ -406,8 +419,11 @@ def run_evaluator(
     profile: Any,
     dry_run: bool = False,
     class_prob: bool = False,
+    seed: Optional[int] = None,
 ) -> pathlib.Path:
-    command = evaluator_command(dataset, model, exp, profile, class_prob=class_prob)
+    command = evaluator_command(
+        dataset, model, exp, profile, class_prob=class_prob, seed=seed
+    )
     print("[eval] " + " ".join(command))
     if dry_run:
         return pathlib.Path("results") / "zero-shot" / exp
@@ -536,10 +552,15 @@ def write_metrics(
         "library_hash": "",
         "n": report.n,
         "primary": report.primary.to_dict(),
-        "weighted": report.weighted.to_dict(),
+        "unweighted": report.unweighted.to_dict(),
+        "effective_normal_weight": round(report.effective_normal_weight, 6),
+        "test_neg_pos_ratio": report.test_neg_pos_ratio,
+        "normal_fpr": round(report.normal_fpr, 6),
         "support": report.support,
         "per_type": report.per_type,
         "per_date": report.per_date,
+        "illegal_types": report.illegal_types,
+        "class_a_type_none": report.class_a_type_none,
         "precision": report.precision,
         "recall": report.recall,
         "normal_false_positives": report.normal_false_positives,
@@ -557,6 +578,8 @@ def write_metrics(
     print(
         f"[eval] {split}/{mode}{suffix}: " + report.primary.show()
         + f" precision={report.precision:.3f} fp={report.normal_false_positives}"
+        + f" illegal_type={report.illegal_types.get('count', 0)}"
+        + f" a_none={report.class_a_type_none.get('count', 0)}"
     )
     return payload
 
@@ -579,6 +602,42 @@ def _evaluator_output_dir(exp: str) -> pathlib.Path:
     return pathlib.Path("results") / "zero-shot" / exp
 
 
+def seed_deltas(
+    payloads: Sequence[Mapping[str, Any]],
+    seeds: Sequence[int],
+) -> Dict[str, Any]:
+    """Seed-to-seed spread of the primary quadruple on one checkpoint.
+
+    Gate A/T2 used a single T>0 sample per row, so the reported gain could not be told
+    apart from decoding noise. The spread is reported as ``max |quad_s - quad_0|`` per
+    metric; a gain below it is not a result.
+    """
+    primaries = [dict(payload.get("primary") or {}) for payload in payloads]
+    per_metric: Dict[str, Any] = {}
+    for key in SETTING_KEYS:
+        values = [float(primary.get(key) or 0.0) for primary in primaries]
+        reference = values[0] if values else 0.0
+        per_metric[key] = {
+            "values": [round(value, 6) for value in values],
+            "range": round(max(values) - min(values), 6) if values else 0.0,
+            "max_abs_delta_vs_first": (
+                round(max(abs(value - reference) for value in values), 6)
+                if values
+                else 0.0
+            ),
+        }
+    return {
+        "seeds": [int(seed) for seed in seeds],
+        "reference_seed": int(seeds[0]) if seeds else None,
+        "per_metric": per_metric,
+        "n_rows": [int(payload.get("n") or 0) for payload in payloads],
+        "note": (
+            "same checkpoint, same prompts; a reported gain must exceed "
+            "max_abs_delta_vs_first to be a result"
+        ),
+    }
+
+
 def run_split(
     run_dir: pathlib.Path,
     profile: Any,
@@ -593,6 +652,7 @@ def run_split(
     class_prob: bool = False,
     selections: Optional[Mapping[str, Tuple[str, Optional[str]]]] = None,
     artifact_suffix: Optional[str] = None,
+    seeds: Optional[Sequence[int]] = None,
 ) -> Dict[str, Any]:
     from library.split import SplitManifest
 
@@ -614,44 +674,79 @@ def run_split(
         if artifact_suffix is not None
         else ("" if variant == "baseline" else f"_{variant}")
     )
-    output = run_evaluator(
-        dataset,
-        model,
-        f"{exp_prefix}_{split}_{mode}{suffix}",
-        profile,
-        dry_run=dry_run,
-        class_prob=class_prob,
-    )
-    result = _load_json(output / "result.json", {}) or {}
-    generated = _load_json(output / "generated_answer.json", {}) or {}
+    seed_list = [eval_seed(profile)] if not seeds else [int(seed) for seed in seeds]
+    if split == "test" and len(seed_list) > 1:
+        # The test split is read exactly once per phase (TestEvalGuard). Multi-seed
+        # decoding variance is measured on D_val only.
+        raise SystemExit(
+            "[eval] the test split is read once; multi-seed evaluation is D_val only\n"
+            "fix: drop --seeds for the test run"
+        )
+    payloads: List[Dict[str, Any]] = []
+    paths: List[pathlib.Path] = []
     dataset_rows = _read_jsonl(dataset)
-    preds = collect_generated(
-        dataset_rows, generated, split, mode, source=f"eval_{mode}{suffix}"
-    )
-    agreement = select_agreement(dataset_rows, preds, generated)
-    payload = write_metrics(
-        run_dir,
-        split,
-        mode,
-        preds,
-        manifest,
-        result,
-        agreement,
-        model=model,
-        variant=variant,
-        artifact_suffix=suffix,
-    )
-    payload["dataset"] = str(dataset)
-    payload["exp"] = f"{exp_prefix}_{split}_{mode}{suffix}"
-    payload["library_hash"] = stats.get("library_hash")
-    payload["prompt_tokens_mean_estimate"] = stats.get("prompt_tokens_mean_estimate")
-    payload["prompt_tokens_p99_estimate"] = stats.get("prompt_tokens_p99_estimate")
-    payload["top_k_counts"] = stats.get("top_k_counts")
-    payload["selection_source"] = stats.get("selection_source")
-    (run_dir / f"metrics_{split}_{mode}{suffix}.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    return payload
+    for index, seed in enumerate(seed_list):
+        # The first seed keeps the historical artifact names so downstream stages keep
+        # reading one file; extra seeds land next to it with a ``_seed<id>`` suffix.
+        seed_suffix = suffix if index == 0 else f"{suffix}_seed{seed}"
+        exp = f"{exp_prefix}_{split}_{mode}{seed_suffix}"
+        output = run_evaluator(
+            dataset,
+            model,
+            exp,
+            profile,
+            dry_run=dry_run,
+            class_prob=class_prob,
+            seed=seed,
+        )
+        result = _load_json(output / "result.json", {}) or {}
+        generated = _load_json(output / "generated_answer.json", {}) or {}
+        preds = collect_generated(
+            dataset_rows, generated, split, mode, source=f"eval_{mode}{seed_suffix}"
+        )
+        agreement = select_agreement(dataset_rows, preds, generated)
+        payload = write_metrics(
+            run_dir,
+            split,
+            mode,
+            preds,
+            manifest,
+            result,
+            agreement,
+            model=model,
+            variant=variant,
+            artifact_suffix=seed_suffix,
+        )
+        payload["dataset"] = str(dataset)
+        payload["exp"] = exp
+        payload["seed"] = seed
+        payload["library_hash"] = stats.get("library_hash")
+        payload["prompt_tokens_mean_estimate"] = stats.get("prompt_tokens_mean_estimate")
+        payload["prompt_tokens_p99_estimate"] = stats.get("prompt_tokens_p99_estimate")
+        payload["top_k_counts"] = stats.get("top_k_counts")
+        payload["selection_source"] = stats.get("selection_source")
+        path = run_dir / f"metrics_{split}_{mode}{seed_suffix}.json"
+        path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        payloads.append(payload)
+        paths.append(path)
+
+    deltas = seed_deltas(payloads, seed_list)
+    for payload, path in zip(payloads, paths):
+        payload["seed_deltas"] = deltas
+        path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    if len(seed_list) > 1:
+        worst = max(
+            deltas["per_metric"][key]["max_abs_delta_vs_first"] for key in SETTING_KEYS
+        )
+        print(
+            f"[eval] seed spread over {seed_list}: "
+            f"max |delta| = {worst * 100:.2f}pp"
+        )
+    return payloads[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -671,6 +766,7 @@ def eval_val(
     split: str = "val",
     variant: str = "baseline",
     class_prob: bool = False,
+    seeds: Optional[Sequence[int]] = None,
 ) -> Dict[str, Any]:
     from library.strategy import Library
 
@@ -695,6 +791,7 @@ def eval_val(
             limit=limit,
             variant=variant,
             class_prob=class_prob,
+            seeds=seeds,
         )
     if split == "val" and variant == "baseline":
         _update_run_meta(
@@ -722,13 +819,16 @@ def eval_test(
     limit: int = 0,
     exp_prefix: str = "lib_test",
     class_prob: bool = False,
+    seeds: Optional[Sequence[int]] = None,
+    allow_no_gate: bool = False,
 ) -> Dict[str, Any]:
     """The single final test evaluation. Refuses without FINAL_TEST=1."""
     from library.enforce import MAX_TEST_EVAL_CALLS, TestEvalGuard, final_test_flag
     from library.gate_cascade import gate_ok
     from library.strategy import Library
 
-    if not gate_ok(run_dir):
+    gate_passed = gate_ok(run_dir)
+    if not gate_passed and not allow_no_gate:
         raise SystemExit(
             "[eval] neither Gate A nor Gate A-cascade passed; stage 9 must not run.\n"
             "[eval] fix: complete the Gate A branch first "
@@ -763,6 +863,7 @@ def eval_test(
         dry_run=dry_run,
         limit=limit,
         class_prob=class_prob,
+        seeds=seeds,
     )
     if isinstance(payload, dict) and payload.get("primary"):
         # Count only a completed test evaluation. A killed/partial run is recorded
@@ -774,6 +875,8 @@ def eval_test(
         guard.require("final test evaluation for the accepted checkpoint")
         payload["library_hash"] = library.hash()
         payload["checkpoint"] = checkpoint
+        if not gate_passed:
+            payload["gate_skipped"] = True
         (run_dir / "test_metrics.json").write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
@@ -784,7 +887,16 @@ def eval_test(
 
             test_preds = load_preds(run_dir / "preds_test_self.jsonl")
             base_preds = load_preds(baseline)
-            result = paired_bootstrap(base_preds, test_preds, draws=1000)
+            # D_test is the split w_test was measured on, so the effective weight there
+            # is 1.0. The parameter is still passed: it is what selects the convention.
+            from library.metrics import resolve_normal_weight
+
+            result = paired_bootstrap(
+                base_preds, test_preds, draws=1000,
+                target_neg_pos_ratio=resolve_normal_weight(
+                    run_dir / "split_manifest.json"
+                ),
+            )
             (run_dir / "bootstrap_test.json").write_text(
                 json.dumps(result.to_dict(), ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
@@ -882,8 +994,9 @@ def selftest() -> int:
     class _Profile:
         def get(self, dotted: str, default: Any = None) -> Any:
             return {
-                "eval.temperature": 1.0,
-                "eval.top_p": 0.95,
+                "eval.temperature": 0.0,
+                "eval.top_p": 1.0,
+                "eval.seed": 20261208,
                 "eval.max_tokens": 16000,
                 "eval.max_model_len": 65536,
                 "eval.batch_size": 64,
@@ -891,9 +1004,196 @@ def selftest() -> int:
 
     command = evaluator_command(pathlib.Path("d.jsonl"), "model", "exp", _Profile())
     assert "--dataset" in command and "--max-model-len" in command
-    assert command[command.index("--temperature") + 1] == "1.0"
+    # A greedy gate evaluation must not be rewritten to 1.0 (I9).
+    assert command[command.index("--temperature") + 1] == "0.0", command
+    assert command[command.index("--top-p") + 1] == "1.0", command
+    assert command[command.index("--seed") + 1] == "20261208", command
+    # A missing key still falls back to the documented default, now 0.0 for the gate.
+
+    class _Empty:
+        def get(self, dotted: str, default: Any = None) -> Any:
+            return default
+
+    fallback = evaluator_command(pathlib.Path("d.jsonl"), "model", "exp", _Empty())
+    assert fallback[fallback.index("--temperature") + 1] == "0.0", fallback
+    assert fallback[fallback.index("--seed") + 1] == str(DEFAULT_EVAL_SEED), fallback
+
+    # The seed spread is the floor a reported gain has to clear.
+    quad_a = {"ad_f1": 0.30, "ad_acc": 0.70, "ati_acc": 0.2, "ati_macro_f1": 0.2}
+    quad_b = dict(quad_a, ad_f1=0.34)
+    spread = seed_deltas(
+        [{"primary": quad_a, "n": 360}, {"primary": quad_b, "n": 360}],
+        [1, 2],
+    )
+    assert spread["seeds"] == [1, 2]
+    assert abs(spread["per_metric"]["ad_f1"]["max_abs_delta_vs_first"] - 0.04) < 1e-9
+    assert spread["per_metric"]["ad_acc"]["range"] == 0.0
     print("library.eval_final selftest: ok")
     return 0
+
+
+def apply_multivariate_guard(
+    run_dir: pathlib.Path,
+    source_preds_path: pathlib.Path,
+    router_path: pathlib.Path,
+    split: str,
+    profile: Any,
+    baseline_1440_preds: Optional[pathlib.Path] = None,
+    baseline_digest_preds: Optional[pathlib.Path] = None,
+) -> Dict[str, Any]:
+    """Apply a D_tr-fitted multivariate normal_guard on top of frozen LLM predictions.
+
+    Guard-triggered rows deterministically short-circuit to NORMAL (no LLM call needed);
+    non-guard rows preserve the exact frozen LLM prediction. Enforces ``FINAL_TEST=1``
+    via :class:`library.enforce.TestEvalGuard` when ``split == "test"``.
+    """
+    from knowledge.eg_lite import EvidenceGraph, graph_vector_for_dimensions
+    from library.bootstrap import paired_bootstrap
+    from library.enforce import MAX_TEST_EVAL_CALLS, TestEvalGuard, final_test_flag
+    from library.knowledge_rules import _rule_triggers
+    from library.metrics import (
+        SamplePrediction,
+        evaluate as eval_metrics,
+        load_preds,
+        resolve_normal_weight,
+        save_preds,
+    )
+    from library.router import Router
+    from library.rules import RuleSet
+
+    if split == "test":
+        meta_path = run_dir / "run_meta.json"
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        calls = int(meta.get("test_eval_calls") or 0)
+        if not final_test_flag():
+            raise SystemExit(
+                "[eval] FINAL_TEST=1 is required for test evaluation (multivariate guard)\n"
+                "fix: FINAL_TEST=1 python -m library.eval_final --split test ..."
+            )
+        tguard = TestEvalGuard(
+            final_test=True, meta_path=run_dir / "run_meta.json"
+        )
+        tguard.calls = calls
+        tguard.require("final test evaluation with D_tr-fitted multivariate normal_guard")
+
+    router = Router.load(router_path)
+    if not router.guard.admitted or router.guard.kind != "p1_multivariate":
+        raise SystemExit(
+            f"[eval] {router_path} does not carry an admitted p1_multivariate guard\n"
+            f"fix: python -m library.router_fit --run-dir {run_dir} --route-target hypothesis "
+            "--crossfit --include-p1 --prior-calibration --multivariate-guard"
+        )
+    eg_path = run_dir / ("eg_test.jsonl" if split == "test" else "eg.jsonl")
+    graphs: Dict[str, Any] = {}
+    with eg_path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            g = EvidenceGraph.from_dict(json.loads(line))
+            graphs[g.sample_id] = g
+    rules_path = run_dir / "knowledge_rules.json"
+    disc_rules = (
+        [
+            r for r in RuleSet.load(rules_path).rules
+            if r.role == "discriminative" and r.admitted
+        ]
+        if rules_path.exists()
+        else []
+    )
+    raw_preds = load_preds(source_preds_path)
+    guarded_preds: List[SamplePrediction] = []
+    guard_triggered = 0
+    overridden_to_normal = 0
+    saved_fp = 0
+    lost_tp = 0
+    overridden_fp_by_type: Dict[str, int] = {}
+    overridden_tp_by_type: Dict[str, int] = {}
+    for row in raw_preds:
+        g = graphs.get(row.sample_id)
+        fired = bool(g is not None and any(_rule_triggers(r, g) for r in disc_rules))
+        vec = (
+            graph_vector_for_dimensions(g, getattr(router, "dimension_names", None))
+            if g is not None
+            else [0.0] * len(getattr(router, "dimension_names", ()))
+        )
+        dec = router.route(row.sample_id, vec, p1_disc_fired=fired)
+        if dec.branch == "guard":
+            guard_triggered += 1
+            if row.pred_is_anomaly:
+                overridden_to_normal += 1
+                if not row.gt_is_anomaly:
+                    saved_fp += 1
+                    key = str(row.pred_type or "UNKNOWN")
+                    overridden_fp_by_type[key] = overridden_fp_by_type.get(key, 0) + 1
+                else:
+                    lost_tp += 1
+                    key = str(row.gt_type or "UNKNOWN")
+                    overridden_tp_by_type[key] = overridden_tp_by_type.get(key, 0) + 1
+            guarded_preds.append(
+                SamplePrediction(
+                    sample_id=row.sample_id,
+                    pred_is_anomaly=False,
+                    pred_type=None,
+                    gt_is_anomaly=row.gt_is_anomaly,
+                    gt_type=row.gt_type,
+                    date=row.date,
+                    block_order=row.block_order,
+                    select_mode=row.select_mode,
+                    source="multivariate_guard",
+                    class_prob=row.class_prob,
+                )
+            )
+        else:
+            guarded_preds.append(row)
+
+    w_test = resolve_normal_weight(run_dir / "split_manifest.json")
+    report_dict = eval_metrics(guarded_preds, normal_weight=w_test).to_dict()
+    preds_out = run_dir / f"preds_{split}_self_guarded.jsonl"
+    save_preds(preds_out, guarded_preds)
+
+    comparisons: Dict[str, Any] = {
+        "vs_source_raw": paired_bootstrap(
+            raw_preds, guarded_preds, 1000, 20261207, True, w_test
+        ).to_dict(),
+    }
+    if baseline_1440_preds and baseline_1440_preds.exists():
+        b1440 = load_preds(baseline_1440_preds)
+        comparisons["vs_baseline_1440"] = paired_bootstrap(
+            b1440, guarded_preds, 1000, 20261207, True, w_test
+        ).to_dict()
+    if baseline_digest_preds and baseline_digest_preds.exists():
+        bdig = load_preds(baseline_digest_preds)
+        comparisons["vs_baseline_1440_digest"] = paired_bootstrap(
+            bdig, guarded_preds, 1000, 20261207, True, w_test
+        ).to_dict()
+
+    payload: Dict[str, Any] = {
+        "split": split,
+        "mode": "self",
+        "source_preds": str(source_preds_path),
+        "router": str(router_path),
+        "guard": router.guard.to_dict(),
+        **report_dict,
+        "guard_stats": {
+            "guard_triggered": guard_triggered,
+            "llm_calls_saved_rate": round(guard_triggered / max(len(guarded_preds), 1), 4),
+            "overridden_to_normal": overridden_to_normal,
+            "saved_fp": saved_fp,
+            "lost_tp": lost_tp,
+            "saved_fp_by_type": overridden_fp_by_type,
+            "lost_tp_by_type": overridden_tp_by_type,
+        },
+        "comparisons": comparisons,
+    }
+    metrics_out = run_dir / f"metrics_{split}_self_guarded.json"
+    metrics_out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if split == "test":
+        meta_path = run_dir / "run_meta.json"
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        meta["guarded_test_metrics"] = str(metrics_out)
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return payload
 
 
 def main() -> int:
@@ -920,6 +1220,37 @@ def main() -> int:
         action="store_true",
         help="record P(class A|A or B) for library.calibrate (T1)",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="decoding seed; default comes from eval.seed in the profile",
+    )
+    parser.add_argument(
+        "--seeds",
+        default=None,
+        help=(
+            "comma-separated seeds for a decoding-variance run; each extra seed writes "
+            "metrics_<split>_<mode>_seed<id>.json and every file gets seed_deltas"
+        ),
+    )
+    parser.add_argument(
+        "--apply-guard-from",
+        default=None,
+        help="apply D_tr-fitted multivariate normal_guard on top of frozen preds jsonl",
+    )
+    parser.add_argument(
+        "--router",
+        default=None,
+        help="router.json path for --apply-guard-from (defaults to <run-dir>/router.json)",
+    )
+    parser.add_argument("--baseline-1440-preds", default=None)
+    parser.add_argument("--baseline-digest-preds", default=None)
+    parser.add_argument(
+        "--allow-no-gate",
+        action="store_true",
+        help="allow cross-dataset test eval without a local Gate A verdict (FINAL_TEST=1 still required)",
+    )
     args = parser.parse_args()
     if args.selftest:
         return selftest()
@@ -928,8 +1259,31 @@ def main() -> int:
 
     run_dir = pathlib.Path(args.run_dir)
     profile = load_profile(args.profile)
+    if args.apply_guard_from:
+        payload = apply_multivariate_guard(
+            run_dir,
+            pathlib.Path(args.apply_guard_from),
+            pathlib.Path(args.router) if args.router else (run_dir / "router.json"),
+            args.split,
+            profile,
+            baseline_1440_preds=(
+                pathlib.Path(args.baseline_1440_preds) if args.baseline_1440_preds else None
+            ),
+            baseline_digest_preds=(
+                pathlib.Path(args.baseline_digest_preds) if args.baseline_digest_preds else None
+            ),
+        )
+        print(json.dumps(payload, ensure_ascii=False, indent=2)[:2500])
+        return 0
     if args.batch_size:
         profile.params.setdefault("eval", {})["batch_size"] = args.batch_size
+    if args.seed is not None:
+        profile.params.setdefault("eval", {})["seed"] = args.seed
+    seeds: Optional[List[int]] = None
+    if args.seeds:
+        seeds = [int(part) for part in args.seeds.split(",") if part.strip()]
+    elif args.seed is not None:
+        seeds = [int(args.seed)]
     prefix = args.exp_prefix or f"lib_{run_dir.name}"
     if args.build_only:
         modes = ("forced", "self") if args.mode == "both" else (args.mode,)
@@ -953,6 +1307,8 @@ def main() -> int:
             limit=args.limit,
             exp_prefix=prefix,
             class_prob=args.class_prob,
+            seeds=seeds,
+            allow_no_gate=bool(args.allow_no_gate),
         )
     else:
         modes = ("forced", "self") if args.mode == "both" else (args.mode,)
@@ -968,6 +1324,7 @@ def main() -> int:
             split=args.split,
             variant=args.prompt_variant,
             class_prob=args.class_prob,
+            seeds=seeds,
         )
     print(json.dumps(payload, ensure_ascii=False, indent=2)[:2000])
     return 0

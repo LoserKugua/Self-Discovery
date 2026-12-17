@@ -230,6 +230,8 @@ AutoDL 关机后可选“无卡模式开机”：GPU 不可用，CPU / 内存 / 
 | `parallel bootstrap` 报两组样本集不同 | 候选与基线的 D_val 行不是同一批 | 用同一份 `split_manifest.json` 与同一 `--limit`；不要拼接不同轮次的 preds |
 | `[sft] STOP: a production line failed` | `|sft_train| < 0.6·|D_tr|` 或 `gt_fallback_rate > 0.6` | 先把 `sft_data.top_k_blind` 加到 4 重跑 blind；仍不过就停在 P0，不要开 S5 |
 | `[sft] missing blind_rollouts.jsonl` | 阶段 4 的 blind 没有先跑 | `python -m library.build_sft_targets --stage blind ...`，再跑 `--stage targets` |
+| `[sft] --offline-cache was given but the target stage needs generation` | `gt_rollouts.jsonl` / `blind_repairs.jsonl` 没覆盖全部样本 | 去掉 `--offline-cache` 用 `--model-path <reference-model>` 重跑 `--stage targets` |
+| V4 报 `input_nonempty` / `input_has_evidence` / `input_form_matches_deploy` | `sft_train.jsonl` 是未重建的旧产物（空输入或 forced 形态） | `python -m library.build_sft_targets --stage targets --run-dir <run-dir> --offline-cache` 重生成后再跑 V4 |
 | `library.eval_final` 报 Gate A 未通过 | 阶段 9 只允许在 Gate A 之后 | 正确行为；测试集不参与 Gate A 前的任何决策 |
 | `test-set evaluation requires FINAL_TEST=1` | 阶段 9 需要显式开关 | `FINAL_TEST=1 python -m library.eval_final --split test --mode self ...` |
 | `test_eval_calls would become 3` | 测试集已经跑过两次 | 停；报告说明第二次的原因，不要绕过计数器 |
@@ -250,8 +252,25 @@ AutoDL 关机后可选“无卡模式开机”：GPU 不可用，CPU / 内存 / 
 | `baseline_1440` 报 `Cannot determine anomaly types from dataset path` | 数据文件名不含 `aiops2022`，评测器无法推断数据集 | 用 `aiops2022_baseline_{val,test}_*.jsonl`；不要改名回 `val_360.jsonl` |
 | `paired_bootstrap needs identical sample sets` | baseline 的 test/val 行缺 `sample_id`，或用不同 split | baseline 数据必须写 `sample_id`；测试集两边用同一份 972 行 |
 | 外循环单轮超过预算 | 每个候选都跑完整 S4/S5，`max_candidates_per_round` 默认 4 | 设 `EVOLVE_MAX_CANDIDATES=1`；接受谓词的 `n_cand` 校正会按实际 1 个候选算 |
+| `[lib] --init-mode` 报缺 `typed_rollouts.jsonl` | 只有 `mined` 模式需要类型化轨迹；`hypothesis` 是固定文本 | 用默认 `--init-mode hypothesis`，或先跑 `library.typing_lite` |
+| 阶段 2 之后 `library_stats.json` 没有 `init_mode` | 产物是旧代码写的 | 重跑 `python -m library.build_initial_library --init-mode hypothesis`（会覆盖 `library_it0.json`，随后阶段 3 起必须重跑） |
+| `gate_a` 的 `H1_vs_null` 是 `not_run` | `coverage_{split}_null.jsonl` 没测 | `python -m library.coverage_runner --stage null-cover --split val --run-dir <run-dir>`；不加 `--require-null-control` 时它不阻断判决 |
+| `[cover-null] missing r0_choice.json` | 零模型要冻结的 `R0`，而路由还没拟合 | 先跑 `library.router_fit`，再跑 `--stage null-cover` |
+| `[cover-null] ... fewer than two steps` | `R0` 只有一步，没有非恒等重排 | 换一条至少两步的 `R0`，或把 `--null-variants` 视为不可用并记 `no_candidate` |
 | 阶段 2 在 `build_initial_library` OOM / `BrokenPipe` | 9B vLLM 与 8B embedding 同进程抢卡；vLLM 的 0.92 上限不包含另一进程 | 已改为 embedder 在 CPU（`RationaleEmbedder(..., device="cpu")`），mining client KV 上限 0.75。改回 GPU 时给 embedder 单独一张卡，或把 vLLM 降到 0.55 以下 |
 | `class_prob` 全是 `null` | 评测没带 `--class-prob`，或输出里找不到最终 `<class>` | 重跑评测时加 `--class-prob`；`library.calibrate` 在这种情况会直接报错而不是把行当 NORMAL |
 | `library.calibrate` 报 `no threshold reached the precision floor` | D_probe 上没有任何阈值满足 0.60 | 报告 `feasible=false` 和最高精度点；不要改用 D_val 重选阈值 |
 | V4 报 `select_matches_frozen_route`，`select=CPU` 这类类型名 | 模型把类型写进了 `[Select] primary`，A 类检查原先只比对步骤 id | 已改为在 `validate_target` 中拒绝与 strategy id 不符的 `select_primary`；重跑 `--stage targets` 会复用 GT 缓存，不需要重生成 |
 | T1 校准的 `tau` 很低（如 0.06） | 模型 class 概率饱和：B ≤0.06、A=1.0 | 不是选阈值代码的问题；`library.calibrate` 的 sweep 会显示只有少数不同取值。换 score（stage-1 或自一致性）再判 |
+| V1 报 `signal_report_no_val_leak`，或 `signal_report.json` 的 `sample_count` 是 1800 | 报告是修复前的产物：`eg.jsonl` 每行都写 `split: train`，360 行 `D_val` 混进了统计 | `python -m knowledge.signal_report 1 --eg <run-dir>/eg.jsonl --manifest <run-dir>/split_manifest.json --out <run-dir>/signal_report.json`；V1 会复核 `sample_count == 1440` 且与 `D_val` 交集为 0 |
+| `eval.temperature` 设成 0 但评测仍是随机采样 | 旧代码用 `profile.get(...) or 1.0`，0 被当成缺省值 | 已修：所有温度与 `top_p` 走 `library.profile.read_float`。回归检查 `python -m library.eval_final --selftest` |
+| 想确认 gate 的增益不是解码噪声 | T>0 下单次采样时种子间差没有测过 | `EVAL_SEEDS=20261207,20261208 bash scripts/pipeline/aiops2022_library_pipeline.sh`；读 `metrics_*.json:seed_deltas` 或 `report.md` 的 `Decoding variance (D_val)` 表，增益必须大于其中最大的 `max_abs_delta_vs_first`。测试集不多种子 |
+| `eg.norm_stats` 指的文件不存在 | 配置了显式路径但阶段 1 没产出 | `python -m knowledge.eg_lite --fit-norm-stats --manifest <run-dir>/split_manifest.json --out <run-dir>/metric_norm_stats.json`；空字符串表示从 run dir 自动找，找不到就不加水平门 |
+| `--crossfit` 报缺 `router_fold{0,1}.json` | 阶段 3 没带 `--crossfit`，或 `route_target` 仍是 `coverage_ad` | 先 `python -m library.router_fit --run-dir <run-dir> --crossfit`；`coverage_ad` 没有 D_tr 覆盖矩阵，不能交叉拟合 |
+| 覆盖矩阵复用了旧格子但 prompt 已经变了 | 缓存键只有 `digest_version`，同一版本名下改了渲染 | 已加 `digest_hash`（样本级 digest 文本哈希）；旧产物需要 `FORCE_COVER=1` 重跑一次 |
+| 路由或 `tau` 变了之后，GT 缓存里的输出仍被拒收 | 缓存行是在旧 primary 下生成的（`[Select] primary G`、`[G.1..]` 步骤） | 已修：`generate_gt_target` 对「缓存里的 `select_primary` 与当前条目不符」按 cache miss 重新生成，其他 A 类失败仍直接拒收 |
+| 状态里的 `H_NORM.3 has modality T but cites ['M..']` | 假设计划把跨模态步骤声明成单一模态 | 已修：`H_NORM.3`/`H_CPU.3`/`H_NET.1`/`H_MEM.3`/`H_DISK.3` 为 `TM`，`H_MEM.2` 为 `LM`；改库后阶段 2–4 都要重跑 |
+| V4 报 `select_reason_nonconstant` | `sft_train.jsonl` 是常量理由的旧产物 | `python -m library.build_sft_targets --stage targets --run-dir <run-dir> --offline-cache`；缓存里 `chosen by the frozen route` 会被识别并重写 |
+| 报告里 `illegal_type` 显示 `n/a` | `metrics_*.json` 早于 IMP-018，没有该字段 | 新评测会自动写；只查旧 preds 用 `python -c 'from library.metrics import load_preds,evaluate; print(evaluate(load_preds("<preds>.jsonl")).illegal_types)'` |
+| 模型输出 `SERVICE` / `LOAD` 这类类型 | 越界输出，不是允许的 4 类 | 已修：`result.json:illegal_type_count`、`metrics_*.json:illegal_types`、报告独立列；四标签分母不变，仍按真实类的 FN 计 |
+| 两组 preds 各有多个种子，要一个含解码方差的 CI | 单种子 bootstrap 只对窗口重采样 | `python -m library.bootstrap --old-seed-files "s1=a.jsonl,s2=b.jsonl" --new-seed-files ...`；结果里的 `seed_spread` 是每个四元项的种子间差 |

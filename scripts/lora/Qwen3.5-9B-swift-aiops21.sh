@@ -84,7 +84,16 @@ if [ "${PACKING}" = "true" ]; then
     echo "[lora] packing enabled (binpack to max_length)"
 fi
 
-echo "[lora] dataset=dataset/data/aiops_align/aiops2021/${VARIANT}/aiops2021_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl"
+TEXT_DATA="${TEXT_DATA:-}"
+if [ -z "$TEXT_DATA" ]; then
+    if [ "$MODE" = "lib" ] && [ -f "${LIB_RUN_DIR:-results/lib/r0}/sft_train_messages_text.jsonl" ]; then
+        TEXT_DATA="${LIB_RUN_DIR:-results/lib/r0}/sft_train_messages_text.jsonl"
+    else
+        TEXT_DATA="dataset/data/aiops_align/aiops2021/${VARIANT}/aiops2021_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl"
+    fi
+fi
+
+echo "[lora] dataset=${TEXT_DATA}"
 echo "[lora] out=checkpoints/Qwen3.5-9B-swift/${SFT_NAME}  attn=${ATTN_IMPL} bs=${PER_DEVICE_BS} ga=${GRAD_ACCUM}"
 
 # MASTER_PORT: a fixed port hits EADDRINUSE after an interrupted run, so pick a free one.
@@ -99,7 +108,7 @@ swift sft \
     --use-hf true \
     --model "${MODEL_PATH}" \
     --tuner_type lora \
-    --dataset "dataset/data/aiops_align/aiops2021/${VARIANT}/aiops2021_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl" \
+    --dataset "${TEXT_DATA}" \
     --load_from_cache_file true \
     --torch_dtype bfloat16 \
     --attn_impl "${ATTN_IMPL}" \

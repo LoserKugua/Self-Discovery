@@ -34,6 +34,17 @@ def main() -> int:
         choices=("plan", "blind", "targets", "rollouts"),
     )
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument(
+        "--input-mode",
+        default="self",
+        choices=("self", "forced"),
+        help="form of the SFT input; self is the deployed form and the default",
+    )
+    parser.add_argument(
+        "--offline-cache",
+        action="store_true",
+        help="rebuild targets from gt_rollouts.jsonl / blind_repairs.jsonl only",
+    )
     parser.add_argument("--include-probe", action="store_true")
     parser.add_argument("--allow-below-floor", action="store_true")
     args = parser.parse_args()
@@ -51,6 +62,8 @@ def main() -> int:
         allow_below_floor=args.allow_below_floor,
         max_tokens=args.max_tokens,
         top_k=args.top_k,
+        input_mode=args.input_mode,
+        offline_cache=args.offline_cache,
     )
     if args.stage in ("plan", "blind"):
         return run_blind(namespace)

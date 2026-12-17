@@ -145,6 +145,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--top-k", type=int, default=-1)
     parser.add_argument("--repetition-penalty", type=float, default=1.0)
     parser.add_argument(
+        "--seed",
+        type=int,
+        default=20261207,
+        help=(
+            "Sampling seed. Recorded in run_config.json and in every generated row, so "
+            "a T>0 run can be reproduced and its seed-to-seed spread measured."
+        ),
+    )
+    parser.add_argument(
         "--rerun-temperature-step",
         type=float,
         default=0.05,
@@ -551,6 +560,11 @@ def log_result_summary(result: Dict[str, Any]) -> None:
             per_type_f1_text,
             result["anomaly_type_macro_f1"],
         )
+        logging.info(
+            "Illegal anomaly types: count=%s by_label=%s",
+            result.get("illegal_type_count", 0),
+            result.get("illegal_type_counts") or {},
+        )
 
 
 def _decoded_piece(entry: Any) -> Optional[str]:
@@ -742,6 +756,8 @@ def generate_answers(
         final_response = [""] * len(batch_indices)
         final_token_counts = [0] * len(batch_indices)
         final_class_prob: List[Optional[float]] = [None] * len(batch_indices)
+        final_temperature = [0.0] * len(batch_indices)
+        final_seed = [0] * len(batch_indices)
         rerun_round = 0
 
         while pending:
@@ -749,13 +765,17 @@ def generate_answers(
                 1.0,
                 args.temperature + rerun_round * args.rerun_temperature_step,
             )
+            # Greedy decoding has no nucleus to sample from: top_p/top_k must be the
+            # no-op values, otherwise T=0 still filters logits.
+            greedy = temperature == 0.0
             params = SamplingParams(
                 max_tokens=args.max_tokens,
                 skip_special_tokens=False,
-                top_p=args.top_p,
+                top_p=1.0 if greedy else args.top_p,
                 temperature=temperature,
-                top_k=args.top_k,
+                top_k=-1 if greedy else args.top_k,
                 repetition_penalty=args.repetition_penalty,
+                seed=args.seed + rerun_round,
                 logprobs=args.class_logprobs if args.class_prob else None,
                 n=1,
             )
@@ -787,6 +807,10 @@ def generate_answers(
                     final_response[position] = response
                     final_token_counts[position] = token_count
                     final_class_prob[position] = prob
+                    # The sampling conditions of the accepted answer, not the ones the
+                    # run started with: a retry raises the temperature by 0.05.
+                    final_temperature[position] = temperature
+                    final_seed[position] = args.seed + rerun_round
 
             if next_pending:
                 logging.warning(
@@ -823,6 +847,8 @@ def generate_answers(
                 "attempt_count": attempts[position],
                 "num_tokens": final_token_counts[position],
                 "class_prob": final_class_prob[position],
+                "sampling_temperature": final_temperature[position],
+                "sampling_seed": final_seed[position],
             }
         save_generated_answers(output_dir, generated_by_idx)
 
@@ -902,6 +928,17 @@ def compute_detection_metrics(
         "format_retry_attempts": sum(retry_counts),
     }
     if evaluate_anomaly_type:
+        # Counted over every row, not only the labelled anomalies: a type tag emitted on
+        # a NORMAL row is exactly the ``LOAD`` case this counter exists for, and
+        # ``library.metrics.collect_illegal_types`` uses the same scope.
+        allowed_types = {str(label).upper() for label in anomaly_types}
+        illegal_counts: Dict[str, int] = {}
+        for _, value in predictions:
+            normalized = str(value or "").strip().upper()
+            if normalized in ("", "NONE", "NULL", "N/A"):
+                continue
+            if normalized not in allowed_types:
+                illegal_counts[normalized] = illegal_counts.get(normalized, 0) + 1
         per_type = compute_per_label_f1(
             type_groundtruth_labels,
             type_predicted_labels,
@@ -927,6 +964,13 @@ def compute_detection_metrics(
                     sum(per_type[label]["f1"] for label in anomaly_types)
                     / len(anomaly_types),
                     4,
+                ),
+                # Values outside the task's allowed set. ``generated_answer.json`` keeps
+                # the raw prediction; this count is what makes the out-of-set output
+                # visible instead of being scored only as a miss for the true class.
+                "illegal_type_count": sum(illegal_counts.values()),
+                "illegal_type_counts": dict(
+                    sorted(illegal_counts.items(), key=lambda item: (-item[1], item[0]))
                 ),
             }
         )

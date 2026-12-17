@@ -129,6 +129,20 @@ class Profile:
             node = node[part]
         return node
 
+    def get_float(self, dotted: str, default: float) -> float:
+        """Numeric read that keeps an explicit 0.
+
+        ``profile.get(key) or default`` replaces a configured ``0.0`` with the
+        default; that is how ``eval.temperature: 0.0`` silently became 1.0. Every
+        temperature / top_p / budget read must use this instead.
+        """
+        value = self.get(dotted)
+        return float(default) if value is None else float(value)
+
+    def get_int(self, dotted: str, default: int) -> int:
+        value = self.get(dotted)
+        return int(default) if value is None else int(value)
+
     # -- derived ------------------------------------------------------------
     @property
     def is_cpu(self) -> bool:
@@ -211,6 +225,23 @@ class Profile:
         return path
 
 
+def read_float(profile: Any, dotted: str, default: float) -> float:
+    """``Profile.get_float`` that also works on the bare ``.get`` fakes in tests."""
+    getter = getattr(profile, "get_float", None)
+    if callable(getter):
+        return getter(dotted, default)
+    value = profile.get(dotted) if hasattr(profile, "get") else None
+    return float(default) if value is None else float(value)
+
+
+def read_int(profile: Any, dotted: str, default: int) -> int:
+    getter = getattr(profile, "get_int", None)
+    if callable(getter):
+        return getter(dotted, default)
+    value = profile.get(dotted) if hasattr(profile, "get") else None
+    return int(default) if value is None else int(value)
+
+
 def resolve_model_paths() -> Dict[str, Any]:
     """Which of the configured models are actually on disk."""
     try:
@@ -267,6 +298,11 @@ def load_profile(
         params.setdefault("eval", {})
 
     applied: Dict[str, Any] = {}
+    if os.environ.get("LIB_P1_MODE") in ("1", "true", "True", "yes"):
+        _set_dotted(params, "eg.digest_version", "digest-p1")
+        _set_dotted(params, "sft_data.faithfulness_checks", True)
+        applied["eg.digest_version"] = "digest-p1"
+        applied["sft_data.faithfulness_checks"] = True
     for dotted, value in (overrides or {}).items():
         if value is None:
             continue
@@ -400,9 +436,18 @@ def _selftest() -> int:
         raise AssertionError("cpu profile allowed a generation stage")
     cpu.require_gpu("report")
     assert detect_profile_name("2gpu") == "2gpu"
+
+    # A configured 0 must survive: ``get(key) or default`` is the I9 defect class.
+    greedy = load_profile("2gpu", {"eval.temperature": 0.0, "eval.top_p": 0.0})
+    assert greedy.get_float("eval.temperature", 1.0) == 0.0
+    assert greedy.get_float("eval.top_p", 0.95) == 0.0
+    assert read_float(greedy, "eval.temperature", 1.0) == 0.0
+    assert greedy.get_float("eval.missing_key", 0.5) == 0.5
+    assert greedy.get_int("eval.batch_size", 64) == 64
     print("library.profile selftest: ok")
     print("  2gpu probe=240 val=360 global_batch=16")
     print("  cpu refuses cover, allows report")
+    print("  explicit 0.0 survives get_float/read_float")
     return 0
 
 

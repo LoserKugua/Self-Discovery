@@ -21,6 +21,10 @@ Self-Discovery 用同一个 LLM 从遥测证据中采样推理链，从成功轨
 | [data.md](data.md) | 数据目录、文件格式、模式矩阵、预处理 | 找文件 / 加数据集 |
 | [operations.md](operations.md) | 排错、资产保留、缩容、恢复 | 出问题 / 收尾 |
 | [analysis/](analysis/) | Gate A、Gate B、T1/T2 的实测报告 | 想复现结论 |
+| [analysis/lib_r1_rerun.md](analysis/lib_r1_rerun.md) | r1 重跑：假设路由、digest 水平门、crossfit S4 与 Gate A 重判 | 查 I5/I6/I7 的验收数字 |
+| [analysis/lib_r2_gate_a_and_sft.md](analysis/lib_r2_gate_a_and_sft.md) | r2 实测：IMP-019 修复后的全量 Gate A（含零模型与 `system` 放置）、S4、SFT 与三方对照 | 查 P0 lite 闭环最终结果 |
+| [analysis/lib_p1_knowledge_and_sft.md](analysis/lib_p1_knowledge_and_sft.md) | P1 实测：实体归因与拓扑特征、30/30 CPU 规则门、47 维路由、S4/B4 与 SFT 三方对照 | 查 P1 知识层与 SFT 实测结果 |
+| [analysis/lib_p2_r1_evolution.md](analysis/lib_p2_r1_evolution.md) | P2 第 1 轮 GPU 演化实测：`split_H_NORM` 与 `mutate_H_NORM_H_CPU_H_DISK` 的 `D_val` 验收、回滚判决与误差定位 | 查 P2 第 1 轮结果与下一步切入点 |
 | [../handoff/](../handoff/) | 交接包：精选结果、逐样本 preds、运行日志、复现说明 | 交接 / 换机器 |
 | [improvements.md](improvements.md) | IMP-xxx 技术改进记录（设计动机、默认值、验证证据） | 改方法前查先例 |
 

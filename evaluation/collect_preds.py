@@ -94,6 +94,9 @@ def main() -> int:
         model=args.model,
     )
     print(json.dumps(payload["primary"], ensure_ascii=False))
+    # The historical convention, printed beside it so a number can be traced to its
+    # weight without opening the JSON.
+    print(json.dumps(payload.get("unweighted") or {}, ensure_ascii=False))
     return 0
 
 

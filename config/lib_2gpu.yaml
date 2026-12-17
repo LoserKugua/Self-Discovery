@@ -18,6 +18,10 @@ eg:
   # ati_macro_f1 (P=0.962), +2.50pp ad_acc, +8.76pp ati_acc on D_val 360 rows, and it
   # dominates 2b on all four metrics. See docs/improvements.md IMP-002.
   digest_version: digest-lite-4
+  # Per-metric D_tr NORMAL scale used by the level gate and by digest-lite-5.
+  # Empty = look for <run-dir>/metric_norm_stats.json; a path here must exist.
+  norm_stats: ""
+  level_gate: true
   signal_ablation: true
   deviation_baseline: prev_all
   weak_auc_margin_abs: 0.10
@@ -40,6 +44,20 @@ coverage:
   temperature: 0.0
 
 route:
+  # hypothesis: predict which GT layer to verify first (P(layer | x)); the entry's
+  # probability is its layer's class probability and an OOF-AUC gate decides which
+  # entries may be written into [Select]. coverage_ad is the old
+  # P(ad_correct | x, m) target, kept as the control.
+  route_target: hypothesis
+  min_oof_auc: 0.65
+  hypothesis_l2: 1.0
+  hypothesis_learning_rate: 0.5
+  hypothesis_max_iter: 800
+  hypothesis_hgb_weight: 0.0
+  temporal_normal_folds: false
+  prior_calibration: false
+  prior_alpha_grid: [0.0, 0.25, 0.40, 0.50, 0.60, 0.75, 1.0]
+  prior_max_ati_drop_abs: 0.02
   prob_mode: unified
   label_for_routing: ad_correct
   tau_route: null
@@ -88,7 +106,10 @@ sft_data:
   blind_max_tokens: 2048
   gt_max_tokens: 4096
   top_k_blind: 2
-  gt_repair_max: 1
+  gt_repair_max: 2
+  # reject | gt_rationalize. gt_rationalize keeps the route's [Select] and takes the
+  # target from the GT-conditioned pass, so a fallback success is no longer dropped.
+  fallback_policy: gt_rationalize
   target_integrity_checks: [format, evidence_id_exists, label_matches_gt,
                             step_count_and_order, modality_metadata_consistency]
   faithfulness_checks: false
@@ -110,8 +131,12 @@ outer:
 
 eval:
   batch_size: 64
-  temperature: 1.0
-  top_p: 0.95
+  # Gate A / T2 / Gate B read a greedy decode: at T=1.0 a single sample per row cannot
+  # be separated from decoding noise (the seed-to-seed spread is reported in
+  # metrics_*.json:seed_deltas). Measure decoding variance with `--seeds a,b`.
+  temperature: 0.0
+  top_p: 1.0
+  seed: 20261207
   max_tokens: 16000
   max_model_len: 65536
 
@@ -147,10 +172,14 @@ p1:
   max_discriminative_per_type: 2
   threshold_grid: 9
 
-# P2 layer control (D4) and operator scaffolding; CPU only.
+# P2 layer control (D4), operators, and CPU OOF pre-screening.
 p2:
   stop_abs: 0.05
   deepen_min_gain_abs: 0.01
   layer_max_other_drop_abs: 0.005
   d_max: 3
   t_max: 2
+  operators: [split, mutate, rescope, card]
+  max_candidates_per_round: 2
+  h_norm_split_p: 0.90
+  h_cpu_split_p: 0.80

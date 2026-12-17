@@ -27,10 +27,17 @@ VALIDATION_STAGES = {
     "v1": "EG correctness: entity, metric, time alignment, evidence IDs, hand-computed deviation",
     "v2": "step modality typing and library grouping",
     "v3": "coverage scoring, record fields, cache key, router behaviour, bootstrap",
-    "v4": "SFT target quality: [Select] matches the frozen route, ids exist, one target per sample",
-    "v5": "metric implementation: unweighted parity with the evaluator, weighted vectors",
+    "v4": "SFT target inputs are the deployment render, [Select] matches the frozen "
+          "route, ids exist, one target per sample",
+    "v5": "metric implementation: unweighted parity, effective weight per split, "
+          "NORMAL polarity, weighted primary",
     "v6": "end-to-end: accept and reject paths of every operator, reproducibility",
 }
+
+# A training input must carry the evidence block and must never carry the forced-select
+# prefill: the deployment form is ``self``, so ``[Select]`` lives only in the target.
+EVIDENCE_MARKER = "### Input Evidence"
+FORCED_PREFILL_MARKER = "(forced by the router)"
 
 STAGE_FOR_PIPELINE_STAGE = {
     "1": ["v1"],
@@ -200,6 +207,96 @@ def v1(run_dir: pathlib.Path, evidence_path: Optional[pathlib.Path] = None) -> R
         len(graph.signature) == len(graph.dimension_names),
         f"{len(graph.signature)} values vs {len(graph.dimension_names)} names",
     )
+
+    # signal_report is a D_tr statistic. eg.jsonl tags every row split=train, including
+    # the 360 D_val rows, so the report's own sample_ids are the only way to see a leak.
+    report_path = run_dir / "signal_report.json"
+    manifest_path = run_dir / "split_manifest.json"
+    rebuild = (
+        f"python -m knowledge.signal_report 1 --eg {run_dir / 'eg.jsonl'} "
+        f"--manifest {manifest_path} --out {report_path}"
+    )
+    if report_path.exists():
+        if not manifest_path.exists():
+            result.check(
+                "signal_report_no_val_leak",
+                False,
+                f"signal_report.json exists but {manifest_path} does not; the split of "
+                f"its sample_ids cannot be audited. fix: {rebuild}",
+            )
+            result.check(
+                "signal_report_matches_d_tr",
+                False,
+                f"missing split manifest. fix: {rebuild}",
+            )
+        else:
+            from library.split import SplitManifest
+
+            manifest = SplitManifest.load(manifest_path)
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            report_ids = set(report.get("sample_ids") or [])
+            id_sets = manifest.id_sets()
+            val_overlap = report_ids & id_sets["val"]
+            test_overlap = report_ids & id_sets["test"]
+            result.check(
+                "signal_report_no_val_leak",
+                not val_overlap and not test_overlap,
+                f"{len(val_overlap)} D_val and {len(test_overlap)} D_test ids in "
+                f"{len(report_ids)} report rows"
+                + ("" if not val_overlap and not test_overlap else f"; fix: {rebuild}"),
+            )
+            d_tr_size = len(id_sets["train"])
+            count_matches = int(report.get("sample_count") or 0) == d_tr_size
+            result.check(
+                "signal_report_matches_d_tr",
+                count_matches and report_ids == id_sets["train"],
+                f"sample_count={report.get('sample_count')} |D_tr|={d_tr_size} "
+                f"ids_equal={report_ids == id_sets['train']}"
+                + ("" if count_matches and report_ids == id_sets["train"] else f"; fix: {rebuild}"),
+            )
+    else:
+        result.check(
+            "signal_report_no_val_leak",
+            True,
+            "signal_report.json is not built yet",
+        )
+
+    # The per-metric D_tr NORMAL scale (I7) is what the level gate and digest-lite-5
+    # judge deviations on. A malformed file would silently fall back to the unfloored
+    # percentages, so the schema is checked here.
+    norm_path = run_dir / "metric_norm_stats.json"
+    if norm_path.exists():
+        payload = json.loads(norm_path.read_text(encoding="utf-8"))
+        metrics = payload.get("metrics") or {}
+        required = {"med_val", "p90_val", "scale_floor", "p95_abs_delta", "n"}
+        bad = [
+            name for name, values in metrics.items()
+            if not isinstance(values, dict) or not required <= set(values)
+        ]
+        result.check(
+            "metric_norm_stats_schema",
+            bool(metrics) and not bad,
+            f"{len(metrics)} metrics, {len(bad)} malformed"
+            + ("" if not bad else f": {bad[:3]}")
+            + (
+                ""
+                if metrics
+                else f"; fix: python -m knowledge.eg_lite --fit-norm-stats "
+                f"--manifest {manifest_path} --out {norm_path}"
+            ),
+        )
+        fitted_on = str((payload.get("meta") or {}).get("fitted_on") or "")
+        result.check(
+            "metric_norm_stats_fitted_on_d_tr",
+            "D_tr" in fitted_on,
+            f"meta.fitted_on={fitted_on!r}",
+        )
+    else:
+        result.check(
+            "metric_norm_stats_schema",
+            True,
+            "metric_norm_stats.json is not built yet (level gate off)",
+        )
     return result
 
 
@@ -311,11 +408,28 @@ def v2(run_dir: pathlib.Path) -> Result:
                 "(a step-level rate above the first-step share is expected)",
             )
     else:
-        result.check(
-            "typing_report_present",
-            False,
-            f"missing {report_path}; run: python -m library.typing_lite",
+        stats_path = run_dir / "library_stats.json"
+        stats = (
+            json.loads(stats_path.read_text(encoding="utf-8"))
+            if stats_path.exists()
+            else {}
         )
+        init_mode = str(stats.get("init_mode") or "mined")
+        if init_mode == "hypothesis":
+            # Typing exists to group mined trajectories. The hypothesis library is
+            # declared text, so there is nothing to type and no report to demand.
+            result.check(
+                "typing_report_present",
+                True,
+                "not applicable: init_mode=hypothesis (the library is declared, "
+                "not mined from typed trajectories)",
+            )
+        else:
+            result.check(
+                "typing_report_present",
+                False,
+                f"missing {report_path}; run: python -m library.typing_lite",
+            )
     return result
 
 
@@ -415,10 +529,22 @@ def v3(run_dir: pathlib.Path) -> Result:
             block_order=order, select_mode=mode, strategy_id="S1", template_hash="t"
         )
         keys.add(prompt_cache_key(**mutated))
+    # The digest text is a controlled input: ``digest_version`` alone does not change
+    # when the renderer changes under the same version name.
+    for digest_hash in ("digesttextA", "digesttextB"):
+        mutated = dict(base)
+        mutated["spec"] = PromptSpec(
+            block_order="cover",
+            select_mode="forced",
+            strategy_id="S1",
+            template_hash="t",
+            digest_hash=digest_hash,
+        )
+        keys.add(prompt_cache_key(**mutated))
     result.check(
         "cache_key_covers_all_inputs",
-        len(keys) == 1 + 6 + 1 + 2,
-        f"{len(keys)} distinct keys for 10 mutated inputs",
+        len(keys) == 1 + 6 + 1 + 2 + 2,
+        f"{len(keys)} distinct keys for 12 mutated inputs",
     )
 
     # determinism: same input, same key
@@ -558,16 +684,34 @@ def v4(run_dir: pathlib.Path) -> Result:
     from library.router import Router
 
     router = Router.load(router_path)
+    # Cross-fitting routes every D_tr row with router_fold{f}.json (fit on the other
+    # fold). Comparing a crossfit target against the deployment router would flag every
+    # row by construction.
+    sft_stats_preview: Dict[str, Any] = {}
+    if stats_path.exists():
+        sft_stats_preview = json.loads(stats_path.read_text(encoding="utf-8"))
+    crossfit = bool(sft_stats_preview.get("crossfit"))
+    fold_routers: Dict[int, Any] = {}
+    manifest_for_folds: Any = None
+    if crossfit and (run_dir / "split_manifest.json").exists():
+        from library.split import SplitManifest
+
+        manifest_for_folds = SplitManifest.load(run_dir / "split_manifest.json")
+        for fold in (0, 1):
+            path = run_dir / f"router_fold{fold}.json"
+            if path.exists():
+                fold_routers[fold] = Router.load(path)
     eg_path = run_dir / "eg.jsonl"
     signatures: Dict[str, Sequence[float]] = {}
     if eg_path.exists():
-        from knowledge.eg_lite import EvidenceGraph
+        from knowledge.eg_lite import EvidenceGraph, graph_vector_for_dimensions
 
+        dims = getattr(router, "dimension_names", None)
         for line in eg_path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             graph = EvidenceGraph.from_dict(json.loads(line))
-            signatures[graph.sample_id] = graph.signature
+            signatures[graph.sample_id] = graph_vector_for_dimensions(graph, dims)
 
     rows = [
         json.loads(line)
@@ -583,13 +727,130 @@ def v4(run_dir: pathlib.Path) -> Result:
         f"{len(duplicates)} samples have more than one target",
     )
 
+    # The input is the only part of a training row the model reads. An empty or
+    # generation-shaped input teaches the wrong thing while every output check still
+    # passes, so it is checked here rather than in the builder.
+    empty_inputs = [str(row.get("sample_id") or "") for row in rows if not str(row.get("input") or "").strip()]
+    result.check(
+        "input_nonempty",
+        not empty_inputs,
+        f"{len(empty_inputs)} rows have an empty input"
+        + (
+            ""
+            if not empty_inputs
+            else "; fix: python -m library.build_sft_targets --stage targets "
+            "--run-dir <run-dir> --offline-cache"
+        ),
+    )
+
+    inputs = [str(row.get("input") or "") for row in rows]
+    no_evidence = sum(1 for text in inputs if EVIDENCE_MARKER not in text)
+    result.check(
+        "input_has_evidence",
+        no_evidence == 0,
+        f"{no_evidence} inputs do not carry {EVIDENCE_MARKER!r}",
+    )
+    from library.prompts import find_unfilled_placeholders
+
+    dup_evidence = sum(1 for text in inputs if text.count(EVIDENCE_MARKER) != 1)
+    result.check(
+        "input_single_evidence_block",
+        dup_evidence == 0,
+        f"{dup_evidence} inputs do not contain exactly one {EVIDENCE_MARKER!r} section",
+    )
+    unfilled_inputs = sum(1 for text in inputs if find_unfilled_placeholders(text))
+    result.check(
+        "input_no_unfilled_placeholders",
+        unfilled_inputs == 0,
+        f"{unfilled_inputs} inputs still contain unfilled template placeholders",
+    )
+    leaked = sum(1 for text in inputs if "### Reference label" in text)
+    result.check(
+        "input_no_gt_leak",
+        leaked == 0,
+        f"{leaked} inputs carry the reference label block",
+    )
+
+    stats_payload: Dict[str, Any] = {}
+    if stats_path.exists():
+        stats_payload = json.loads(stats_path.read_text(encoding="utf-8"))
+    input_mode = str(stats_payload.get("input_mode") or "")
+    forced_rows = sum(1 for text in inputs if FORCED_PREFILL_MARKER in text)
+    if input_mode == "forced":
+        form_detail = (
+            "input_mode=forced: a forced-prefill dataset cannot be judged on the self "
+            "deployment form; keep --input-mode self unless the deployment itself is "
+            "forced"
+        )
+    elif not input_mode:
+        form_detail = (
+            "input_mode is not recorded in sft_stats.json; rerun "
+            "--stage targets --offline-cache with the current code"
+        )
+    else:
+        form_detail = (
+            f"input_mode={input_mode} rows_with_forced_prefill={forced_rows} "
+            f"(deployment form is self, so [Select] belongs to the target only)"
+        )
+    result.check(
+        "input_form_matches_deploy",
+        input_mode == "self" and forced_rows == 0,
+        form_detail,
+    )
+
+    messages_text_path = run_dir / "sft_train_messages_text.jsonl"
+    text_problems: List[str] = []
+    if not messages_text_path.exists():
+        text_problems.append("missing sft_train_messages_text.jsonl")
+    else:
+        text_rows = [
+            json.loads(line)
+            for line in messages_text_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if len(text_rows) != len(rows):
+            text_problems.append(
+                f"{len(text_rows)} messages_text rows for {len(rows)} targets"
+            )
+        for row in text_rows:
+            messages = row.get("messages") or []
+            user = next((m for m in messages if m.get("role") == "user"), None)
+            content = str((user or {}).get("content") or "")
+            if not content.strip():
+                text_problems.append(f"{row.get('sample_id')}: empty user message")
+            elif "<ts><ts/>" in content:
+                text_problems.append(
+                    f"{row.get('sample_id')}: unfilled <ts><ts/> in user message"
+                )
+            elif content.count(EVIDENCE_MARKER) != 1:
+                text_problems.append(
+                    f"{row.get('sample_id')}: evidence count={content.count(EVIDENCE_MARKER)}"
+                )
+            elif find_unfilled_placeholders(content):
+                text_problems.append(
+                    f"{row.get('sample_id')}: unfilled placeholders "
+                    f"{find_unfilled_placeholders(content)}"
+                )
+            if len(text_problems) >= 5:
+                break
+    result.check(
+        "messages_text_aligned",
+        not text_problems,
+        f"{len(text_problems)} problems"
+        + ("" if not text_problems else f": {text_problems[0]}"),
+    )
+
     mismatched: List[str] = []
     missing_ids = 0
     for row in rows:
         sample_id = row.get("sample_id", "")
         select = row.get("select_primary")
         if select and sample_id in signatures:
-            expected = router.route(sample_id, signatures[sample_id]).primary
+            row_router = router
+            if crossfit and manifest_for_folds is not None:
+                fold = manifest_for_folds.crossfit_fold_of(sample_id)
+                row_router = fold_routers.get(fold, router)
+            expected = row_router.route(sample_id, signatures[sample_id]).primary
             if expected and select != expected:
                 mismatched.append(f"{sample_id}: select={select} route={expected}")
         known = set(row.get("evidence_ids") or [])
@@ -609,9 +870,82 @@ def v4(run_dir: pathlib.Path) -> Result:
         f"{missing_ids} cited ids absent from the sample's evidence",
     )
 
+    # [Select] reasons: one constant string teaches the model nothing, and a reason that
+    # cites an ID outside the window's evidence is a fabricated justification.
+    reasons = [
+        match.group(1).strip()
+        for row in rows
+        if (match := re.search(
+            r"\[Select\]\s+primary\s+[A-Za-z0-9_.-]+\s+\(why:\s*(.*?)\);\s*fallback",
+            row.get("output") or "",
+        ))
+    ]
+    distinct_reasons = len(set(reasons))
+    result.check(
+        "select_reason_nonconstant",
+        distinct_reasons > 1 or len(rows) <= 1,
+        f"{distinct_reasons} distinct reason(s) over {len(reasons)} rows"
+        + (
+            ""
+            if distinct_reasons > 1 or len(rows) <= 1
+            else "; fix: python -m library.build_sft_targets --stage targets "
+            "--run-dir <run-dir> --offline-cache"
+        ),
+    )
+    bad_reason_ids = 0
+    for row in rows:
+        match = re.search(
+            r"\[Select\]\s+primary\s+[A-Za-z0-9_.-]+\s+\(why:\s*(.*?)\);\s*fallback",
+            row.get("output") or "",
+        )
+        if not match:
+            continue
+        known = set(row.get("evidence_ids") or [])
+        for token in re.findall(r"\b([MLT]\d+)\b", match.group(1)):
+            if known and token not in known:
+                bad_reason_ids += 1
+    result.check(
+        "select_reason_ids_valid",
+        bad_reason_ids == 0,
+        f"{bad_reason_ids} cited ids absent from the sample's evidence",
+    )
+
     if stats_path.exists():
-        stats = json.loads(stats_path.read_text(encoding="utf-8"))
+        stats = stats_payload
         sources = stats.get("source_counts") or {}
+        label_x_source = stats.get("label_x_source") or {}
+        expected_labels = {"NORMAL", "CPU", "MEMORY", "NETWORK", "DISK"}
+        result.check(
+            "label_x_source_reported",
+            expected_labels <= set(label_x_source),
+            f"label_x_source labels={sorted(label_x_source)}",
+        )
+        gap = stats.get("source_imbalance_gap")
+        result.check(
+            "source_imbalance_reported",
+            gap is not None,
+            f"source_imbalance_gap={gap}"
+            + (
+                ""
+                if gap is None or float(gap) <= 0.25
+                else "; WARNING: one label is mostly GT text and another mostly blind "
+                "text, so the model can learn the label from the style"
+            ),
+        )
+        production = stats.get("production_lines") or {}
+        crossfit = bool(stats.get("crossfit"))
+        ratio = float(production.get("target_ratio_d_tr") or 0.0)
+        result.check(
+            "target_ratio_d_tr_ok",
+            (ratio >= 0.90) if crossfit else True,
+            f"crossfit={crossfit} target_ratio_d_tr={ratio}"
+            + (
+                ""
+                if not crossfit or ratio >= 0.90
+                else "; fix: python -m library.router_fit --run-dir <run-dir> --crossfit "
+                "then --stage blind + --stage targets --crossfit"
+            ),
+        )
         result.check(
             "source_breakdown_reported",
             set(sources) >= {"blind_success", "gt_rationalization"},
@@ -627,6 +961,14 @@ def v4(run_dir: pathlib.Path) -> Result:
             "production_lines" in stats,
             f"production_lines={stats.get('production_lines')}",
         )
+        a_none = stats.get("blind_class_a_type_none")
+        if isinstance(a_none, dict):
+            a_none_rate = float(a_none.get("rate", 1.0))
+            result.check(
+                "blind_class_a_type_none_low",
+                a_none_rate <= 0.02,
+                f"count={a_none.get('count')} rate={a_none_rate:.4f} (threshold <= 0.02)",
+            )
     else:
         result.check("sft_stats_present", False, f"missing {stats_path}")
     return result
@@ -646,12 +988,18 @@ def _duplicate_samples(rows: Sequence[Dict[str, Any]]) -> List[str]:
 
 
 def v5(run_dir: pathlib.Path) -> Result:
-    """Unweighted parity with the evaluator, weighted vectors, boundary cases."""
+    """Unweighted parity, the effective weight per split, NORMAL polarity, boundaries."""
     from utils.metrics import (
         compute_binary_classification_metrics,
         compute_per_label_f1,
     )
-    from library.metrics import SamplePrediction, compute, evaluate
+    from library.metrics import (
+        SamplePrediction,
+        compute,
+        effective_normal_weight,
+        evaluate,
+        resolve_normal_weight,
+    )
 
     result = Result("v5")
 
@@ -728,6 +1076,72 @@ def v5(run_dir: pathlib.Path) -> Result:
         f"weighted={weighted.ad_f1:.6f} hand={expected_f1:.6f} (w={w})",
     )
 
+    # the effective weight: w_test divided by the split's own class ratio, so the split
+    # it was measured on weights exactly 1.0 and the 160:200 D_val weights 5.9617
+    test_shaped = [
+        SamplePrediction(f"n{i}", False, None, False, None) for i in range(857)
+    ] + [
+        SamplePrediction(f"a{i}", True, "CPU", True, "CPU") for i in range(115)
+    ]
+    test_weight = effective_normal_weight(test_shaped, 857 / 115)
+    val_shaped = [
+        SamplePrediction(f"n{i}", False, None, False, None) for i in range(200)
+    ] + [
+        SamplePrediction(f"a{i}", True, "CPU", True, "CPU") for i in range(160)
+    ]
+    val_weight = effective_normal_weight(val_shaped, 857 / 115)
+    manifest_path = run_dir / "split_manifest.json"
+    manifest_weight = (
+        resolve_normal_weight(manifest_path) if manifest_path.exists() else None
+    )
+    result.check(
+        "effective_weight_on_val_and_test",
+        abs(test_weight - 1.0) < 1e-12
+        and abs(val_weight - 5.961739) < 1e-6
+        and (manifest_weight is None or abs(manifest_weight - 857 / 115) < 1e-6),
+        f"test w_split={test_weight:.6f} (must be 1.0), "
+        f"val w_split={val_weight:.6f} (must be 5.961739), "
+        f"manifest w_test={manifest_weight}",
+    )
+
+    # NORMAL polarity: a correctly-solved NORMAL cell has composite_score 1.0 exactly
+    # like a correctly-solved anomaly, so a prediction must never be read from the score.
+    from library.router import _prediction_from_cell
+    from library.router_fit import CellTable
+
+    polarity_table = CellTable(
+        scores={("n", "S1"): 1.0, ("a", "S1"): 1.0},
+        ad_success={},
+        gt={"n": (False, None), "a": (True, "CPU")},
+        predictions={("n", "S1"): (False, None), ("a", "S1"): (True, "CPU")},
+    )
+    polarity_preds = [
+        _prediction_from_cell("n", "S1", polarity_table),
+        _prediction_from_cell("a", "S1", polarity_table),
+    ]
+    polarity_quad = compute(polarity_preds)
+    result.check(
+        "prediction_from_cell_normal_not_inverted",
+        polarity_preds[0].pred_is_anomaly is False
+        and polarity_preds[1].pred_is_anomaly is True
+        and abs(polarity_quad.ad_acc - 1.0) < 1e-12,
+        f"correct NORMAL stays NORMAL, correct anomaly stays anomaly, "
+        f"ad_acc={polarity_quad.ad_acc:.3f}",
+    )
+
+    # the primary quad is the weighted one; the unweighted is beside it
+    weighted_report = evaluate(rows, normal_weight=w)
+    plain_report = evaluate(rows)
+    result.check(
+        "primary_is_weighted",
+        weighted_report.primary == weighted
+        and weighted_report.unweighted == quad
+        and plain_report.primary == plain_report.unweighted == quad
+        and "weighted" not in weighted_report.to_dict(),
+        f"w_test={w}: primary ad_f1={weighted_report.primary.ad_f1:.6f} "
+        f"unweighted={weighted_report.unweighted.ad_f1:.6f}",
+    )
+
     # boundaries
     empty = compute([])
     result.check("empty_input", empty.ad_f1 == 0.0, str(empty))
@@ -737,6 +1151,59 @@ def v5(run_dir: pathlib.Path) -> Result:
     result.check("all_missed", all_missed.ad_f1 == 0.0, str(all_missed))
     unparsed = compute([SamplePrediction("a", None, None, True, "CPU")])
     result.check("unparsed_counts_as_no_anomaly", unparsed.ad_f1 == 0.0, str(unparsed))
+
+    # I11: an out-of-set type is counted and reported, but never becomes a label and
+    # never changes the allowed-set denominator.
+    from library.metrics import collect_illegal_types
+
+    illegal_rows = [
+        SamplePrediction("a", True, "SERVICE", True, "CPU"),
+        SamplePrediction("b", True, "LOAD", True, "MEMORY"),
+        SamplePrediction("c", False, "SERVICE", False, None),
+        SamplePrediction("d", True, "CPU", True, "CPU"),
+    ]
+    illegal = collect_illegal_types(illegal_rows)
+    illegal_report = evaluate(illegal_rows)
+    result.check(
+        "illegal_types_counted",
+        illegal["count"] == 3
+        and illegal["by_label"] == {"SERVICE": 2, "LOAD": 1}
+        and illegal["on_anomaly_count"] == 2
+        and illegal_report.illegal_types == illegal,
+        f"count={illegal['count']} by_label={illegal['by_label']} "
+        f"on_anomaly={illegal['on_anomaly_count']}",
+    )
+    result.check(
+        "illegal_types_not_a_label",
+        set(illegal_report.per_type) == {"CPU", "MEMORY", "NETWORK", "DISK"}
+        and abs(illegal_report.primary.ati_macro_f1 - (2 / 3) / 4) < 1e-12,
+        f"per_type={sorted(illegal_report.per_type)} "
+        f"ati_macro_f1={illegal_report.primary.ati_macro_f1:.4f} "
+        "(one correct CPU, illegal types stay misses)",
+    )
+
+    from library.metrics import collect_class_type_contradictions
+
+    contra_rows = [
+        SamplePrediction("c1", True, "None", False, None),
+        SamplePrediction("c2", True, None, True, "CPU"),
+        SamplePrediction("c3", False, "None", False, None),
+        SamplePrediction("c4", True, "CPU", True, "CPU"),
+    ]
+    contra = collect_class_type_contradictions(contra_rows)
+    contra_report = evaluate(contra_rows)
+    result.check(
+        "class_a_type_none_counted",
+        contra == {
+            "count": 2,
+            "rate": 0.5,
+            "on_normal_count": 1,
+            "on_anomaly_count": 1,
+        }
+        and contra_report.class_a_type_none == contra,
+        f"count={contra['count']} normal={contra['on_normal_count']} "
+        f"anomaly={contra['on_anomaly_count']}",
+    )
 
     # per-type recall and precision are present in the report
     report = evaluate(rows)

@@ -19,11 +19,13 @@ error signal. See docs/library.md for the boundary.
 
 from __future__ import annotations
 
+import json
+import math
 import pathlib
 import re
 import statistics
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -38,6 +40,9 @@ TIMESERIES_PLACEHOLDER = "<ts><ts/>"
 # rows without a time axis, which then makes the window minute unresolvable.
 METRIC_LINE_TS = re.compile(r"timestamps?=([\d-]+)\[([^\]]+)\]")
 METRIC_ENTITY = re.compile(r"(?:pod_name|node_name|service_name)=([^,\s]+)")
+METRIC_POD_NAME = re.compile(r"\bpod_name=([^,\s]+)")
+METRIC_SERVICE_NAME = re.compile(r"\bservice_name=([^,\s]+)")
+METRIC_NODE_NAME = re.compile(r"\bnode_name=([^,\s]+)")
 METRIC_NAMED_SERIES = re.compile(r"(M\d+)\s+([^:]+?)\s*:\s*(<ts><ts/>|\[[^\]]*\])")
 # Two value layouts occur in the shipped evidence and both must be handled:
 #   grouped  [M00,M01] pod_name=..., metric_name=IstioTraffic(a, b), values={M00 a: <ts><ts/>; M01 b: <ts><ts/>}
@@ -58,6 +63,23 @@ SPAN_LINE = re.compile(
 )
 LOG_LINE = re.compile(r"\[(L\d+)\]\s+timestamp=(?P<ts>[^,]+),\s+pod_name=(?P<pod>[^,]+)")
 LOG_SEVERITY = re.compile(r"severity=([A-Z]+)")
+SPAN_LINE_AIOPS2021 = re.compile(
+    r"\[(T\d+)\]\s+start_time=(?P<start>[^,]+),\s+span_id=(?P<span>[^,]+),\s+"
+    r"parent_id=(?P<parent>[^,]+),\s+service_name=(?P<pod>[^,]+),\s+"
+    r"duration_ms=(?P<dur>[\d.]+)(?P<rest>.*)"
+)
+LOG_LINE_AIOPS2021 = re.compile(
+    r"\[(L\d+)\]\s+timestamp=(?P<ts>[^,]+),\s+service_name=(?P<pod>[^,]+),\s+"
+    r"log_name=(?P<lname>[^,]+),\s+message=(?P<msg>.*)"
+)
+METRIC_NAMED_SERIES_2021 = re.compile(
+    r"(M\d+)\s+([^\s:]+)(?:\s+timestamps?=([\d-]+)\[([^\]]+)\])?\s*:\s*(<ts><ts/>|\[[^\]]*\])"
+)
+AIOPS2021_STATUS_ERR_RE = re.compile(r"status=(5\d\d|4\d\d)")
+AIOPS2021_GC_ERR_RE = re.compile(
+    r"error|exception|timeout|oom|outofmemory|refused|reset|fail|gc overhead|full gc|allocation failure",
+    re.IGNORECASE,
+)
 ERROR_SEVERITIES = ("WARN", "WARNING", "ERROR", "FATAL", "CRIT", "CRITICAL")
 ERROR_KEYWORDS = ("exception", "timeout", "refused", "oom", "out of memory", "io error", "error")
 # A span is healthy when its status_code is one of these; anything else is an error.
@@ -87,6 +109,7 @@ class MetricSeries:
     values: List[float]
     timestamps: List[str]
     source_key: str  # "pod_name=..." or ""
+    host_node: str = ""
 
     @property
     def is_edge(self) -> bool:
@@ -161,6 +184,17 @@ class EgConfig:
     digest_max_deviations: int = 3
     weak_auc_margin_abs: float = 0.10
     digest_version: str = "digest-lite-4"
+    # Per-metric D_tr NORMAL scale, keyed by metric name. Empty means "not fitted":
+    # every consumer then falls back to the unfloored relative move, which is what
+    # runs produced before the norm stats existed.
+    norm_stats: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+    # Skip series whose window-minute value is below the D_tr NORMAL median of the same
+    # metric: a +218% move of 0.0045 is still idle, and a digest that prints it invites
+    # the model to call ordinary jitter an anomaly.
+    level_gate: bool = True
+    # Dataset tag ("aiops2022" default preserves exact legacy behavior; "aiops2021" enables
+    # per-series timestamp parsing, len>=1 series, directional level-vs-normal z-scores, and JVM).
+    dataset: str = "aiops2022"
 
     def baseline_slice(
         self, values: Sequence[float], index: int
@@ -172,6 +206,12 @@ class EgConfig:
             return values[max(0, index - 3):index]
         return values[:index]
 
+    def metric_stats(self, metric_name: str) -> Optional[Mapping[str, float]]:
+        stats = self.norm_stats.get(metric_name) if self.norm_stats else None
+        return stats or None
+
+    def has_norm_stats(self) -> bool:
+        return bool(self.norm_stats)
 
 # --------------------------------------------------------------------------- #
 # parsing helpers
@@ -218,11 +258,76 @@ def fill_series_values(
     return resolved
 
 
-def parse_metric_series(record: Mapping[str, Any]) -> List[MetricSeries]:
+def parse_metric_series(
+    record: Mapping[str, Any],
+    dataset: str = "aiops2022",
+) -> List[MetricSeries]:
     """Every metric series of one record, with values resolved."""
     timeseries = record.get("timeseries") or []
     cursor = [0]
     series: List[MetricSeries] = []
+    if dataset == "aiops2021":
+        for line in split_metric_lines(record.get("metrics") or ""):
+            if not line.startswith("[M"):
+                continue
+            svc_match = METRIC_SERVICE_NAME.search(line)
+            entity = svc_match.group(1) if svc_match else ""
+            node_match = METRIC_NODE_NAME.search(line)
+            host_node = node_match.group(1) if node_match else ""
+            gm = re.search(r"metric_name=([^\s,]+)", line)
+            group_raw = gm.group(1) if gm else ""
+            base_grp = group_raw.split("(")[0] if "(" in group_raw else group_raw
+            grouped = METRIC_VALUES_GROUPED.search(line)
+            if grouped:
+                for match in METRIC_NAMED_SERIES_2021.finditer(grouped.group(1)):
+                    mid = match.group(1)
+                    sname = match.group(2).strip()
+                    dt = match.group(3) or ""
+                    tstr = match.group(4) or ""
+                    vals = resolve_series(match.group(5), timeseries, cursor)
+                    if not vals:
+                        continue
+                    tokens = [t.strip() for t in tstr.split(",") if t.strip()]
+                    full_name = f"{base_grp}.{sname}" if base_grp else sname
+                    series.append(
+                        MetricSeries(
+                            metric_id=mid,
+                            name=full_name,
+                            entity=entity,
+                            values=vals,
+                            timestamps=_stamp_timestamps(tokens, dt, len(vals)),
+                            source_key=entity,
+                            host_node=host_node,
+                        )
+                    )
+                continue
+            single_id = METRIC_SINGLE_ID.match(line)
+            single_values = METRIC_VALUES_SINGLE.search(line)
+            if single_id and single_values:
+                vals = resolve_series(single_values.group(1), timeseries, cursor)
+                if not vals:
+                    continue
+                ts_match = METRIC_LINE_TS.search(line)
+                tokens = (
+                    [t.strip() for t in ts_match.group(2).split(",") if t.strip()]
+                    if ts_match
+                    else []
+                )
+                dt = ts_match.group(1) if ts_match else ""
+                single_name = METRIC_SINGLE_NAME.search(line)
+                mname = single_name.group(1).strip() if single_name else base_grp
+                series.append(
+                    MetricSeries(
+                        metric_id=single_id.group(1),
+                        name=mname,
+                        entity=entity,
+                        values=vals,
+                        timestamps=_stamp_timestamps(tokens, dt, len(vals)),
+                        source_key=entity,
+                        host_node=host_node,
+                    )
+                )
+        return series
     for line in split_metric_lines(record.get("metrics") or ""):
         ts_match = METRIC_LINE_TS.search(line)
         timestamps = (
@@ -231,8 +336,22 @@ def parse_metric_series(record: Mapping[str, Any]) -> List[MetricSeries]:
             else []
         )
         date = ts_match.group(1) if ts_match else ""
-        entity_match = METRIC_ENTITY.search(line)
-        entity = entity_match.group(1) if entity_match else ""
+        pod_match = METRIC_POD_NAME.search(line)
+        svc_match = METRIC_SERVICE_NAME.search(line)
+        node_match = METRIC_NODE_NAME.search(line)
+        # Prefer the most specific entity: pod_name > service_name > node_name.
+        # Pod metric lines list node_name before pod_name, so a single alternation regex
+        # previously shadowed pod_name with node_name on every container series.
+        if pod_match:
+            entity = pod_match.group(1)
+        elif svc_match:
+            entity = svc_match.group(1)
+        elif node_match:
+            entity = node_match.group(1)
+        else:
+            entity_match = METRIC_ENTITY.search(line)
+            entity = entity_match.group(1) if entity_match else ""
+        host_node = node_match.group(1) if node_match else ""
         values_by_id = fill_series_values(line, timeseries, cursor)
         for metric_id, name in _series_names(line):
             values = values_by_id.get(metric_id)
@@ -246,6 +365,7 @@ def parse_metric_series(record: Mapping[str, Any]) -> List[MetricSeries]:
                     values=values,
                     timestamps=_stamp_timestamps(timestamps, date, len(values)),
                     source_key=entity,
+                    host_node=host_node,
                 )
             )
     return series
@@ -292,6 +412,28 @@ def parse_spans(record: Mapping[str, Any]) -> List[Span]:
                 start=match.group("start"),
             )
         )
+    if not spans:
+        for match in SPAN_LINE_AIOPS2021.finditer(record.get("traces") or ""):
+            try:
+                duration = float(match.group("dur"))
+            except (TypeError, ValueError):
+                continue
+            rest = match.group("rest") or ""
+            st_m = re.search(r"status_code=([^,\s]+)", rest)
+            status = st_m.group(1) if st_m else "OK"
+            spans.append(
+                Span(
+                    label=match.group(1),
+                    span_id=match.group("span"),
+                    parent_id=match.group("parent"),
+                    pod=match.group("pod").strip(),
+                    operation="",
+                    type="",
+                    status=status,
+                    duration_ms=duration,
+                    start=match.group("start"),
+                )
+            )
     return spans
 
 
@@ -300,17 +442,27 @@ def parse_logs(record: Mapping[str, Any]) -> List[Tuple[str, str, str, str]]:
     entries: List[Tuple[str, str, str, str]] = []
     for line in (record.get("logs") or "").split("\n"):
         match = LOG_LINE.search(line)
-        if not match:
-            continue
-        severity_match = LOG_SEVERITY.search(line)
-        entries.append(
-            (
-                match.group(1),
-                match.group(2),
-                (severity_match.group(1) if severity_match else "").upper(),
-                line,
+        if match:
+            severity_match = LOG_SEVERITY.search(line)
+            entries.append(
+                (
+                    match.group(1),
+                    match.group("pod").strip(),
+                    (severity_match.group(1) if severity_match else "").upper(),
+                    line,
+                )
             )
-        )
+            continue
+        m21 = LOG_LINE_AIOPS2021.search(line)
+        if m21:
+            lname = m21.group("lname").strip().lower()
+            msg = m21.group("msg")
+            sev = "INFO"
+            if AIOPS2021_STATUS_ERR_RE.search(msg) or AIOPS2021_GC_ERR_RE.search(msg):
+                sev = "ERROR"
+            elif "gc" in lname:
+                sev = "WARN"
+            entries.append((m21.group(1), m21.group("pod").strip(), sev, line))
     return entries
 
 
@@ -366,8 +518,223 @@ def _matches(name: str, patterns: Sequence[str]) -> bool:
 
 
 # --------------------------------------------------------------------------- #
+# per-metric D_tr NORMAL scale
+# --------------------------------------------------------------------------- #
+
+
+@dataclass
+class MetricNormStats:
+    """How one metric moves in D_tr NORMAL windows.
+
+    ``scale_floor`` is the smallest deviation this metric is allowed to contribute:
+    the larger of the delta IQR / 1.349, the robust sigma of the deltas, and the 75th
+    percentile of |delta|. Without it a metric whose baseline is ~0 (0.0045 -> 0.0178)
+    reports +218% and a z of 40 on an idle node, and that row wins every digest slot.
+    """
+
+    metric_name: str
+    med_val: float
+    p90_val: float
+    scale_floor: float
+    p95_abs_delta: float
+    n: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, Any]) -> "MetricNormStats":
+        return cls(
+            metric_name=str(raw.get("metric_name") or ""),
+            med_val=float(raw.get("med_val") or 0.0),
+            p90_val=float(raw.get("p90_val") or 0.0),
+            scale_floor=float(raw.get("scale_floor") or 1e-6),
+            p95_abs_delta=float(raw.get("p95_abs_delta") or 0.0),
+            n=int(raw.get("n") or 0),
+        )
+
+
+def fit_metric_norm_stats(
+    records: Iterable[Mapping[str, Any]],
+    manifest: Optional[Any] = None,
+    context: str = "fit_metric_norm_stats",
+    dataset: str = "aiops2022",
+) -> Dict[str, MetricNormStats]:
+    """Fit ``MetricNormStats`` on D_tr NORMAL windows only.
+
+    The fit must never see a validation row: every number the digest uses to decide what
+    is "large" is a property of the training split, so D_val stays an acceptance set.
+    """
+    from knowledge.eg_lite import sample_id_for
+
+    train_ids = (
+        {entry.sample_id for entry in manifest.by_split("train")}
+        if manifest is not None
+        else None
+    )
+    if manifest is not None:
+        from knowledge.eg_lite import assert_no_val
+
+        assert_no_val(manifest.by_split("train"), context)
+    values_by_metric: Dict[str, List[float]] = {}
+    deltas_by_metric: Dict[str, List[float]] = {}
+    for record in records:
+        label = record.get("label") or {}
+        if label.get("has_anomaly"):
+            continue
+        if train_ids is not None and sample_id_for(record) not in train_ids:
+            continue
+        if dataset == "aiops2021":
+            for item in parse_metric_series(record, dataset="aiops2021"):
+                if not item.values:
+                    continue
+                vals = [float(v) for v in item.values]
+                values_by_metric.setdefault(item.name, []).extend(vals)
+                if len(vals) >= 2:
+                    med = statistics.median(vals)
+                    deltas_by_metric.setdefault(item.name, []).extend(
+                        float(v - med) for v in vals
+                    )
+            continue
+        for item in parse_metric_series(record):
+            index = window_minute_index(record, item.timestamps)
+            if index is None or index <= 0:
+                continue
+            baseline = item.values[:index]
+            if len(baseline) < 2:
+                continue
+            median = statistics.median(baseline)
+            values_by_metric.setdefault(item.name, []).append(float(item.values[index]))
+            deltas_by_metric.setdefault(item.name, []).extend(
+                float(value - median) for value in baseline
+            )
+
+    stats: Dict[str, MetricNormStats] = {}
+    for name, values in values_by_metric.items():
+        if not values:
+            continue
+        sorted_vals = sorted(values)
+        med_val = _percentile(sorted_vals, 0.5)
+        p90_val = _percentile(sorted_vals, 0.90)
+        deltas = deltas_by_metric.get(name) or []
+        if dataset == "aiops2021":
+            # Measure cross-window dispersion on D_tr NORMAL so idle zero-median metrics
+            # (e.g. DSKPercentBusy med=0, p95=0.5) never explode to z=500 on 0->0.1 jitter.
+            q1_v = _percentile(sorted_vals, 0.25)
+            q3_v = _percentile(sorted_vals, 0.75)
+            iqr_v = (q3_v - q1_v) / 1.349
+            abs_from_med = sorted(abs(v - med_val) for v in sorted_vals)
+            mad_v = 1.4826 * _percentile(abs_from_med, 0.5)
+            p95_abs = _percentile(abs_from_med, 0.95)
+            stdev_v = statistics.pstdev(sorted_vals) if len(sorted_vals) >= 2 else 0.0
+            pct_floor = 0.5 if re.search(r"Percent|Util|Usage|Busy", name, re.I) else 1e-3
+            scale_floor = max(iqr_v, mad_v, p95_abs, stdev_v, abs(med_val) * 0.02, pct_floor)
+            stats[name] = MetricNormStats(
+                metric_name=name,
+                med_val=round(med_val, 6),
+                p90_val=round(p90_val, 6),
+                scale_floor=round(scale_floor, 6),
+                p95_abs_delta=round(p95_abs, 6),
+                n=len(values),
+            )
+            continue
+        if not deltas:
+            continue
+        ordered = sorted(deltas)
+        q1 = _percentile(ordered, 0.25)
+        q3 = _percentile(ordered, 0.75)
+        abs_deltas = sorted(abs(value) for value in deltas)
+        iqr_sigma = (q3 - q1) / 1.349
+        median_delta = _percentile(ordered, 0.5)
+        mad = statistics.median(abs(value - median_delta) for value in deltas)
+        robust_sigma = 1.4826 * mad
+        p75_abs = _percentile(abs_deltas, 0.75)
+        stats[name] = MetricNormStats(
+            metric_name=name,
+            med_val=round(med_val, 6),
+            p90_val=round(p90_val, 6),
+            scale_floor=round(max(iqr_sigma, robust_sigma, p75_abs, 1e-6), 6),
+            p95_abs_delta=round(_percentile(abs_deltas, 0.95), 6),
+            n=len(values),
+        )
+    return stats
+
+
+def norm_stats_payload(
+    stats: Mapping[str, MetricNormStats], manifest: Optional[Any] = None
+) -> Dict[str, Any]:
+    """The serialised form written to ``metric_norm_stats.json``."""
+    meta: Dict[str, Any] = {
+        "fitted_on": "D_tr NORMAL windows",
+        "deviation_baseline": "prev_all",
+    }
+    if manifest is not None:
+        meta["split_seed"] = getattr(manifest, "seed", None)
+        meta["n_train"] = len(manifest.by_split("train"))
+    return {
+        "meta": meta,
+        "metrics": {name: item.to_dict() for name, item in sorted(stats.items())},
+    }
+
+
+def load_metric_norm_stats(path: pathlib.Path) -> Dict[str, Dict[str, float]]:
+    """Load the serialised stats as ``{metric_name: {med_val, scale_floor, ...}}``."""
+    payload = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    metrics = payload.get("metrics") if isinstance(payload, dict) else None
+    if metrics is None:
+        raise ValueError(
+            f"{path} has no 'metrics' block; rebuild it with\n"
+            f"python -m knowledge.eg_lite --fit-norm-stats --out {path}"
+        )
+    return {str(name): dict(values) for name, values in metrics.items()}
+
+
+# --------------------------------------------------------------------------- #
 # node metric signals
 # --------------------------------------------------------------------------- #
+
+
+@dataclass
+class FamilyDeviation:
+    """The representative series of one family, with the scale it is judged on."""
+
+    z: float = 0.0
+    relative: float = 0.0
+    series: Optional[MetricSeries] = None
+    entity: str = ""
+    index: int = -1
+    value: float = 0.0
+    baseline: float = 0.0
+    floored_z: float = 0.0
+    above_normal_median: bool = False
+    normal_med_val: Optional[float] = None
+    normal_p90_val: Optional[float] = None
+    scale_floor: Optional[float] = None
+    level_gate_admitted: bool = True
+
+    def present(self) -> bool:
+        return self.series is not None
+
+
+def _series_deviation(
+    item: MetricSeries, index: int, config: EgConfig
+) -> Tuple[float, float, float, Optional[Mapping[str, float]], bool]:
+    """``(z, signed_relative, floored_z, stats, above_normal_median)`` for one series."""
+    baseline = item.values[:index]
+    median = statistics.median(baseline) if baseline else 0.0
+    stdev = statistics.pstdev(baseline) if len(baseline) >= 2 else 0.0
+    value = float(item.values[index])
+    stats = config.metric_stats(item.name)
+    floor = float((stats or {}).get("scale_floor") or 0.0)
+    divisor = max(stdev, floor) if floor > 0 else stdev
+    floored_z = abs(value - median) / divisor if divisor > 1e-12 else 0.0
+    z_score = abs(value - median) / stdev if stdev > 1e-12 else 0.0
+    magnitude = abs(median)
+    relative = abs(value - median) / magnitude if magnitude > 1e-9 else 0.0
+    direction = 1.0 if value >= median else -1.0
+    med_val = float((stats or {}).get("med_val")) if stats and stats.get("med_val") is not None else None
+    above = med_val is None or value >= med_val
+    return z_score, relative * direction, floored_z, stats, above
 
 
 def _best_metric_deviation(
@@ -375,41 +742,85 @@ def _best_metric_deviation(
     config: EgConfig,
     patterns: Sequence[str],
     skip_edges: bool = True,
-) -> Tuple[float, float, MetricSeries, str, int, float, float]:
+) -> FamilyDeviation:
+    if getattr(config, "dataset", "aiops2022") == "aiops2021":
+        return _best_metric_deviation_aiops2021(record, config, patterns)
     """Largest deviation over the series of one metric family.
 
-    Returns ``(z, signed_relative, series, entity, index, value_at_t0, baseline_median)``. The
-    absolute level matters as much as the relative move: the type guidance asks for a
+    The absolute level matters as much as the relative move: the type guidance asks for a
     "pronounced rise reaching a high level", and +300% of 0.004 is still nothing. A digest
     that prints only percentages invites the model to call ordinary jitter an anomaly,
     which is exactly what the ablation showed (recall 0.31 -> 0.93 while precision fell
     0.96 -> 0.53).
 
+    With ``norm_stats`` fitted, ``level_gate`` drops series whose window-minute value is
+    below the metric's D_tr NORMAL median; the representative is still the largest
+    relative move among the admitted series, and the floored z is attached for the row
+    text. The unfloored best is kept as a fallback so a family that only has low-level
+    series still contributes a (marked) row instead of disappearing.
+
     Non-edge rows are preferred: a *.source./.destination. row measures an edge, and mixing
     the two would make "node resource deviation" mean two different things.
     """
-    best: Tuple[float, float, Optional[MetricSeries], str, int, float, float] = (
-        0.0, 0.0, None, "", -1, 0.0, 0.0,
-    )
+    best_gated = FamilyDeviation()
+    best_any = FamilyDeviation()
     for item in parse_metric_series(record):
         if skip_edges and item.is_edge:
             continue
         if not _matches(item.name, patterns):
             continue
         index = window_minute_index(record, item.timestamps)
-        if index is None:
+        if index is None or index <= 0:
             continue
-        z_score, relative = deviation(item.values, index, config)
-        if abs(relative) > abs(best[1]) or (
-            abs(relative) == abs(best[1]) and z_score > best[0]
-        ):
-            baseline = item.values[:index]
-            median = statistics.median(baseline) if baseline else 0.0
-            best = (
-                z_score, relative, item, item.entity, index,
-                float(item.values[index]), float(median),
-            )
-    return best
+        z_score, relative, floored_z, stats, above = _series_deviation(item, index, config)
+        baseline = item.values[:index]
+        median = statistics.median(baseline) if baseline else 0.0
+        candidate = FamilyDeviation(
+            z=z_score,
+            relative=relative,
+            series=item,
+            entity=item.entity,
+            index=index,
+            value=float(item.values[index]),
+            baseline=float(median),
+            floored_z=floored_z,
+            above_normal_median=above,
+            normal_med_val=(float(stats["med_val"]) if stats and stats.get("med_val") is not None else None),
+            normal_p90_val=(float(stats["p90_val"]) if stats and stats.get("p90_val") is not None else None),
+            scale_floor=(float(stats["scale_floor"]) if stats and stats.get("scale_floor") is not None else None),
+            level_gate_admitted=above,
+        )
+        if _better(candidate, best_any, config):
+            best_any = candidate
+        if (above or not config.level_gate) and _better(candidate, best_gated, config):
+            best_gated = candidate
+    if best_gated.present():
+        return best_gated
+    if best_any.present():
+        # Every series sat below its normal median: keep the row but mark it, so the
+        # digest can refuse to print it as a large deviation.
+        best_any.above_normal_median = False
+        best_any.level_gate_admitted = not config.has_norm_stats()
+        return best_any
+    return FamilyDeviation()
+
+
+def _better(candidate: FamilyDeviation, incumbent: FamilyDeviation, config: EgConfig) -> bool:
+    """The representative series of a family: largest relative move among admitted series.
+
+    The floored z is reported next to it but does not select it. Ranking by the floored z
+    instead drops the max-amplitude AUC on D_val from 0.809 to 0.727 (measured on the
+    rendered digest), because the floor suppresses exactly the quiet-series jumps that
+    carry most of the anomaly signal in this pool. The floor's job is to keep the printed
+    z honest and to decide the quiet line, not to pick the row.
+    """
+    if not incumbent.present():
+        return True
+    _ = config
+    return (
+        (abs(candidate.relative), candidate.z, candidate.floored_z)
+        > (abs(incumbent.relative), incumbent.z, incumbent.floored_z)
+    )
 
 
 def _pct(value: float) -> str:
@@ -429,24 +840,33 @@ def _node_metric_signal(
     name: str, patterns: Sequence[str]
 ) -> SignalFn:
     def extractor(record: Mapping[str, Any], config: EgConfig) -> SignalResult:
-        z_score, relative, item, entity, index, at_t0, baseline = _best_metric_deviation(
-            record, config, patterns
-        )
-        if item is None:
+        best = _best_metric_deviation(record, config, patterns)
+        if not best.present():
             return SignalResult(name=name, present=False)
+        item = best.series
+        extras = {
+            "robust_z": float(best.z),
+            "signed_relative": float(best.relative),
+            "value_at_window": float(best.value),
+            "baseline_median": float(best.baseline),
+            "floored_z": float(best.floored_z),
+            "above_normal_median": 1.0 if best.above_normal_median else 0.0,
+            "level_gate_admitted": 1.0 if best.level_gate_admitted else 0.0,
+        }
+        if best.normal_med_val is not None:
+            extras["normal_med_val"] = float(best.normal_med_val)
+        if best.normal_p90_val is not None:
+            extras["normal_p90_val"] = float(best.normal_p90_val)
+        if best.scale_floor is not None:
+            extras["scale_floor"] = float(best.scale_floor)
         return SignalResult(
             name=name,
-            value=abs(relative),
-            extras={
-                "robust_z": float(z_score),
-                "signed_relative": float(relative),
-                "value_at_window": float(at_t0),
-                "baseline_median": float(baseline),
-            },
+            value=abs(best.relative),
+            extras=extras,
             metric_name=item.name,
-            entity=entity,
+            entity=best.entity,
             evidence_ids=(item.metric_id,),
-            digest_line=_family_series_label(item, relative, index),
+            digest_line=_family_series_label(item, best.relative, best.index),
             present=True,
         )
 
@@ -566,28 +986,98 @@ def extract_edge_latency(record: Mapping[str, Any], config: EgConfig) -> SignalR
     """Largest deviation on a flattened caller->callee edge.
 
     P0 has no path propagation: this is one edge's latency, taken straight from the
-    istio metric whose entity string names both ends.
+    istio metric whose entity string names both ends. The per-metric D_tr NORMAL scale
+    applies here too: edge latency is one of the most tail-heavy metrics in the pool.
     """
-    best: Tuple[float, float, Optional[MetricSeries], int] = (0.0, 0.0, None, -1)
+    if getattr(config, "dataset", "aiops2022") == "aiops2021":
+        best = _best_metric_deviation_aiops2021(
+            record, config, (r"NETBandwidthUtil|NETKBTotal|NETPacket|NETWORK|RequestErrorCount",)
+        )
+        if not best.present():
+            return SignalResult(name="edge.latency", present=False)
+        item = best.series
+        extras = {
+            "robust_z": float(best.z),
+            "signed_relative": float(best.relative),
+            "value_at_window": float(best.value),
+            "baseline_median": float(best.baseline),
+            "floored_z": float(best.floored_z),
+            "above_normal_median": 1.0 if best.above_normal_median else 0.0,
+            "level_gate_admitted": 1.0 if best.level_gate_admitted else 0.0,
+        }
+        line = f"{item.entity} network {item.name} {_pct(best.relative)} ({item.metric_id})"
+        return SignalResult(
+            name="edge.latency",
+            value=float(best.relative),
+            extras=extras,
+            entity=item.entity,
+            metric_name=item.name,
+            evidence_ids=(item.metric_id,),
+            digest_line=line,
+            present=True,
+        )
+    best_gated = FamilyDeviation()
+    best_any = FamilyDeviation()
     for item in parse_metric_series(record):
         if not item.is_edge:
             continue
         if not _matches(item.name, EDGE_LATENCY_PATTERNS):
             continue
         index = window_minute_index(record, item.timestamps)
-        if index is None:
+        if index is None or index <= 0:
             continue
-        z_score, relative = deviation(item.values, index, config)
-        if abs(relative) > abs(best[1]):
-            best = (z_score, relative, item, index)
-    if best[2] is None:
+        z_score, relative, floored_z, stats, above = _series_deviation(item, index, config)
+        baseline = item.values[:index]
+        median = statistics.median(baseline) if baseline else 0.0
+        candidate = FamilyDeviation(
+            z=z_score,
+            relative=relative,
+            series=item,
+            entity=item.edge_id(),
+            index=index,
+            value=float(item.values[index]),
+            baseline=float(median),
+            floored_z=floored_z,
+            above_normal_median=above,
+            normal_med_val=(float(stats["med_val"]) if stats and stats.get("med_val") is not None else None),
+            normal_p90_val=(float(stats["p90_val"]) if stats and stats.get("p90_val") is not None else None),
+            scale_floor=(float(stats["scale_floor"]) if stats and stats.get("scale_floor") is not None else None),
+            level_gate_admitted=above,
+        )
+        if _better(candidate, best_any, config):
+            best_any = candidate
+        if (above or not config.level_gate) and _better(candidate, best_gated, config):
+            best_gated = candidate
+    if best_gated.present():
+        best = best_gated
+    elif best_any.present():
+        best = best_any
+        best.above_normal_median = False
+        best.level_gate_admitted = not config.has_norm_stats()
+    else:
         return SignalResult(name="edge.latency", present=False)
-    item = best[2]
-    line = f"{item.edge_id()} latency {_pct(best[1])} ({item.metric_id})"
+    item = best.series
+    extras = {
+        "robust_z": float(best.z),
+        "signed_relative": float(best.relative),
+        "value_at_window": float(best.value),
+        "baseline_median": float(best.baseline),
+        "floored_z": float(best.floored_z),
+        "above_normal_median": 1.0 if best.above_normal_median else 0.0,
+        "level_gate_admitted": 1.0 if best.level_gate_admitted else 0.0,
+    }
+    if best.normal_med_val is not None:
+        extras["normal_med_val"] = float(best.normal_med_val)
+    if best.normal_p90_val is not None:
+        extras["normal_p90_val"] = float(best.normal_p90_val)
+    if best.scale_floor is not None:
+        extras["scale_floor"] = float(best.scale_floor)
+    line = f"{item.edge_id()} latency {_pct(best.relative)} ({item.metric_id})"
     return SignalResult(
         name="edge.latency",
-        value=abs(best[1]),
-        extras={"robust_z": float(best[0]), "signed_relative": float(best[1])},
+        value=abs(best.relative),
+        extras=extras,
+        metric_name=item.name,
         entity=item.edge_id(),
         evidence_ids=(item.metric_id,),
         digest_line=line,
@@ -705,3 +1195,938 @@ def _dimension_count(name: str) -> int:
                 "node.T.err_span", "node.L.severity", "edge.latency"):
         return 2
     return 1
+
+
+# --------------------------------------------------------------------------- #
+# P1: same-entity multi-signal alignment & lightweight trace topology
+# --------------------------------------------------------------------------- #
+
+# Primary metric patterns used by P1 entity-aligned profiles. Excluding JVM Eden/Survivor
+# GC sawtooth series from primary memory attribution removes the dominant source of false
+# entity selection in MEMORY windows.
+P1_CPU_RE = re.compile(
+    r"^(pct_usage|container_cpu_usage_seconds|system\.load\.1|system\.cpu\.pct_usage)$",
+    re.IGNORECASE,
+)
+P1_MEM_PRIMARY_RE = re.compile(
+    r"^(working_set_MB|container_memory_working_set_MB|max_usage_MB|system\.mem\.pct_usage)$",
+    re.IGNORECASE,
+)
+P1_MEM_USAGE_RE = re.compile(r"^(usage_MB|container_memory_usage_MB)$", re.IGNORECASE)
+P1_DISK_RE = re.compile(
+    r"^(util|await|w_await|avg_q_sz|iowait|system\.disk\.pct_usage)$",
+    re.IGNORECASE,
+)
+P1_NET_ERR_RE = re.compile(
+    r"^(requests\.(grpc\.0\.|grpc\.200\.[1-9]|http\.0\.|http\.5)"
+    r"|request_duration_milliseconds\.(grpc\.0\.|grpc\.200\.[1-9]|http\.0\.|http\.5))",
+    re.IGNORECASE,
+)
+P1_NET_LAT_RE = re.compile(
+    r"^(request_duration_milliseconds\.|Mean response time$)",
+    re.IGNORECASE,
+)
+P1_NET_RETRANS_RE = re.compile(r"^tcp\.retrans_segs$", re.IGNORECASE)
+
+P1_FEATURE_NAMES: Tuple[str, ...] = (
+    "p1_cpu_pos_fz",
+    "p1_cpu_pos_rel",
+    "p1_cpu_on_lat_path_fz",
+    "p1_cpu_on_lat_path_rel",
+    "p1_cpu_pure_fz",
+    "p1_cpu_over_mem",
+    "p1_cpu_over_disk",
+    "p1_mem_pos_fz",
+    "p1_mem_pos_rel",
+    "p1_mem_usage_fz",
+    "p1_mem_on_lat_path_fz",
+    "p1_mem_pure_fz",
+    "p1_mem_over_cpu",
+    "p1_mem_over_disk",
+    "p1_disk_pos_fz",
+    "p1_disk_pos_rel",
+    "p1_disk_sub_hits",
+    "p1_disk_pure_fz",
+    "p1_disk_over_cpu",
+    "p1_disk_over_mem",
+    "p1_topo_callee_gap_ms",
+    "p1_topo_callee_gap_quiet",
+    "p1_topo_root_dur_ms",
+    "p1_topo_leaf_self_ms",
+    "p1_topo_edge_dur_ms",
+    "p1_net_edge_lat_fz",
+    "p1_net_edge_lat_rel",
+    "p1_net_err_fz",
+    "p1_net_err_rel",
+    "p1_net_lat_fz",
+    "p1_net_retrans_fz",
+    "p1_total_err_spans",
+)
+
+
+def canonical_entity(entity: str) -> str:
+    """Normalize a pod, service, or node identifier while keeping pod replica identity."""
+    text = (entity or "").strip()
+    if not text:
+        return ""
+    if text.startswith("node-"):
+        return text.split(":")[0]
+    text = re.sub(r"\.ts:\d+$", "", text)
+    text = re.sub(r":\d+$", "", text)
+    if ".source." in text or ".destination." in text:
+        text = text.split(".")[0]
+    text = re.sub(r"-(grpc|http)$", "", text)
+    return text
+
+
+def canonical_service(entity: str) -> str:
+    """Map pod/service identifiers to the shared service stem for cross-modal joins."""
+    text = canonical_entity(entity)
+    if text.startswith("node-"):
+        return text
+    return re.sub(r"2?-\d+$", "", text)
+
+
+def _signed_positive_rise(
+    values: Sequence[float],
+    index: int,
+    metric_name: str,
+    config: EgConfig,
+) -> Tuple[float, float, float, float, float]:
+    """Positive rise across the window minute and short lookahead (idx..idx+2).
+
+    Returns ``(pos_rel, pos_fz, baseline_median, peak_value, abs_delta)``.
+    Downweights rises that remain far below the D_tr NORMAL median when norm stats exist.
+    """
+    best_rel = 0.0
+    best_fz = 0.0
+    best_med = 0.0
+    best_val = 0.0
+    best_delta = 0.0
+    stats = config.metric_stats(metric_name) or {}
+    floor = float(stats.get("scale_floor") or 0.0)
+    med_norm = stats.get("med_val")
+    for step in (index, index + 1, index + 2):
+        if step < 1 or step >= len(values):
+            continue
+        baseline = values[:index] if index >= 1 else values[:step]
+        if not baseline:
+            continue
+        med = float(statistics.median(baseline))
+        stdev = float(statistics.pstdev(baseline)) if len(baseline) >= 2 else 0.0
+        val = float(values[step])
+        delta = val - med
+        if delta <= 0.0:
+            continue
+        denom = abs(med) if abs(med) > 1e-6 else max(floor, 1e-6)
+        rel = delta / denom
+        divisor = max(stdev, floor) if floor > 0 else max(stdev, 1e-6)
+        fz = delta / divisor
+        if med_norm is not None and val < float(med_norm) * 0.5:
+            fz *= 0.25
+            rel *= 0.25
+        if fz > best_fz or (fz == best_fz and rel > best_rel):
+            best_fz = fz
+            best_rel = max(best_rel, rel)
+            best_med = med
+            best_val = val
+            best_delta = delta
+        elif rel > best_rel:
+            best_rel = rel
+    return best_rel, best_fz, best_med, best_val, best_delta
+
+
+def extract_trace_topology(record: Mapping[str, Any]) -> Dict[str, Any]:
+    """Lightweight trace topology: ``callee_of`` cross-pod gaps and ``on_lat_path``."""
+    spans = parse_spans(record)
+    by_id: Dict[str, Span] = {span.span_id: span for span in spans}
+    children: Dict[str, List[Span]] = {}
+    for span in spans:
+        if span.parent_id in by_id:
+            children.setdefault(span.parent_id, []).append(span)
+
+    roots = [span for span in spans if span.parent_id not in by_id]
+    max_root_dur = max((span.duration_ms for span in roots), default=0.0)
+
+    on_lat_path_pods: List[str] = []
+    on_lat_path_svcs: set = set()
+    bottleneck_leaf_pod = ""
+    bottleneck_leaf_self_ms = 0.0
+    bottleneck_leaf_row = ""
+    if roots:
+        cur: Optional[Span] = max(roots, key=lambda item: item.duration_ms)
+        seen: set = set()
+        while cur is not None and cur.span_id not in seen:
+            seen.add(cur.span_id)
+            if cur.pod not in on_lat_path_pods:
+                on_lat_path_pods.append(cur.pod)
+            on_lat_path_svcs.add(canonical_service(cur.pod))
+            kids = children.get(cur.span_id, [])
+            self_ms = max(0.0, cur.duration_ms - sum(child.duration_ms for child in kids))
+            if self_ms >= bottleneck_leaf_self_ms:
+                bottleneck_leaf_self_ms = self_ms
+                bottleneck_leaf_pod = cur.pod
+                bottleneck_leaf_row = cur.label
+            if not kids:
+                break
+            cur = max(kids, key=lambda item: item.duration_ms)
+
+    pod_self_ms: Dict[str, float] = {}
+    pod_err_spans: Dict[str, int] = {}
+    pod_callee_gap_ms: Dict[str, float] = {}
+    max_cross_gap_ms = 0.0
+    max_cross_gap_caller = ""
+    max_cross_gap_callee = ""
+    max_cross_gap_row = ""
+    max_cross_edge_dur_ms = 0.0
+    total_err_spans = 0
+
+    for span in spans:
+        kids = children.get(span.span_id, [])
+        sum_kids = sum(child.duration_ms for child in kids)
+        self_ms = max(0.0, span.duration_ms - sum_kids)
+        if self_ms > pod_self_ms.get(span.pod, 0.0):
+            pod_self_ms[span.pod] = self_ms
+        status_norm = span.status.strip().upper()
+        if status_norm not in ("OK", "0", "200", "302", "UNSET", "NONE", ""):
+            pod_err_spans[span.pod] = pod_err_spans.get(span.pod, 0) + 1
+            total_err_spans += 1
+        remote_kids = [child for child in kids if child.pod != span.pod]
+        if remote_kids:
+            gap = max(0.0, span.duration_ms - sum_kids)
+            if gap > max_cross_gap_ms:
+                slowest_child = max(remote_kids, key=lambda child: child.duration_ms)
+                max_cross_gap_ms = gap
+                max_cross_gap_caller = span.pod
+                max_cross_gap_callee = slowest_child.pod
+                max_cross_gap_row = span.label
+            for child in remote_kids:
+                if gap > pod_callee_gap_ms.get(child.pod, 0.0):
+                    pod_callee_gap_ms[child.pod] = gap
+                if child.duration_ms > max_cross_edge_dur_ms:
+                    max_cross_edge_dur_ms = child.duration_ms
+
+    return {
+        "on_lat_path_pods": on_lat_path_pods,
+        "on_lat_path_svcs": sorted(on_lat_path_svcs),
+        "max_root_dur_ms": float(max_root_dur),
+        "bottleneck_leaf_pod": bottleneck_leaf_pod,
+        "bottleneck_leaf_self_ms": float(bottleneck_leaf_self_ms),
+        "bottleneck_leaf_row": bottleneck_leaf_row,
+        "max_cross_gap_ms": float(max_cross_gap_ms),
+        "max_cross_gap_caller": max_cross_gap_caller,
+        "max_cross_gap_callee": max_cross_gap_callee,
+        "max_cross_gap_row": max_cross_gap_row,
+        "max_cross_edge_dur_ms": float(max_cross_edge_dur_ms),
+        "total_err_spans": int(total_err_spans),
+        "pod_self_ms": pod_self_ms,
+        "pod_err_spans": pod_err_spans,
+        "pod_callee_gap_ms": pod_callee_gap_ms,
+    }
+
+
+def extract_p1_evidence(
+    record: Mapping[str, Any],
+    config: EgConfig,
+) -> Tuple[Dict[str, float], Dict[str, Any]]:
+    """Extract P1 same-entity multi-signal features and attributed entity summaries.
+
+    Returns ``(p1_features, p1_entities)``. All evidence IDs recorded in ``p1_entities``
+    come directly from the parsed metrics/spans/logs of the record.
+    """
+    if getattr(config, "dataset", "aiops2022") == "aiops2021":
+        return _extract_p1_evidence_aiops2021(record, config)
+    topo = extract_trace_topology(record)
+    on_path_pods = set(topo["on_lat_path_pods"])
+    on_path_svcs = set(topo["on_lat_path_svcs"])
+
+    pod_err_logs: Dict[str, int] = {}
+    for _, pod, severity, _ in parse_logs(record):
+        if severity in ERROR_SEVERITIES:
+            pod_err_logs[pod] = pod_err_logs.get(pod, 0) + 1
+
+    entities: Dict[str, Dict[str, Any]] = {}
+
+    def _slot(entity_key: str) -> Dict[str, Any]:
+        slot = entities.get(entity_key)
+        if slot is None:
+            slot = {
+                "cpu_fz": 0.0,
+                "cpu_rel": 0.0,
+                "cpu_id": "",
+                "cpu_metric": "",
+                "cpu_med": 0.0,
+                "cpu_val": 0.0,
+                "mem_fz": 0.0,
+                "mem_rel": 0.0,
+                "mem_id": "",
+                "mem_metric": "",
+                "mem_med": 0.0,
+                "mem_val": 0.0,
+                "mem_usage_fz": 0.0,
+                "disk_fz": 0.0,
+                "disk_rel": 0.0,
+                "disk_id": "",
+                "disk_metric": "",
+                "disk_med": 0.0,
+                "disk_val": 0.0,
+                "disk_sub_hits": 0.0,
+                "lat_fz": 0.0,
+                "lat_id": "",
+                "edge_lat_fz": 0.0,
+                "edge_lat_rel": 0.0,
+                "edge_lat_id": "",
+                "on_lat_path": 0.0,
+                "self_ms": 0.0,
+                "callee_gap_ms": 0.0,
+                "err_spans": 0.0,
+                "err_logs": 0.0,
+            }
+            entities[entity_key] = slot
+        return slot
+
+    edge_lat_fz_max = 0.0
+    edge_lat_rel_max = 0.0
+    edge_lat_callee = ""
+    edge_lat_id = ""
+    net_err_fz_max = 0.0
+    net_err_rel_max = 0.0
+    net_err_entity = ""
+    net_err_id = ""
+    net_lat_fz_max = 0.0
+    net_lat_entity = ""
+    net_lat_id = ""
+    retrans_fz_max = 0.0
+
+    for item in parse_metric_series(record):
+        index = window_minute_index(record, item.timestamps)
+        if index is None or index >= len(item.values):
+            continue
+        pos_rel, pos_fz, med, peak, _ = _signed_positive_rise(
+            item.values, index, item.name, config
+        )
+        edge_id = item.edge_id()
+        if "->" in edge_id:
+            parts = edge_id.split("->")
+            callee = canonical_entity(parts[1]) if len(parts) == 2 else canonical_entity(item.entity)
+            if P1_NET_ERR_RE.search(item.name):
+                if pos_fz > net_err_fz_max:
+                    net_err_fz_max = pos_fz
+                    net_err_entity = callee
+                    net_err_id = item.metric_id
+                if pos_rel > net_err_rel_max:
+                    net_err_rel_max = pos_rel
+            if P1_NET_LAT_RE.search(item.name):
+                if pos_fz > edge_lat_fz_max:
+                    edge_lat_fz_max = pos_fz
+                    edge_lat_callee = callee
+                    edge_lat_id = item.metric_id
+                if pos_rel > edge_lat_rel_max:
+                    edge_lat_rel_max = pos_rel
+                slot = _slot(callee)
+                if pos_fz > slot["edge_lat_fz"]:
+                    slot["edge_lat_fz"] = pos_fz
+                    slot["edge_lat_id"] = item.metric_id
+                if pos_rel > slot["edge_lat_rel"]:
+                    slot["edge_lat_rel"] = pos_rel
+            continue
+
+        e_key = canonical_entity(item.entity)
+        if not e_key:
+            continue
+        slot = _slot(e_key)
+        if P1_CPU_RE.search(item.name):
+            if pos_fz > slot["cpu_fz"]:
+                slot["cpu_fz"] = pos_fz
+                slot["cpu_id"] = item.metric_id
+                slot["cpu_metric"] = item.name
+                slot["cpu_med"] = med
+                slot["cpu_val"] = peak
+            if pos_rel > slot["cpu_rel"]:
+                slot["cpu_rel"] = pos_rel
+        elif P1_MEM_PRIMARY_RE.search(item.name):
+            if pos_fz > slot["mem_fz"]:
+                slot["mem_fz"] = pos_fz
+                slot["mem_id"] = item.metric_id
+                slot["mem_metric"] = item.name
+                slot["mem_med"] = med
+                slot["mem_val"] = peak
+            if pos_rel > slot["mem_rel"]:
+                slot["mem_rel"] = pos_rel
+        elif P1_MEM_USAGE_RE.search(item.name):
+            if pos_fz > slot["mem_usage_fz"]:
+                slot["mem_usage_fz"] = pos_fz
+        elif P1_DISK_RE.search(item.name):
+            if pos_fz > slot["disk_fz"]:
+                slot["disk_fz"] = pos_fz
+                slot["disk_id"] = item.metric_id
+                slot["disk_metric"] = item.name
+                slot["disk_med"] = med
+                slot["disk_val"] = peak
+            if pos_rel > slot["disk_rel"]:
+                slot["disk_rel"] = pos_rel
+            if pos_rel >= 1.0 or pos_fz >= 5.0:
+                slot["disk_sub_hits"] += 1.0
+        elif P1_NET_ERR_RE.search(item.name):
+            if pos_fz > net_err_fz_max:
+                net_err_fz_max = pos_fz
+                net_err_entity = e_key
+                net_err_id = item.metric_id
+            if pos_rel > net_err_rel_max:
+                net_err_rel_max = pos_rel
+        elif P1_NET_LAT_RE.search(item.name):
+            if pos_fz > net_lat_fz_max:
+                net_lat_fz_max = pos_fz
+                net_lat_entity = e_key
+                net_lat_id = item.metric_id
+            if pos_fz > slot["lat_fz"]:
+                slot["lat_fz"] = pos_fz
+                slot["lat_id"] = item.metric_id
+        elif P1_NET_RETRANS_RE.search(item.name):
+            if pos_fz > retrans_fz_max:
+                retrans_fz_max = pos_fz
+
+    for e_key, slot in entities.items():
+        svc = canonical_service(e_key)
+        slot["on_lat_path"] = 1.0 if (e_key in on_path_pods or svc in on_path_svcs) else 0.0
+        slot["self_ms"] = float(topo["pod_self_ms"].get(e_key, 0.0))
+        slot["callee_gap_ms"] = float(topo["pod_callee_gap_ms"].get(e_key, 0.0))
+        slot["err_spans"] = float(topo["pod_err_spans"].get(e_key, 0))
+        slot["err_logs"] = float(pod_err_logs.get(e_key, 0))
+
+    def _best(key: str) -> Tuple[float, str, Dict[str, Any]]:
+        best_val = 0.0
+        best_ent = ""
+        best_slot: Dict[str, Any] = {}
+        for e_key, slot in entities.items():
+            val = float(slot.get(key, 0.0))
+            if val > best_val:
+                best_val = val
+                best_ent = e_key
+                best_slot = slot
+        return best_val, best_ent, best_slot
+
+    cpu_fz_max, cpu_ent, cpu_slot = _best("cpu_fz")
+    cpu_rel_max, _, _ = _best("cpu_rel")
+    mem_fz_max, mem_ent, mem_slot = _best("mem_fz")
+    mem_rel_max, _, _ = _best("mem_rel")
+    mem_usage_fz_max, _, _ = _best("mem_usage_fz")
+    disk_fz_max, disk_ent, disk_slot = _best("disk_fz")
+    disk_rel_max, _, _ = _best("disk_rel")
+    disk_hits_max, _, _ = _best("disk_sub_hits")
+
+    onpath_cpu_fz = max(
+        (float(s["cpu_fz"]) for s in entities.values() if float(s["on_lat_path"]) > 0.5),
+        default=0.0,
+    )
+    onpath_cpu_rel = max(
+        (float(s["cpu_rel"]) for s in entities.values() if float(s["on_lat_path"]) > 0.5),
+        default=0.0,
+    )
+    onpath_mem_fz = max(
+        (float(s["mem_fz"]) for s in entities.values() if float(s["on_lat_path"]) > 0.5),
+        default=0.0,
+    )
+
+    same_ent_cpu_pure = max(
+        (float(s["cpu_fz"]) / (1.0 + float(s["mem_fz"]) + float(s["disk_fz"])) for s in entities.values()),
+        default=0.0,
+    )
+    same_ent_mem_pure = max(
+        (float(s["mem_fz"]) / (1.0 + float(s["cpu_fz"]) + float(s["disk_fz"])) for s in entities.values()),
+        default=0.0,
+    )
+    same_ent_disk_pure = max(
+        (float(s["disk_fz"]) / (1.0 + float(s["cpu_fz"]) + float(s["mem_fz"])) for s in entities.values()),
+        default=0.0,
+    )
+
+    max_cross_gap_ms = float(topo["max_cross_gap_ms"])
+    callee_gap_quiet = max_cross_gap_ms / (1.0 + math.log1p(cpu_fz_max) + math.log1p(disk_fz_max))
+
+    p1_features: Dict[str, float] = {
+        "p1_cpu_pos_fz": float(cpu_fz_max),
+        "p1_cpu_pos_rel": float(cpu_rel_max),
+        "p1_cpu_on_lat_path_fz": float(onpath_cpu_fz),
+        "p1_cpu_on_lat_path_rel": float(onpath_cpu_rel),
+        "p1_cpu_pure_fz": float(same_ent_cpu_pure),
+        "p1_cpu_over_mem": float(math.log1p(cpu_fz_max) - math.log1p(mem_fz_max)),
+        "p1_cpu_over_disk": float(math.log1p(cpu_fz_max) - math.log1p(disk_fz_max)),
+        "p1_mem_pos_fz": float(mem_fz_max),
+        "p1_mem_pos_rel": float(mem_rel_max),
+        "p1_mem_usage_fz": float(mem_usage_fz_max),
+        "p1_mem_on_lat_path_fz": float(onpath_mem_fz),
+        "p1_mem_pure_fz": float(same_ent_mem_pure),
+        "p1_mem_over_cpu": float(math.log1p(mem_fz_max) - math.log1p(cpu_fz_max)),
+        "p1_mem_over_disk": float(math.log1p(mem_fz_max) - math.log1p(disk_fz_max)),
+        "p1_disk_pos_fz": float(disk_fz_max),
+        "p1_disk_pos_rel": float(disk_rel_max),
+        "p1_disk_sub_hits": float(disk_hits_max),
+        "p1_disk_pure_fz": float(same_ent_disk_pure),
+        "p1_disk_over_cpu": float(math.log1p(disk_fz_max) - math.log1p(cpu_fz_max)),
+        "p1_disk_over_mem": float(math.log1p(disk_fz_max) - math.log1p(mem_fz_max)),
+        "p1_topo_callee_gap_ms": max_cross_gap_ms,
+        "p1_topo_callee_gap_quiet": float(callee_gap_quiet),
+        "p1_topo_root_dur_ms": float(topo["max_root_dur_ms"]),
+        "p1_topo_leaf_self_ms": float(topo["bottleneck_leaf_self_ms"]),
+        "p1_topo_edge_dur_ms": float(topo["max_cross_edge_dur_ms"]),
+        "p1_net_edge_lat_fz": float(edge_lat_fz_max),
+        "p1_net_edge_lat_rel": float(edge_lat_rel_max),
+        "p1_net_err_fz": float(net_err_fz_max),
+        "p1_net_err_rel": float(net_err_rel_max),
+        "p1_net_lat_fz": float(net_lat_fz_max),
+        "p1_net_retrans_fz": float(retrans_fz_max),
+        "p1_total_err_spans": float(topo["total_err_spans"]),
+    }
+
+    net_entity = (
+        net_err_entity
+        or topo["max_cross_gap_callee"]
+        or edge_lat_callee
+        or net_lat_entity
+    )
+    net_evidence_id = (
+        net_err_id
+        or topo["max_cross_gap_row"]
+        or edge_lat_id
+        or net_lat_id
+    )
+    p1_entities: Dict[str, Any] = {
+        "CPU": {
+            "entity": cpu_ent,
+            "evidence_id": str(cpu_slot.get("cpu_id") or ""),
+            "metric": str(cpu_slot.get("cpu_metric") or ""),
+            "pos_fz": round(float(cpu_fz_max), 2),
+            "pos_rel": round(float(cpu_slot.get("cpu_rel", 0.0)), 3),
+            "med": round(float(cpu_slot.get("cpu_med", 0.0)), 4),
+            "val": round(float(cpu_slot.get("cpu_val", 0.0)), 4),
+            "on_lat_path": bool(float(cpu_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "MEMORY": {
+            "entity": mem_ent,
+            "evidence_id": str(mem_slot.get("mem_id") or ""),
+            "metric": str(mem_slot.get("mem_metric") or ""),
+            "pos_fz": round(float(mem_fz_max), 2),
+            "pos_rel": round(float(mem_slot.get("mem_rel", 0.0)), 3),
+            "med": round(float(mem_slot.get("mem_med", 0.0)), 4),
+            "val": round(float(mem_slot.get("mem_val", 0.0)), 4),
+            "on_lat_path": bool(float(mem_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "DISK": {
+            "entity": disk_ent,
+            "evidence_id": str(disk_slot.get("disk_id") or ""),
+            "metric": str(disk_slot.get("disk_metric") or ""),
+            "pos_fz": round(float(disk_fz_max), 2),
+            "pos_rel": round(float(disk_slot.get("disk_rel", 0.0)), 3),
+            "med": round(float(disk_slot.get("disk_med", 0.0)), 4),
+            "val": round(float(disk_slot.get("disk_val", 0.0)), 4),
+            "sub_hits": int(disk_slot.get("disk_sub_hits", 0.0)),
+        },
+        "NETWORK": {
+            "entity": net_entity,
+            "evidence_id": str(net_evidence_id),
+            "callee_gap_ms": round(max_cross_gap_ms, 2),
+            "callee_gap_edge": (
+                f"{topo['max_cross_gap_caller']}->{topo['max_cross_gap_callee']}"
+                if topo["max_cross_gap_caller"] and topo["max_cross_gap_callee"]
+                else ""
+            ),
+            "callee_gap_row": str(topo["max_cross_gap_row"] or ""),
+            "edge_lat_fz": round(float(edge_lat_fz_max), 2),
+            "edge_lat_id": str(edge_lat_id),
+            "net_err_fz": round(float(net_err_fz_max), 2),
+            "net_err_id": str(net_err_id),
+        },
+        "topology": {
+            "on_lat_path_pods": topo["on_lat_path_pods"][:6],
+            "max_root_dur_ms": round(float(topo["max_root_dur_ms"]), 2),
+            "bottleneck_leaf_pod": topo["bottleneck_leaf_pod"],
+            "bottleneck_leaf_self_ms": round(float(topo["bottleneck_leaf_self_ms"]), 2),
+            "bottleneck_leaf_row": str(topo["bottleneck_leaf_row"] or ""),
+        },
+    }
+    return p1_features, p1_entities
+
+
+# --------------------------------------------------------------------------- #
+# AIOps 2021 directional level-vs-normal & 5-class (including JVM) P1 extractor
+# --------------------------------------------------------------------------- #
+
+AIOPS2021_CPU_RE = re.compile(r"(?<!JVM_)CPUCpuUtil|(?<!JVM_)CPULoad|CPUUserTime|CPUSysTime|CPUWio", re.I)
+AIOPS2021_MEM_FREE_RE = re.compile(r"MEMFreeMem|MEMAvailable", re.I)
+AIOPS2021_MEM_USED_RE = re.compile(r"MEMUsed|MEMUtil|MEMSwap", re.I)
+AIOPS2021_JVM_HEAP_RE = re.compile(
+    r"JVM_.*HeapMemory|HeapMemoryUsed|HeapMemoryUsage|OldGen|Survivor|Eden|PermGen|Metaspace", re.I
+)
+AIOPS2021_JVM_CPU_RE = re.compile(r"JVM_CPULoad|JVM_.*ThreadCount", re.I)
+AIOPS2021_DISK_IO_RE = re.compile(
+    r"DSKPercentBusy|DSKReadWrite|DSKRead\(|DSKWrite\(|DSKWTps|DSKRTps|LOCALDISK", re.I
+)
+AIOPS2021_DISK_FS_RE = re.compile(r"FSAvailable|FSInode|FILESYSTEM", re.I)
+AIOPS2021_NET_BW_RE = re.compile(r"NETBandwidthUtil|NETKBTotal|NETPacket|NETWORK", re.I)
+AIOPS2021_NET_ERR_RE = re.compile(r"RequestErrorCount|ErrorCount|NETDrop|NETErr", re.I)
+AIOPS2021_LAT_RE = re.compile(r"MeanResponseTime|ResponseTime|Latency", re.I)
+AIOPS2021_REQ_RE = re.compile(r"RequestCount", re.I)
+
+
+def _aiops2021_family_patterns(patterns: Sequence[str]) -> Tuple[re.Pattern, int]:
+    """Map P0 pattern tuple to AIOps2021 regex and anomaly direction (+1 rise, -1 drop)."""
+    joined = " ".join(patterns)
+    if "cpu" in joined.lower():
+        return AIOPS2021_CPU_RE, +1
+    if "mem" in joined.lower():
+        return re.compile(r"MEMFreeMem|MEMAvailable|MEMUsed|MEMUtil|MEMSwap", re.I), -1
+    if "disk" in joined.lower() or "await" in joined.lower():
+        return re.compile(r"DSKPercentBusy|DSKReadWrite|DSKRead\(|DSKWrite\(|FSAvailable|FSInode|LOCALDISK|FILESYSTEM", re.I), +1
+    if "latency" in joined.lower() or "duration" in joined.lower():
+        return AIOPS2021_LAT_RE, +1
+    return re.compile("|".join(patterns), re.I), +1
+
+
+def _aiops2021_series_deviation(
+    item: MetricSeries,
+    config: EgConfig,
+    direction: int,
+) -> Tuple[float, float, float, float, float]:
+    """Return ``(dir_level_z, abs_level_z, dir_rel, normal_med, extreme_val)``."""
+    vs = [float(v) for v in item.values]
+    if not vs:
+        return 0.0, 0.0, 0.0, 0.0, 0.0
+    stats = config.metric_stats(item.name) or {}
+    med_n = float(stats["med_val"]) if stats.get("med_val") is not None else float(vs[0])
+    floor = float(stats.get("scale_floor") or 0.0)
+    if floor <= 0.0:
+        floor = max(abs(med_n) * 0.05, 1e-6)
+    ext_val = max(vs) if direction > 0 else min(vs)
+    dir_z = ((ext_val - med_n) * direction) / floor
+    abs_z = max(abs(v - med_n) for v in vs) / floor
+    denom = abs(med_n) if abs(med_n) > 1e-6 else floor
+    dir_rel = ((ext_val - med_n) * direction) / denom
+    return (
+        min(max(dir_z, -500.0), 500.0),
+        min(abs_z, 500.0),
+        max(-50.0, min(50.0, dir_rel)),
+        med_n,
+        ext_val,
+    )
+
+
+def _best_metric_deviation_aiops2021(
+    record: Mapping[str, Any],
+    config: EgConfig,
+    patterns: Sequence[str],
+) -> FamilyDeviation:
+    pat, default_dir = _aiops2021_family_patterns(patterns)
+    best = FamilyDeviation()
+    for item in parse_metric_series(record, dataset="aiops2021"):
+        if not pat.search(item.name):
+            continue
+        direction = (
+            -1
+            if (AIOPS2021_MEM_FREE_RE.search(item.name) or AIOPS2021_DISK_FS_RE.search(item.name))
+            else default_dir
+        )
+        dir_z, abs_z, dir_rel, med_n, ext_val = _aiops2021_series_deviation(item, config, direction)
+        stats = config.metric_stats(item.name)
+        candidate = FamilyDeviation(
+            z=max(dir_z, 0.0),
+            relative=dir_rel,
+            series=item,
+            entity=item.entity,
+            index=len(item.values) - 1,
+            value=ext_val,
+            baseline=med_n,
+            floored_z=max(dir_z, 0.0),
+            above_normal_median=(dir_z > 0.0),
+            normal_med_val=(float(stats["med_val"]) if stats and stats.get("med_val") is not None else None),
+            normal_p90_val=(float(stats["p90_val"]) if stats and stats.get("p90_val") is not None else None),
+            scale_floor=(float(stats["scale_floor"]) if stats and stats.get("scale_floor") is not None else None),
+            level_gate_admitted=True,
+        )
+        if not best.present() or candidate.floored_z > best.floored_z:
+            best = candidate
+    return best
+
+
+def _extract_p1_evidence_aiops2021(
+    record: Mapping[str, Any],
+    config: EgConfig,
+) -> Tuple[Dict[str, float], Dict[str, Any]]:
+    """Entity-level directional level-vs-normal & within-window P1 features for AIOps 2021."""
+    topo = extract_trace_topology(record)
+    on_path_svcs = set(topo["on_lat_path_pods"]) | set(topo["on_lat_path_svcs"])
+
+    log_cnt = log_gc = log_err_kw = log_5xx = 0
+    gc_entity = ""
+    gc_id = ""
+    svc_gc_logs: Dict[str, int] = {}
+    for line in (record.get("logs") or "").split("\n"):
+        m = LOG_LINE_AIOPS2021.search(line)
+        if not m:
+            continue
+        log_cnt += 1
+        lid = m.group(1)
+        svc = m.group("pod").strip()
+        lname = m.group("lname").strip().lower()
+        msg = m.group("msg")
+        if "gc" in lname:
+            log_gc += 1
+            svc_gc_logs[svc] = svc_gc_logs.get(svc, 0) + 1
+            if not gc_id:
+                gc_id = lid
+                gc_entity = svc
+        if AIOPS2021_GC_ERR_RE.search(msg):
+            log_err_kw += 1
+        if AIOPS2021_STATUS_ERR_RE.search(msg):
+            log_5xx += 1
+
+    entities: Dict[str, Dict[str, Any]] = {}
+
+    def _slot(e_key: str) -> Dict[str, Any]:
+        slot = entities.get(e_key)
+        if slot is None:
+            slot = {
+                "cpu_fz": 0.0, "cpu_rel": 0.0, "cpu_wrel": 0.0, "cpu_id": "", "cpu_metric": "", "cpu_med": 0.0, "cpu_val": 0.0,
+                "mem_fz": 0.0, "mem_rel": 0.0, "mem_wrel": 0.0, "mem_id": "", "mem_metric": "", "mem_med": 0.0, "mem_val": 0.0,
+                "disk_fz": 0.0, "disk_rel": 0.0, "disk_wrel": 0.0, "disk_id": "", "disk_metric": "", "disk_med": 0.0, "disk_val": 0.0, "disk_sub_hits": 0.0,
+                "disk_fs_fz": 0.0,
+                "net_fz": 0.0, "net_rel": 0.0, "net_wrel": 0.0, "net_id": "", "net_metric": "", "net_med": 0.0, "net_val": 0.0,
+                "net_err_fz": 0.0, "lat_fz": 0.0, "req_fz": 0.0,
+                "jvm_heap_fz": 0.0, "jvm_cpu_fz": 0.0, "jvm_fz": 0.0, "jvm_rel": 0.0, "jvm_wrel": 0.0, "jvm_id": "", "jvm_metric": "", "jvm_med": 0.0, "jvm_val": 0.0,
+                "on_lat_path": 0.0,
+            }
+            entities[e_key] = slot
+        return slot
+
+    def _update(slot: Dict[str, Any], prefix: str, item: MetricSeries, dir_z: float, dir_rel: float, w_rel: float, med_n: float, ext_val: float) -> None:
+        fz = max(dir_z, 0.0)
+        if fz > slot[f"{prefix}_fz"]:
+            slot[f"{prefix}_fz"] = fz
+            slot[f"{prefix}_id"] = item.metric_id
+            slot[f"{prefix}_metric"] = item.name
+            slot[f"{prefix}_med"] = med_n
+            slot[f"{prefix}_val"] = ext_val
+        if dir_rel > slot[f"{prefix}_rel"]:
+            slot[f"{prefix}_rel"] = dir_rel
+        if w_rel > slot[f"{prefix}_wrel"]:
+            slot[f"{prefix}_wrel"] = w_rel
+
+    for item in parse_metric_series(record, dataset="aiops2021"):
+        e_key = canonical_entity(item.entity) or "unknown"
+        slot = _slot(e_key)
+        vs = [float(v) for v in item.values]
+        if not vs:
+            continue
+        if AIOPS2021_JVM_HEAP_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, +1)
+            wr = (vs[-1] - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            slot["jvm_heap_fz"] = max(slot["jvm_heap_fz"], max(dz, 0.0))
+            _update(slot, "jvm", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+        elif AIOPS2021_JVM_CPU_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, +1)
+            wr = (vs[-1] - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            slot["jvm_cpu_fz"] = max(slot["jvm_cpu_fz"], max(dz, 0.0))
+            _update(slot, "jvm", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+        elif AIOPS2021_CPU_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, +1)
+            wr = (vs[-1] - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "cpu", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+        elif AIOPS2021_MEM_FREE_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, -1)
+            wr = (vs[0] - vs[-1]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "mem", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+        elif AIOPS2021_MEM_USED_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, +1)
+            wr = (vs[-1] - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "mem", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+        elif AIOPS2021_DISK_IO_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, +1)
+            wr = (vs[-1] - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "disk", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+            if dz >= 3.0 or dr >= 0.5:
+                slot["disk_sub_hits"] += 1.0
+        elif AIOPS2021_DISK_FS_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, -1)
+            wr = (vs[0] - vs[-1]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            slot["disk_fs_fz"] = max(slot["disk_fs_fz"], max(dz, 0.0))
+            _update(slot, "disk", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+            if dz >= 3.0 or dr >= 0.2:
+                slot["disk_sub_hits"] += 1.0
+        elif AIOPS2021_NET_BW_RE.search(item.name):
+            dz, _, dr, mn, ev = _aiops2021_series_deviation(item, config, +1)
+            wr = (vs[-1] - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "net", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev)
+        elif AIOPS2021_NET_ERR_RE.search(item.name):
+            dz, _, _, _, _ = _aiops2021_series_deviation(item, config, +1)
+            slot["net_err_fz"] = max(slot["net_err_fz"], max(dz, 0.0))
+        elif AIOPS2021_LAT_RE.search(item.name):
+            dz, _, _, _, _ = _aiops2021_series_deviation(item, config, +1)
+            slot["lat_fz"] = max(slot["lat_fz"], max(dz, 0.0))
+        elif AIOPS2021_REQ_RE.search(item.name):
+            dz, _, _, _, _ = _aiops2021_series_deviation(item, config, -1)
+            slot["req_fz"] = max(slot["req_fz"], max(dz, 0.0))
+
+    for e_key, slot in entities.items():
+        slot["on_lat_path"] = 1.0 if (e_key in on_path_svcs or canonical_service(e_key) in on_path_svcs) else 0.0
+
+    def _best(key: str) -> Tuple[float, str, Dict[str, Any]]:
+        bv, be, bs = 0.0, "", {}
+        for ek, sl in entities.items():
+            v = float(sl.get(key, 0.0))
+            if v > bv:
+                bv, be, bs = v, ek, sl
+        return bv, be, bs
+
+    cpu_fz, cpu_ent, cpu_slot = _best("cpu_fz")
+    cpu_rel, _, _ = _best("cpu_rel")
+    cpu_wrel, _, _ = _best("cpu_wrel")
+    mem_fz, mem_ent, mem_slot = _best("mem_fz")
+    mem_rel, _, _ = _best("mem_rel")
+    mem_wrel, _, _ = _best("mem_wrel")
+    disk_fz, disk_ent, disk_slot = _best("disk_fz")
+    disk_rel, _, _ = _best("disk_rel")
+    disk_wrel, _, _ = _best("disk_wrel")
+    disk_fs_fz, _, _ = _best("disk_fs_fz")
+    disk_hits, _, _ = _best("disk_sub_hits")
+    net_fz, net_ent, net_slot = _best("net_fz")
+    net_rel, _, _ = _best("net_rel")
+    net_wrel, _, _ = _best("net_wrel")
+    net_err_fz, _, _ = _best("net_err_fz")
+    lat_fz, _, _ = _best("lat_fz")
+    req_fz, _, _ = _best("req_fz")
+    jvm_fz, jvm_ent, jvm_slot = _best("jvm_fz")
+    jvm_heap_fz, _, _ = _best("jvm_heap_fz")
+    jvm_cpu_fz, _, _ = _best("jvm_cpu_fz")
+    jvm_rel, _, _ = _best("jvm_rel")
+    jvm_wrel, _, _ = _best("jvm_wrel")
+
+    spans = parse_spans(record)
+    durs = sorted(float(s.duration_ms) for s in spans)
+    trace_p95 = durs[int(0.95 * (len(durs) - 1))] if durs else 0.0
+    trace_max = durs[-1] if durs else 0.0
+
+    cpu_pure = max((float(s["cpu_fz"]) / (1.0 + float(s["mem_fz"]) + float(s["disk_fz"]) + float(s["jvm_fz"])) for s in entities.values()), default=0.0)
+    mem_pure = max((float(s["mem_fz"]) / (1.0 + float(s["cpu_fz"]) + float(s["disk_fz"]) + float(s["jvm_fz"])) for s in entities.values()), default=0.0)
+    disk_pure = max((float(s["disk_fz"]) / (1.0 + float(s["cpu_fz"]) + float(s["mem_fz"]) + float(s["jvm_fz"])) for s in entities.values()), default=0.0)
+    jvm_pure = max((float(s["jvm_fz"]) / (1.0 + float(s["cpu_fz"]) + float(s["mem_fz"]) + float(s["disk_fz"])) for s in entities.values()), default=0.0)
+
+    max_cross_gap_ms = float(topo["max_cross_gap_ms"])
+    callee_gap_quiet = max_cross_gap_ms / (1.0 + math.log1p(cpu_fz) + math.log1p(disk_fz))
+
+    p1_features: Dict[str, float] = {
+        "p1_cpu_pos_fz": float(cpu_fz),
+        "p1_cpu_pos_rel": float(cpu_rel),
+        "p1_cpu_wrel": float(cpu_wrel),
+        "p1_cpu_pure_fz": float(cpu_pure),
+        "p1_cpu_over_mem": float(math.log1p(cpu_fz) - math.log1p(mem_fz)),
+        "p1_cpu_over_disk": float(math.log1p(cpu_fz) - math.log1p(disk_fz)),
+        "p1_cpu_over_jvm": float(math.log1p(cpu_fz) - math.log1p(jvm_fz)),
+        "p1_mem_pos_fz": float(mem_fz),
+        "p1_mem_pos_rel": float(mem_rel),
+        "p1_mem_wrel": float(mem_wrel),
+        "p1_mem_pure_fz": float(mem_pure),
+        "p1_mem_over_cpu": float(math.log1p(mem_fz) - math.log1p(cpu_fz)),
+        "p1_mem_over_disk": float(math.log1p(mem_fz) - math.log1p(disk_fz)),
+        "p1_mem_over_jvm": float(math.log1p(mem_fz) - math.log1p(jvm_fz)),
+        "p1_disk_pos_fz": float(disk_fz),
+        "p1_disk_pos_rel": float(disk_rel),
+        "p1_disk_wrel": float(disk_wrel),
+        "p1_disk_fs_fz": float(disk_fs_fz),
+        "p1_disk_sub_hits": float(disk_hits),
+        "p1_disk_pure_fz": float(disk_pure),
+        "p1_disk_over_cpu": float(math.log1p(disk_fz) - math.log1p(cpu_fz)),
+        "p1_disk_over_mem": float(math.log1p(disk_fz) - math.log1p(mem_fz)),
+        "p1_jvm_pos_fz": float(jvm_fz),
+        "p1_jvm_heap_fz": float(jvm_heap_fz),
+        "p1_jvm_cpu_fz": float(jvm_cpu_fz),
+        "p1_jvm_pos_rel": float(jvm_rel),
+        "p1_jvm_wrel": float(jvm_wrel),
+        "p1_jvm_pure_fz": float(jvm_pure),
+        "p1_jvm_over_cpu": float(math.log1p(jvm_fz) - math.log1p(cpu_fz)),
+        "p1_jvm_over_mem": float(math.log1p(jvm_fz) - math.log1p(mem_fz)),
+        "p1_log_cnt": float(log_cnt),
+        "p1_log_gc_cnt": float(log_gc),
+        "p1_log_err_kw_cnt": float(log_err_kw),
+        "p1_log_5xx_cnt": float(log_5xx),
+        "p1_net_bw_fz": float(net_fz),
+        "p1_net_bw_rel": float(net_rel),
+        "p1_net_bw_wrel": float(net_wrel),
+        "p1_net_err_fz": float(net_err_fz),
+        "p1_net_lat_fz": float(lat_fz),
+        "p1_net_req_drop_fz": float(req_fz),
+        "p1_topo_callee_gap_ms": max_cross_gap_ms,
+        "p1_topo_callee_gap_quiet": float(callee_gap_quiet),
+        "p1_topo_root_dur_ms": float(topo["max_root_dur_ms"]),
+        "p1_topo_leaf_self_ms": float(topo["bottleneck_leaf_self_ms"]),
+        "p1_topo_edge_dur_ms": float(topo["max_cross_edge_dur_ms"]),
+        "p1_trace_p95_dur_ms": float(trace_p95),
+        "p1_trace_max_dur_ms": float(trace_max),
+        "p1_trace_span_cnt": float(len(spans)),
+    }
+
+    p1_entities: Dict[str, Any] = {
+        "CPU": {
+            "entity": cpu_ent,
+            "evidence_id": str(cpu_slot.get("cpu_id") or ""),
+            "metric": str(cpu_slot.get("cpu_metric") or ""),
+            "pos_fz": round(float(cpu_fz), 2),
+            "pos_rel": round(float(cpu_slot.get("cpu_rel", 0.0)), 3),
+            "med": round(float(cpu_slot.get("cpu_med", 0.0)), 4),
+            "val": round(float(cpu_slot.get("cpu_val", 0.0)), 4),
+            "on_lat_path": bool(float(cpu_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "MEMORY": {
+            "entity": mem_ent,
+            "evidence_id": str(mem_slot.get("mem_id") or ""),
+            "metric": str(mem_slot.get("mem_metric") or ""),
+            "pos_fz": round(float(mem_fz), 2),
+            "pos_rel": round(float(mem_slot.get("mem_rel", 0.0)), 3),
+            "med": round(float(mem_slot.get("mem_med", 0.0)), 4),
+            "val": round(float(mem_slot.get("mem_val", 0.0)), 4),
+            "on_lat_path": bool(float(mem_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "DISK": {
+            "entity": disk_ent,
+            "evidence_id": str(disk_slot.get("disk_id") or ""),
+            "metric": str(disk_slot.get("disk_metric") or ""),
+            "pos_fz": round(float(disk_fz), 2),
+            "pos_rel": round(float(disk_slot.get("disk_rel", 0.0)), 3),
+            "med": round(float(disk_slot.get("disk_med", 0.0)), 4),
+            "val": round(float(disk_slot.get("disk_val", 0.0)), 4),
+            "sub_hits": int(disk_slot.get("disk_sub_hits", 0.0)),
+        },
+        "JVM": {
+            "entity": jvm_ent or gc_entity,
+            "evidence_id": str(jvm_slot.get("jvm_id") or gc_id),
+            "metric": str(jvm_slot.get("jvm_metric") or ("gc_log" if gc_id else "")),
+            "pos_fz": round(float(jvm_fz), 2),
+            "pos_rel": round(float(jvm_slot.get("jvm_rel", 0.0)), 3),
+            "med": round(float(jvm_slot.get("jvm_med", 0.0)), 4),
+            "val": round(float(jvm_slot.get("jvm_val", 0.0)), 4),
+            "gc_logs": int(log_gc),
+            "on_lat_path": bool(float(jvm_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "NETWORK": {
+            "entity": net_ent or topo["max_cross_gap_callee"],
+            "evidence_id": str(net_slot.get("net_id") or topo["max_cross_gap_row"] or ""),
+            "callee_gap_ms": round(max_cross_gap_ms, 2),
+            "callee_gap_edge": (
+                f"{topo['max_cross_gap_caller']}->{topo['max_cross_gap_callee']}"
+                if topo["max_cross_gap_caller"] and topo["max_cross_gap_callee"]
+                else ""
+            ),
+            "callee_gap_row": str(topo["max_cross_gap_row"] or ""),
+            "edge_lat_fz": round(float(net_fz), 2),
+            "edge_lat_id": str(net_slot.get("net_id") or ""),
+            "net_err_fz": round(float(net_err_fz), 2),
+            "net_err_id": "",
+        },
+        "topology": {
+            "on_lat_path_pods": topo["on_lat_path_pods"][:6],
+            "max_root_dur_ms": round(float(topo["max_root_dur_ms"]), 2),
+            "bottleneck_leaf_pod": topo["bottleneck_leaf_pod"],
+            "bottleneck_leaf_self_ms": round(float(topo["bottleneck_leaf_self_ms"]), 2),
+            "bottleneck_leaf_row": str(topo["bottleneck_leaf_row"] or ""),
+        },
+    }
+    return p1_features, p1_entities

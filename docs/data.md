@@ -79,15 +79,19 @@ results/lib/r0/
 ├── run_meta.json            profile / git sha / 库 hash / test_eval_calls / w
 ├── split_manifest.json      sample_id / date / type / split / rollout / normal_weight
 ├── split_check.md           20 条硬门
-├── eg.jsonl                 sig（15 维）+ digest 源，1800 行
-├── signal_report.{json,md}  两阶段信号效用
+├── metric_norm_stats.json   每个 metric_name 的 D_tr NORMAL med_val / p90_val / scale_floor
+├── eg.jsonl                 sig（15 维）+ digest 源 + lookahead 行，1800 行；行上的 split 字段全是 train
+├── signal_report.{json,md}  两阶段信号效用，按 split_manifest 过滤后只含 D_tr 1440 行
 ├── typed_rollouts.jsonl     步骤模态标注
-├── library_it0.json         R1 库（G + S1–S5）
+├── library_it0.json         初始库：G + H_NORM/H_CPU/H_MEM/H_NET/H_DISK（`--init-mode hypothesis`）
+├── library_stats.json       构建记录：`init_mode`、计划文本、渲染 token 与告警
 ├── library_it1.json         R2 库（+ A1 与常驻 S0），含 applicability_pred 与覆盖字段
 ├── coverage_{probe,val}.jsonl   CoverageRecord 逐格记录
+├── coverage_{probe,val}_null.jsonl  步骤重排零模型（`--stage null-cover`，与真矩阵同样本同形态）
 ├── coverage_{probe,val}.npz     S[m,x] 矩阵视图（NaN = 无记录）
 ├── library_diagnostics_val.json 覆盖统计 + PRUNE 顺序
-├── router.json              heads + guard + τ + 维度名
+├── router.json              heads + guard + τ + 维度名 + route_target / target_by_strategy
+├── router_fold{0,1}.json    crossfit 路由：在另一折上拟合，路由本折（阶段 4 --crossfit 用）
 ├── rules.json / rules_audit.md   normal_guard + applicability(m) 与审计
 ├── r0_choice.json           冻结的 best-single
 ├── ablation.json            五组四元组（含 n_val_rows 与 R0）
@@ -99,11 +103,11 @@ results/lib/r0/
 ├── archive/ablation_digest-lite-1/  B2 重跑前的消融与 Gate A 快照
 ├── subset_ceiling_analysis.json  缩小库规模的上界分析
 ├── eg_test.jsonl           测试集 EG（阶段 9 首次构建后缓存）
-├── blind_rollouts.jsonl    S4 盲解逐次输出（含 ad_correct / valid / errors）
+├── blind_rollouts.jsonl    S4 盲解逐次输出（含 prompt / ad_correct / valid / errors）
 ├── rollouts.jsonl          每轮 ADD 素材（π_r，T=1.0）
-├── sft_train.jsonl         每样本一条目标：input / output / select_primary / source
+├── sft_train.jsonl         每样本一条目标：input / output / select_primary / source；input 是部署形态（无标签块、无 forced 预填）
 ├── sft_train_messages_text.jsonl  SFT 输入（占位符已填）
-├── sft_stats.json          来源、分支、产量线与 select 分布
+├── sft_stats.json          来源、分支、产量线、select 分布与 input_mode
 ├── eval_data/aiops2022_lib_{split}_{mode}[_{variant}]_{hash8}.jsonl  库版评测集
 ├── preds_{val,test}_{forced,self}[_{variant}].jsonl / metrics_{val,test}_{mode}[_{variant}].json
 ├── preds_probe_self.jsonl / metrics_probe_self.json        T1 阈值选择集
@@ -117,6 +121,8 @@ results/lib/r0/
 │                           P1 necessary/discriminative 规则与 D_val 审计
 ├── baseline_1440/          同预算 self_disc 对照：train_1440、aiops2022_baseline_val_360、
 │                           aiops2022_baseline_test_972、preds_{val,test}、metrics_{val,test}
+├── baseline_1440_digest/   I8 对照：同数据同预算，prompt 多一个 digest-lite-4 块
+│                           baseline_stats.json 记 with_digest / digest_version
 ├── report.md / gate_b.md / gate_b_verdict.json
 └── checks/v*.md              算法级验收
 ```
@@ -127,7 +133,13 @@ results/lib/r0/
 
 **`sample_id` 的定义**：现有划分没有 id 字段，取 `hash(window_start, traces)`。`window_start` 在 1800 行里有 1 个重复，渲染出的 trace 块把那一对分开，因此拼接后唯一。
 
-**`split_manifest.json` 里的 `normal_weight`**：由 `D_test` 实测标签算一次（`857/115 = 7.452174`），全流程只有这一个 `w`。
+**`eg.jsonl` 的行内容**：`signature`（15 维）、`dimension_names`、`signals`（每信号的 `value` / `extras` / `entity` / `metric_name` / `evidence_ids` / `digest_line`）、`lookahead_line` 与 `lookahead_series_id`。`extras` 在拟合了 `metric_norm_stats.json` 时额外带 `floored_z`、`above_normal_median`、`level_gate_admitted`、`normal_med_val`、`normal_p90_val`、`scale_floor`。`source`（原始证据）不序列化，所以 lookahead 必须在建 `eg.jsonl` 时算好写进行里。
+
+**`eg.jsonl` 的 `split` 字段不可信**：它由 1800 行训练池构建，每行都写 `split: train`，其中 360 行属于 `D_val`。凡是读 `eg.jsonl` 的统计都要先过 `load_eg_split(eg, manifest)` 或 `tag_splits(graphs, manifest)`，再只保留 `split == "train"` 的行；`signal_report.json` 的 `split_scope` 记录所用 manifest、剔除数与 D_val 交集（必须为 0）。V1 的 `signal_report_no_val_leak` / `signal_report_matches_d_tr` 检查这一点。
+
+**`metrics_*.json` 的 `illegal_types`**：`pred_type` 不在 `{CPU, MEMORY, NETWORK, DISK, None}` 的行数与分布，schema `{"count", "rate", "on_anomaly_count", "by_label"}`。评测器侧同义字段是 `result.json:illegal_type_count` / `illegal_type_counts`。它不改变四元组与 4 类 ATI 分母（IMP-018）。
+
+**`split_manifest.json` 里的 `normal_weight`**：由 `D_test` 实测标签算一次（`857/115 = 7.452174`），全流程只有这一个 `w_test`。被评集合的权重是 `w_split = w_test × n_pos_split / n_neg_split`，`metrics_*.json` 的 `effective_normal_weight` 记的就是它（`D_val` 5.961739、`D_test` 1.0）。`metrics_*.json` 的 `primary` 是按 `w_split` 加权的四元组，`unweighted` 是不加权对照，`precision` 随主口径，`normal_fpr = FP/(FP+TN)`。
 
 ---
 

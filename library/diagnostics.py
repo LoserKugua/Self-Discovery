@@ -28,51 +28,54 @@ if str(REPO_ROOT) not in sys.path:
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 
 
-def _pred(sample_id: str, value: float, gt: Tuple[bool, Optional[str]]) -> Any:
-    from library.metrics import SamplePrediction
-
-    is_anomaly, gt_type = gt
-    if value >= 1.0:
-        return SamplePrediction(sample_id, True, gt_type, is_anomaly, gt_type)
-    if value >= 0.5:
-        return SamplePrediction(sample_id, True, "__WRONG__", is_anomaly, gt_type)
-    return SamplePrediction(sample_id, False, None, is_anomaly, gt_type)
-
-
 def routed_preds(
     strategy_ids: Sequence[str],
     sample_ids: Sequence[str],
-    scores: Mapping[Tuple[str, str], float],
-    gt: Mapping[str, Tuple[bool, Optional[str]]],
+    table: Any,
     probabilities: Mapping[str, Mapping[str, float]],
 ) -> List[Any]:
-    """Route each sample to the argmax head inside ``strategy_ids`` and read the table."""
+    """Route each sample to the argmax head inside ``strategy_ids`` and read that cell.
+
+    The cell's own ``pred_is_anomaly`` / ``pred_type`` is used. The composite score is a
+    coverage key ("did this entry answer correctly"), and inverting it back into a
+    prediction labels every correctly-solved NORMAL window as a false positive.
+    """
+    from library.router import _prediction_from_cell
+
     preds = []
     for sample_id in sample_ids:
         best = max(
             strategy_ids,
             key=lambda m: probabilities.get(m, {}).get(sample_id, 0.0),
         )
-        preds.append(_pred(sample_id, scores.get((sample_id, best)) or 0.0, gt[sample_id]))
+        preds.append(_prediction_from_cell(sample_id, best, table))
     return preds
 
 
 def compute_coverage_stats(
     library: Any,
-    scores: Mapping[Tuple[str, str], float],
-    gt: Mapping[str, Tuple[bool, Optional[str]]],
+    table: Any,
     probabilities: Mapping[str, Mapping[str, float]],
     sample_ids: Sequence[str],
     records: Optional[Sequence[Any]] = None,
+    normal_weight: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Fill every coverage field on every entry, in place, and return a summary."""
-    from library.coverage import exclusive_type_coverage
-    from library.metrics import compute
+    """Fill every coverage field on every entry, in place, and return a summary.
 
+    ``normal_weight`` is ``w_test``; the routed quad that the summary reports is the
+    primary (deployment-prior) one, with the unweighted value beside it.
+    """
+    from library.coverage import exclusive_type_coverage
+    from library.metrics import compute, effective_normal_weight
+
+    scores = table.scores
+    gt = table.gt
     strategy_ids = [s.strategy_id for s in library.strategies]
-    baseline = compute(
-        routed_preds(strategy_ids, sample_ids, scores, gt, probabilities)
-    )
+    routed = routed_preds(strategy_ids, sample_ids, table, probabilities)
+    weighted = normal_weight is not None
+    weight = effective_normal_weight(routed, normal_weight) if weighted else 1.0
+    baseline = compute(routed, weighted=weighted, normal_weight=weight)
+    baseline_unweighted = compute(routed)
 
     # how often each entry is the routed winner
     routed_count = {sid: 0 for sid in strategy_ids}
@@ -82,7 +85,16 @@ def compute_coverage_stats(
         )
         routed_count[winner] += 1
 
-    summary: Dict[str, Any] = {"routed_quad": baseline.to_dict(), "entries": {}}
+    summary: Dict[str, Any] = {
+        "routed_quad": baseline.to_dict(),
+        "routed_quad_unweighted": baseline_unweighted.to_dict(),
+        "convention": (
+            "primary (NORMAL rows scaled to the D_test class prior)"
+            if weighted
+            else "unweighted (no w given)"
+        ),
+        "entries": {},
+    }
     for strategy in library.strategies:
         sid = strategy.strategy_id
         solved = [
@@ -105,7 +117,11 @@ def compute_coverage_stats(
         )
         remaining = [m for m in strategy_ids if m != sid]
         without = (
-            compute(routed_preds(remaining, sample_ids, scores, gt, probabilities))
+            compute(
+                routed_preds(remaining, sample_ids, table, probabilities),
+                weighted=weighted,
+                normal_weight=weight,
+            )
             if remaining
             else None
         )
@@ -187,8 +203,9 @@ def main() -> int:
     args = parser.parse_args()
 
     from library.coverage import build_matrix, load_coverage
+    from library.metrics import resolve_normal_weight
     from library.router import Router
-    from library.router_fit import load_scores
+    from library.router_fit import load_cell_table
     from library.strategy import Library
 
     run_dir = pathlib.Path(args.run_dir)
@@ -196,9 +213,11 @@ def main() -> int:
     router = Router.load(run_dir / "router.json")
     # Diagnostics read D_val on purpose: the numbers describe the library, and no fitting
     # happens here. ``for_fitting=False`` is the explicit acknowledgement of that.
-    scores, _, gt = load_scores(
+    table = load_cell_table(
         run_dir / f"coverage_{args.split}.jsonl", for_fitting=(args.split == "probe")
     )
+    scores = table.scores
+    w_test = resolve_normal_weight(run_dir / "split_manifest.json")
     sample_ids = sorted({s for (s, _) in scores})
     records = load_coverage(
         run_dir / f"coverage_{args.split}.jsonl", allow_val=(args.split == "val")
@@ -223,7 +242,7 @@ def main() -> int:
             probabilities[sid][sample_id] = probs.get(sid, 0.0)
 
     summary = compute_coverage_stats(
-        library, scores, gt, probabilities, sample_ids, records
+        library, table, probabilities, sample_ids, records, normal_weight=w_test
     )
     prune = truncation_candidates(library, summary)
     payload = {

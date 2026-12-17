@@ -51,6 +51,23 @@ ABLATION_GROUPS = ("A", "B", "C", "D", "E")
 LIBRARY_POSITIONS = ("user", "system")
 
 EVIDENCE_MARKER = "### Input Evidence"
+UNFILLED_PLACEHOLDERS: Tuple[str, ...] = (
+    "{window_block}",
+    "{trace_text}",
+    "{metric_text}",
+    "{log_text}",
+    "{digest_block}",
+    "{library_block}",
+    "{label_block}",
+    "{select_rules_block}",
+    "{forced_block}",
+)
+
+
+def find_unfilled_placeholders(text: str) -> List[str]:
+    """Return any template placeholder tokens that survived rendering."""
+    value = str(text or "")
+    return [token for token in UNFILLED_PLACEHOLDERS if token in value]
 
 
 @dataclass
@@ -68,6 +85,10 @@ class PromptSpec:
     template_hash: str = ""
     library_position: str = "user"
     library_top_k: int = 0
+    # Hash of the *rendered* digest of this sample. ``digest_version`` alone does not
+    # identify the text: a code change under the same version name (the level gate in
+    # IMP-017) silently reuses cells measured on the old prompt otherwise.
+    digest_hash: str = ""
 
     def key_fields(self) -> Dict[str, Any]:
         return {
@@ -77,6 +98,7 @@ class PromptSpec:
             "strategy_id": self.strategy_id,
             "fallback_id": self.fallback_id,
             "digest_version": self.digest_version,
+            "digest_hash": self.digest_hash,
             "library_hash": self.library_hash,
             "library_version": self.library_version,
             "template_hash": self.template_hash,
@@ -86,8 +108,17 @@ class PromptSpec:
 
 
 def template_hash() -> str:
-    """Hash of the templates, so editing one invalidates the coverage cache."""
-    payload = LIB_INPUT + LIB_RATIONALE + LIB_EMPTY_LIBRARY
+    """Hash of the templates, so editing any slot or instruction invalidates caches."""
+    from helper.prompt import LIB_OUTPUT_FORMAT, LIB_SELECT_RULES
+
+    payload = (
+        LIB_INPUT
+        + LIB_RATIONALE
+        + LIB_EMPTY_LIBRARY
+        + LIB_SELECT_RULES
+        + LIB_OUTPUT_FORMAT
+        + LIB_FORCED_PREFILL
+    )
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:16]
 
 
@@ -164,6 +195,13 @@ def build_prompt(
         )
     else:
         raise ValueError(f"block_order must be one of {BLOCK_ORDERS}, got {spec.block_order!r}")
+    leftover = find_unfilled_placeholders(body)
+    if leftover:
+        raise AssertionError(f"rendered prompt kept unfilled placeholders: {leftover}")
+    if body.count(EVIDENCE_MARKER) != 1:
+        raise AssertionError(
+            f"rendered prompt must contain {EVIDENCE_MARKER!r} once, found {body.count(EVIDENCE_MARKER)}"
+        )
     return body
 
 
@@ -242,11 +280,22 @@ def _fill_slots(
     library_block: str,
     digest_block: str,
     label_block: str,
+    has_strategy_block: bool = True,
+    forced_block: str = "",
 ) -> str:
+    # The [Select] instructions are part of the library slot, not of the task: rendering
+    # them for a group that carries no strategy told the model to write a [Select] line
+    # with no candidate, and 17 of 18 guard rows were then rejected as malformed.
+    from helper.prompt import LIB_SELECT_RULES
+
     text = template
     text = text.replace("{digest_block}", _digest_block(digest_block))
     text = text.replace("{library_block}", library_block.strip())
     text = text.replace("{label_block}", label_block.strip())
+    text = text.replace(
+        "{select_rules_block}", LIB_SELECT_RULES.strip() if has_strategy_block else ""
+    )
+    text = text.replace("{forced_block}", forced_block.strip())
     return _collapse_blank_runs(text)
 
 
@@ -264,6 +313,15 @@ def _digest_block(digest_block: str) -> str:
     if body.startswith("###"):
         return body
     return f"{DIGEST_HEADING}\n{body}"
+
+
+def digest_block_text(digest_block: str) -> str:
+    """The exact text the ``{digest_block}`` slot receives.
+
+    The I8 control (``self_disc + digest``) inserts a digest into a prompt that was
+    authored without one, so it has to use the same rendering the library prompts use.
+    """
+    return _digest_block(digest_block)
 
 
 def _collapse_blank_runs(text: str) -> str:
@@ -286,23 +344,27 @@ def _order_eval(
     fallback_id: str,
     has_strategy_block: bool = True,
 ) -> str:
-    """Deployment order: task + guidance, digest, library, then evidence."""
-    head = _fill_slots(task, library_block, digest_block, label_block)
-    # The task template already ends with the output-format section; the evidence block
-    # is appended last so the long machine-rendered text never separates the request
-    # from the instructions.
-    text = f"{head}\n\n{_fill_slots(EVIDENCE_MARKER + chr(10) + evidence, '', '', '')}"
-    # A forced-selection prefill only makes sense when a strategy block is actually
-    # present. Emitting it for the group that carries no strategy told the model "you are
-    # forced to use S0" while S0's block was absent -- an uncontrolled difference that
-    # inflated the digest-only group and therefore H3.
+    """Deployment order: task + guidance, digest, library, instructions, then evidence."""
+    if select_mode not in SELECT_MODES:
+        raise ValueError(f"select_mode must be one of {SELECT_MODES}, got {select_mode!r}")
+    # A forced-selection directive only makes sense when a strategy block is actually
+    # present. Placing it in `{forced_block}` (before output format and evidence) keeps
+    # the directive inside the instruction block rather than dangling at the tail of 6k
+    # tokens of telemetry, which triggered `<class>A` + `<type>None` contradictions.
+    forced_block = ""
     if select_mode == "forced" and strategy_id and has_strategy_block:
-        text = text.rstrip() + "\n\n" + LIB_FORCED_PREFILL.format(
+        forced_block = LIB_FORCED_PREFILL.format(
             strategy_id=strategy_id, fallback_id=fallback_id or strategy_id
         )
-    elif select_mode not in SELECT_MODES:
-        raise ValueError(f"select_mode must be one of {SELECT_MODES}, got {select_mode!r}")
-    return text
+    head = _fill_slots(
+        task,
+        library_block,
+        digest_block,
+        label_block,
+        has_strategy_block=has_strategy_block,
+        forced_block=forced_block,
+    )
+    return f"{head}\n\n{_fill_slots(EVIDENCE_MARKER + chr(10) + evidence, '', '', '', has_strategy_block=False)}"
 
 
 def _order_cover(
@@ -382,6 +444,7 @@ def strip_controlled_blocks(
     prompt: str,
     library_texts: Any,
     digest_text: str = "",
+    select_rules_text: str = "",
 ) -> str:
     """Remove every controlled block that could have been inserted.
 
@@ -402,9 +465,19 @@ def strip_controlled_blocks(
     text = prompt
     for block in candidates:
         text = text.replace(block.strip(), "")
-    # The forced-selection prefill belongs to the same controlled variable as the library
-    # block: it only exists when a strategy block does.
-    text = re.sub(r"\n*\[Select\] primary \S+ \(forced by the router\); fallback \S+\n*", "\n", text)
+    # The [Select] instructions are part of the library slot: a group that renders no
+    # candidate strategy must not be told to write a [Select] line. Stripping them from
+    # every group keeps the five-way comparison meaningful.
+    if select_rules_text:
+        text = text.replace(select_rules_text.strip(), "")
+    # The forced-selection directive belongs to the same controlled variable as the
+    # library block: it only exists when a strategy block does.
+    text = re.sub(
+        r"\n*(?:Forced strategy assignment:\s*)?\[Select\] primary \S+ \(forced by the router\); fallback \S+"
+        r"(?:\nYou must use strategy \S+, instantiate its steps in order with evidence IDs, and then output sections 1, 2, and 3\.)?\n*",
+        "\n\n",
+        text,
+    )
     if digest_text:
         text = text.replace(digest_text.strip(), "")
         if not digest_text.lstrip().startswith("###"):
@@ -424,9 +497,13 @@ def assert_controlled(
     Called from the smoke check; returns the comparison so the report can print it
     instead of asserting invisibly.
     """
+    from helper.prompt import LIB_SELECT_RULES
+
     blocks = [library_text, r0_text, empty_library_text]
     stripped = {
-        group: strip_controlled_blocks(prompt, blocks, digest_text)
+        group: strip_controlled_blocks(
+            prompt, blocks, digest_text, select_rules_text=LIB_SELECT_RULES
+        )
         for group, prompt in prompts.items()
     }
     reference = stripped.get("A", "")
@@ -450,15 +527,87 @@ def assert_controlled(
 # The library pipeline uses the 4-class set so its numbers stay comparable with the
 # 4-class historical baseline (F1 0.7188 / P 0.6525).
 ALLOWED_ANOMALY_TYPES: Tuple[str, ...] = ("CPU", "MEMORY", "NETWORK", "DISK")
+ALLOWED_ANOMALY_TYPES_BY_DATASET: Dict[str, Tuple[str, ...]] = {
+    "aiops2022": ("CPU", "MEMORY", "NETWORK", "DISK"),
+    "aiops2021": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM"),
+}
 SITUATION = "microservice"
 
 
-def assemble_guidance() -> str:
-    """K1 anomaly-type guidance, from the same specs the 4-class build uses."""
-    from helper.prompt import AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS
+def render_deploy_prompt(
+    record: Mapping[str, Any],
+    library: Any,
+    digest: str,
+    *,
+    select_mode: str = "self",
+    strategy_id: Optional[str] = None,
+    fallback_id: Optional[str] = None,
+    label_block: str = "",
+    library_block: Optional[str] = None,
+    library_position: str = "user",
+    library_top_k: int = 0,
+    has_strategy_block: bool = True,
+    dataset: str = "aiops2022",
+) -> Tuple[str, str]:
+    """The deployment prompt, rendered in exactly one place.
+
+    Returns ``(system, user)``. ``self`` is the deployed form: the model writes the
+    ``[Select]`` line itself, so no prefill is appended and ``strategy_id`` does not
+    enter the prompt. ``forced`` appends the frozen route's entry and is only used for
+    target generation and the forced evaluation ablation.
+
+    The D_val/test evaluator and the SFT row builder both call this. That is what makes
+    a training input and a deployment prompt for the same window byte-identical by
+    construction, instead of two renderers that have to be kept in sync by hand.
+    """
+    if select_mode not in SELECT_MODES:
+        raise ValueError(
+            f"select_mode must be one of {SELECT_MODES}, got {select_mode!r}"
+        )
+    forced = select_mode == "forced"
+    spec = PromptSpec(
+        block_order="eval",
+        select_mode=select_mode,
+        strategy_id=(strategy_id or "") if forced else "",
+        fallback_id=(fallback_id or "") if forced else "",
+        template_hash=template_hash(),
+        library_hash=library.hash(),
+        library_version=library.version,
+        digest_version=library.digest_version,
+        library_position=library_position,
+        library_top_k=library_top_k,
+    )
+    block = library.render_budgeted()[0] if library_block is None else library_block
+    allowed = ALLOWED_ANOMALY_TYPES_BY_DATASET.get(
+        str(dataset or "aiops2022").lower(), ALLOWED_ANOMALY_TYPES
+    )
+    return build_chat_prompt(
+        record,
+        assemble_guidance(dataset=dataset),
+        allowed,
+        SITUATION,
+        spec,
+        library_block=block,
+        digest_block=digest,
+        label_block=label_block,
+        has_strategy_block=has_strategy_block,
+    )
+
+
+def assemble_guidance(dataset: str = "aiops2022") -> str:
+    """K1 anomaly-type guidance, matched to the active dataset's class specs."""
+    from helper.prompt import (
+        AIOPS2021_ANOMALY_TYPE_SPECS,
+        AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS,
+    )
     from helper.validate_context_evidence import build_anomaly_type_guidance
 
-    return build_anomaly_type_guidance(AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS)
+    specs = (
+        AIOPS2021_ANOMALY_TYPE_SPECS
+        if str(dataset or "aiops2022").lower() == "aiops2021"
+        else AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS
+    )
+    return build_anomaly_type_guidance(specs)
 
 
 def prompt_cache_key(

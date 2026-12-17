@@ -55,9 +55,17 @@ Gate A 通过后，同一脚本继续跑阶段 4–9。常用开关：
 | `FINAL_TEST=1` | 只有置 1 才跑阶段 9；只跑一次 |
 | `CASCADE_GATE=1` | 原 Gate A 失败后运行 E→D 级联 gate；通过才继续 L0.5。默认 0 |
 | `SKIP_PROBE_EVAL` / `SKIP_CALIB` | 跳过 D_probe 打分 / T1 阈值校准；默认都跑 |
+| `SKIP_BASELINE_DIGEST=1` | 跳过 I8 的 `baseline_1440 + digest` 对照；Gate B 的 `beats_baseline_with_digest` 会记 `not_run` |
 | `T1_STAGE1=1` | 拟合并应用证据层 stage-1 分类器（T1-B），默认 0 |
 | `PROMPT_ABLATION=1` | 跑 T2 的 `system`/`top2`/`top4` 三个单调用变体并汇总 |
 | `TWO_CALL=1` | 跑 T2 的 select-then-solve 两次调用 |
+| `INIT_MODE=hypothesis\|mined` | 阶段 2 的初始库来源，默认 `hypothesis`（固定正交计划，CPU 可跑） |
+| `USE_EXPLORE_IT1=1` | 阶段 2 之后插入 `library.explore`，产出含 `S0`/`A1` 的 `library_it1`（先测 it0 矩阵，产出 it1 后重测；旧格子复用缓存） |
+| `NULL_CONTROL=1` | 阶段 3 之后跑 `coverage_val_null`，并让 Gate A 要求 `H1_vs_null` |
+| `EVAL_SEEDS=a,b` | 阶段 6 的 `D_val` 评测跑多种子，量解码方差；额外种子写 `metrics_val_*_seed<b>.json`，每份 metrics 带 `seed_deltas`。测试集不接受多个种子（`run_split` 直接退出） |
+| `METRIC_NORMS=0` | 阶段 1 不拟合 `metric_norm_stats.json`，digest 与 `sig` 回到未加水平门的相对变化；默认 1 |
+| `CROSSFIT=0` | 阶段 3 不写 `router_fold{0,1}.json`，阶段 4 只用 D_tr \ D_probe（960 条）；默认 1，用满 1440 条 |
+| `FALLBACK_POLICY=reject` | 阶段 4 恢复「primary 失败而 fallback 解对就丢弃」的旧规则；默认 `gt_rationalize` |
 
 算法级验收按阶段接线：阶段 0.5 跑 V1/V2/V5，阶段 1 跑 V1，阶段 2 跑 V2，阶段 3 跑 V3+V5，阶段 4 跑 V4，阶段 5 跑 V5 复核，阶段 7/8 跑 V6。`SKIP_VALIDATION=1` 时必须在报告里说明。`check_lib_smoke.py` 会静态检查这条映射。
 
@@ -68,13 +76,24 @@ Gate A 不通过时脚本在判定后 `exit 0` 并打印原因，不进入训练
 ```bash
 python -m library.split --rollouts "<rollouts.jsonl>"
 python scripts/checks/check_split_manifest.py --markdown results/lib/r0/split_check.md
-python -m knowledge.eg_lite --split train --out results/lib/r0/eg.jsonl
-python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl --out results/lib/r0/signal_report.json
-python -m library.typing_lite
-python -m library.build_initial_library
+python -m knowledge.eg_lite --fit-norm-stats \
+    --manifest results/lib/r0/split_manifest.json --out results/lib/r0/metric_norm_stats.json
+python -m knowledge.eg_lite --split train --out results/lib/r0/eg.jsonl \
+    --norm-stats results/lib/r0/metric_norm_stats.json
+python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl \
+    --manifest results/lib/r0/split_manifest.json --out results/lib/r0/signal_report.json
+python scripts/checks/check_digest_scale.py --run-dir results/lib/r0 --split val --strict
+python -m library.build_initial_library --init-mode hypothesis --dry-run   # 只看计划，不写文件
+python -m library.build_initial_library --init-mode hypothesis             # 五条正交计划
+python -m library.typing_lite && \
+    python -m library.build_initial_library --init-mode mined              # 旧的 GVM 路径
 python -m library.coverage_runner --stage cover --split probe
 python -m library.coverage_runner --stage cover --split val
+python -m library.coverage_runner --stage null-cover --split val          # 步骤重排零模型
+python -m library.gate_a --require-null-control                           # 缺 null 对照即不放行
 python -m library.router_fit --library results/lib/r0/library_it1.json
+python -m library.router_fit --run-dir results/lib/r0 --crossfit   # 假设路由 + 两折 router
+python -m library.router_fit --run-dir results/lib/r0 --route-target coverage_ad  # 旧目标对照
 python -m library.explore --stage explore               # 缺口样本上的自拟计划
 python -m library.explore --stage add                   # ADD，必须另起进程
 python -m library.diagnostics --split val               # 覆盖统计 + coverage_*.npz
@@ -90,6 +109,15 @@ Gate A 之后的阶段可单独重跑：
 python -m library.build_sft_targets --stage blind   --run-dir results/lib/r0 --model-path LLMs/Qwen3.5-9B
 python -m library.build_sft_targets --stage targets --run-dir results/lib/r0 --model-path LLMs/Qwen3.5-9B
 
+# S4 只重建目标行：盲解与 GT 输出已有缓存，不加载模型
+python -m library.build_sft_targets --stage targets --run-dir results/lib/r0 --offline-cache
+python scripts/checks/lib_validation.py --stage v4 --run-dir results/lib/r0
+
+# S4 用满 D_tr 1440 条：[Select] 由另一折的 router_fold 给，样本外
+python -m library.build_sft_targets --stage blind   --run-dir results/lib/r0 --crossfit
+python -m library.build_sft_targets --stage targets --run-dir results/lib/r0 --crossfit \
+    --fallback-policy gt_rationalize
+
 # 库版评测集（文件名带 library_hash）
 python -m library.eval_final --build-only --split val  --mode both
 python -m library.eval_final --build-only --split test --mode self
@@ -98,6 +126,11 @@ python -m library.eval_final --build-only --split test --mode self
 python -m library.baseline_1440 --stage data
 python -m library.baseline_1440 --stage eval --split val  --model <baseline-merged>
 python -m library.baseline_1440 --stage eval --split test --model <baseline-merged>
+
+# I8：同数据同预算，只在 prompt 里多一个 digest-lite-4 块
+python -m library.baseline_1440 --stage data --with-digest --run-dir results/lib/r0 --profile 2gpu
+python -m library.baseline_1440 --stage eval --split val --run-dir results/lib/r0 \
+    --model <baseline-digest-merged>
 
 # D_val：forced 与 self 两份
 python -m library.eval_final --split val --mode both --model checkpoints/.../checkpoint-375-merged
@@ -155,8 +188,25 @@ python -m evaluation.collect_preds \
     --dataset results/lib/r0/eval_data/aiops2022_lib_val_self_<hash8>.jsonl \
     --exp lib_2gpu_val_self --split val --mode self
 
-# 只读诊断：per-type / per-date / 混淆矩阵
-python scripts/analysis/diagnose_lib_eval.py --preds results/lib/r0/preds_val_self.jsonl
+# 只读诊断：per-type / per-date / 混淆矩阵（按 w_split 加权，并印出不加权对照）
+python scripts/analysis/diagnose_lib_eval.py --preds results/lib/r0/preds_val_self.jsonl \
+    --split-manifest results/lib/r0/split_manifest.json
+
+# 口径复核：同一份 preds 的加权主口径与不加权对照
+python -m library.metrics --preds results/lib/r0/preds_val_self.jsonl \
+    --split-manifest results/lib/r0/split_manifest.json
+
+# 配对 bootstrap：delta 分布按主口径（w_test 来自 manifest）
+python -m library.bootstrap \
+    --old results/lib/r0/preds_val_forced.jsonl \
+    --new results/lib/r0/preds_val_self.jsonl \
+    --split-manifest results/lib/r0/split_manifest.json
+
+# 多种子 bootstrap：每次重采样同时抽窗口与种子，CI 含解码方差
+python -m library.bootstrap \
+    --old-seed-files "20261207=preds_val_forced_seed1.jsonl,20261208=preds_val_forced_seed2.jsonl" \
+    --new-seed-files "20261207=preds_val_self_seed1.jsonl,20261208=preds_val_self_seed2.jsonl" \
+    --split-manifest results/lib/r0/split_manifest.json
 
 # MODE=lib：优先读 dataset 目录，其次读 LIB_RUN_DIR
 MODE=lib LIB_RUN_DIR=results/lib/r0 SFT_DRY_RUN=1 \
@@ -399,7 +449,10 @@ checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_free/checkpoint-375-merged
 | `--batch-size` | 默认 128，也作为 `max_num_seqs` |
 | `--max-model-len` / `--max-tokens` | 覆盖 `config/llm_context_limits.yaml`；merged 模型走 `defaults` |
 | `--temperature` / `--max-rounds` | 格式不合法时升温重试，默认 6 轮后报错 |
+| `--seed` | 采样种子，默认 `20261207`，写进 `run_config.json` 与每条 `generated_answer.json` 记录 |
 | `--exp` | 输出目录名，不同实验必须区分 |
+
+`--temperature 0` 走贪婪解码：此时 `top_p` 固定 1.0、`top_k` 固定 -1，nucleus 与截断参数不参与。格式重试会把温度抬 `--rerun-temperature-step`（默认 0.05），被接受那条的温度与种子逐样本记在 `generated_answer.json` 的 `sampling_temperature` / `sampling_seed` 里；`run_config.json` 记的是启动参数。库版的 gate 评测从 profile 读 `eval.temperature`（0.0）、`eval.top_p`（1.0）、`eval.seed`（20261207），并在命令行显式传 `--seed`。
 
 **输入上限 = `max_model_len - max_tokens`**（默认 65536 − 16000 = 49536）。超了直接抛异常，不会静默截断。先量：
 
@@ -414,7 +467,7 @@ python scripts/checks/measure_prompt_tokens.py --dataset <tag> --source evidence
 | 文件 | 内容 |
 |---|---|
 | `result.json` | tp/fp/fn/tn、precision/recall/f1/accuracy、`anomaly_type_*`、`format_retry_*` |
-| `generated_answer.json` | 每题原始输出 + `attempt_count` + `num_tokens` |
+| `generated_answer.json` | 每题原始输出 + `attempt_count` + `num_tokens` + `sampling_temperature` + `sampling_seed` |
 | `run_config.json` | 本次运行完整参数 |
 | `run_<时间戳>.log` | 日志 + `[WRONG PREDICTIONS]` 错例 |
 

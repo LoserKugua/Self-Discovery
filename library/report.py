@@ -233,6 +233,73 @@ def signal_section(run_dir: pathlib.Path) -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
+def three_way_control(run_dir: pathlib.Path, profile: Any) -> Dict[str, Any]:
+    """D_val comparison that separates the digest from the library block (I8).
+
+    ``baseline_1440`` and ``baseline_1440_digest`` share the 1440 self_disc targets,
+    the budget and the evaluation shape; only the prompt carries the digest block. The
+    library row is the deployed ``self`` prediction, so the delta against
+    ``baseline_1440 + digest`` is the part the library itself contributes.
+    """
+    from library.bootstrap import paired_bootstrap
+    from library.metrics import evaluate, load_preds
+
+    manifest = _json(run_dir / "split_manifest.json", {}) or {}
+    weight = manifest.get("normal_weight")
+    paths = {
+        "baseline_1440": run_dir / "baseline_1440" / "preds_val.jsonl",
+        "baseline_1440 + digest": run_dir / "baseline_1440_digest" / "preds_val.jsonl",
+        "library (self)": run_dir / "preds_val_self.jsonl",
+    }
+    missing = [str(path) for path in paths.values() if not path.exists()]
+    if missing:
+        return {"missing": missing}
+    preds = {label: load_preds(path) for label, path in paths.items()}
+    rows = []
+    for label, items in preds.items():
+        report = evaluate(items, normal_weight=weight)
+        rows.append(
+            {
+                "label": label,
+                "primary": report.primary.to_dict(),
+                "precision": report.precision,
+                "normal_false_positives": report.normal_false_positives,
+                "n": report.n,
+            }
+        )
+    digest_names = {pred.sample_id for pred in preds["baseline_1440 + digest"]}
+    library_names = {pred.sample_id for pred in preds["library (self)"]}
+    if digest_names != library_names:
+        return {
+            "weight": weight,
+            "rows": rows,
+            "error": (
+                f"library preds cover {len(library_names)} samples, digest control "
+                f"covers {len(digest_names)}; paired bootstrap needs one sample set"
+            ),
+        }
+    boot = paired_bootstrap(
+        preds["baseline_1440 + digest"],
+        preds["library (self)"],
+        draws=1000,
+        target_neg_pos_ratio=weight,
+    )
+    delta = {
+        key: rows[2]["primary"][key] - rows[1]["primary"][key] for key in QUAD_KEYS
+    }
+    return {
+        "weight": weight,
+        "rows": rows,
+        "library_vs_digest": {
+            "delta": {key: round(value, 6) for key, value in delta.items()},
+            "p_delta_positive": boot.prob_gain(),
+            "ci95_low": {
+                key: boot.per_metric[key]["ci95_low"] for key in QUAD_KEYS
+            },
+        },
+    }
+
+
 def _check(
     name: str,
     status: str,
@@ -253,6 +320,7 @@ def gate_b_verdict(
     from library.metrics import compute
 
     checks: List[Dict[str, Any]] = []
+    three_way = three_way_control(run_dir, profile)
     cascade = _json(run_dir / "gate_a_cascade_verdict.json", {}) or {}
     gate_a_ok = bool(gate_a.get("gate_a_pass") or cascade.get("gate_a_cascade_pass"))
     checks.append(
@@ -421,7 +489,20 @@ def gate_b_verdict(
         if baseline_path.exists():
             from library.metrics import load_preds
 
-            base_quad = compute(load_preds(baseline_path))
+            manifest_weight = (manifest or {}).get("normal_weight")
+            if manifest_weight is not None:
+                from library.metrics import effective_normal_weight
+
+                baseline_preds = load_preds(baseline_path)
+                base_quad = compute(
+                    baseline_preds,
+                    weighted=True,
+                    normal_weight=effective_normal_weight(
+                        baseline_preds, manifest_weight
+                    ),
+                )
+            else:
+                base_quad = compute(load_preds(baseline_path))
             new_quad = test_metrics.get("primary") or {}
             delta = _delta(new_quad, base_quad.to_dict())
             bootstrap = _json(run_dir / "bootstrap_test.json", {}) or {}
@@ -459,6 +540,44 @@ def gate_b_verdict(
                     "baseline_1440/preds_test.jsonl",
                 )
             )
+
+    # I8: the digest is a control, not part of the library. The library only adds
+    # information if it beats the same budget with the digest already in the prompt.
+    if not three_way.get("library_vs_digest"):
+        checks.append(
+            _check(
+                "beats_baseline_with_digest",
+                "not_run",
+                three_way.get("error")
+                or (
+                    "run `library.baseline_1440 --with-digest` and evaluate D_val "
+                    f"first; missing {three_way.get('missing')}"
+                ),
+                "baseline_1440_digest/preds_val.jsonl",
+            )
+        )
+    else:
+        comparison = three_way["library_vs_digest"]
+        delta = comparison["delta"]
+        probabilities = comparison["p_delta_positive"]
+        min_prob = float(profile.get("gates.min_prob_gain") or 0.8)
+        beats = (
+            delta.get("ad_f1", 0.0) > 0
+            and delta.get("ati_macro_f1", 0.0) > 0
+            and probabilities.get("ad_f1", 0.0) >= min_prob
+            and probabilities.get("ati_macro_f1", 0.0) >= min_prob
+        )
+        checks.append(
+            _check(
+                "beats_baseline_with_digest",
+                "pass" if beats else "fail",
+                f"delta_ad_f1={delta.get('ad_f1', 0.0):+.4f} "
+                f"delta_ati_macro_f1={delta.get('ati_macro_f1', 0.0):+.4f} "
+                f"P(delta>0)={probabilities.get('ad_f1')}/"
+                f"{probabilities.get('ati_macro_f1')}",
+                "baseline_1440_digest/preds_val.jsonl",
+            )
+        )
 
     controls = sorted((run_dir / "test_controls").glob("*.json"))
     checks.append(
@@ -508,6 +627,7 @@ def gate_b_verdict(
     return {
         "passed": passed,
         "checks": checks,
+        "three_way_control": three_way,
         "n_pass": sum(1 for item in checks if item["status"] == "pass"),
         "n_fail": sum(1 for item in checks if item["status"] == "fail"),
         "n_not_run": sum(1 for item in checks if item["status"] == "not_run"),
@@ -536,6 +656,30 @@ def _test_eval_calls(run_dir: pathlib.Path) -> int:
     meta = _json(run_dir / "run_meta.json", {}) or {}
     run = meta.get("run") or {}
     return int(run.get("test_eval_calls") or meta.get("test_eval_calls") or 0)
+
+
+def _unweighted_ad_f1(payload: Mapping[str, Any]) -> str:
+    """The historical convention, when the artifact still carries it."""
+    unweighted = (payload.get("unweighted") or {}).get("ad_f1")
+    if unweighted is None:
+        return "n/a"
+    return _pp(unweighted)
+
+
+def _illegal_type_cell(payload: Mapping[str, Any]) -> str:
+    """``count (LABEL:n, ...)`` for the out-of-set anomaly types of one run.
+
+    ``n/a`` when the artifact predates the counter: "not recorded" is not "zero".
+    """
+    illegal = payload.get("illegal_types")
+    if not isinstance(illegal, dict):
+        return "n/a"
+    count = int(illegal.get("count") or 0)
+    by_label = illegal.get("by_label") or {}
+    if not count:
+        return "0"
+    labels = ", ".join(f"{label}:{value}" for label, value in by_label.items())
+    return f"{count} ({labels})"
 
 
 def _quad_text(quad: Mapping[str, float]) -> str:
@@ -616,6 +760,13 @@ def render_report(
     lines.append(
         f"- normal weight `w`: `{manifest.get('normal_weight')}` "
         "(from D_test labels, the only w in the phase)"
+    )
+    lines.append(
+        "- metric convention: every quad below is the **primary** one -- NORMAL rows "
+        "scaled so the split matches D_test's class ratio "
+        "(`w_split = w_test × n_pos/n_neg`, 5.9617 on the 160:200 D_val, 1.0 on D_test). "
+        "The unweighted value is recorded beside it (`unweighted` in "
+        "`metrics_*.json`) for comparison with numbers published before the correction."
     )
     lines.append(f"- library: `{latest_library_path(run_dir)}`")
     lines.append(f"- final checkpoint: `{meta.get('final_checkpoint') or 'not recorded'}`")
@@ -783,8 +934,11 @@ def render_report(
     if not rounds:
         lines.append("`not_run`: no `metrics_val_{self,forced}.json` exists.")
     else:
-        lines.append("| round | mode | " + " | ".join(QUAD_KEYS) + " | precision | FP | select_agree |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append(
+            "| round | mode | " + " | ".join(QUAD_KEYS)
+            + " | ad_f1_unweighted | precision | FP | illegal_type | select_agree |"
+        )
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
         for round_artifact in rounds:
             for mode, payload in sorted(round_artifact.metrics.items()):
                 quad = payload.get("primary") or {}
@@ -792,9 +946,41 @@ def render_report(
                 lines.append(
                     f"| r{round_artifact.index} | {mode} | "
                     + " | ".join(_pp(quad.get(key)) for key in QUAD_KEYS)
-                    + f" | {payload.get('precision')} | "
-                    f"{payload.get('normal_false_positives')} | {agreement} |"
+                    + f" | {_unweighted_ad_f1(payload)} | "
+                    f"{payload.get('precision')} | "
+                    f"{payload.get('normal_false_positives')} | "
+                    f"{_illegal_type_cell(payload)} | {agreement} |"
                 )
+        lines.append("")
+    spread = next(
+        (
+            payload["seed_deltas"]
+            for artifact in rounds
+            for _, payload in sorted(artifact.metrics.items())
+            if (payload.get("seed_deltas") or {}).get("per_metric")
+        ),
+        None,
+    )
+    if spread:
+        lines.append("### Decoding variance (D_val)")
+        lines.append("")
+        lines.append(
+            f"- seeds: `{spread.get('seeds')}`; reference "
+            f"`{spread.get('reference_seed')}`. A reported gain must exceed "
+            "`max_abs_delta_vs_first`."
+        )
+        lines.append("| metric | per-seed value (pp) | range | max abs delta vs first |")
+        lines.append("|---|---|---|---|")
+        for key in QUAD_KEYS:
+            item = (spread.get("per_metric") or {}).get(key) or {}
+            values = "/".join(
+                f"{float(value) * 100:.2f}" for value in item.get("values") or []
+            )
+            lines.append(
+                f"| `{key}` | {values} "
+                f"| {float(item.get('range') or 0.0) * 100:.2f}pp "
+                f"| {float(item.get('max_abs_delta_vs_first') or 0.0) * 100:.2f}pp |"
+            )
         lines.append("")
     baseline_root = run_dir / "baseline_1440"
     baseline_val = _json(baseline_root / "metrics_val_self.json", {}) or {}
@@ -815,6 +1001,60 @@ def render_report(
                 + f" | {payload.get('precision')} | "
                 f"{payload.get('normal_false_positives')} |"
             )
+        lines.append("")
+    three_way = (gate_b or {}).get("three_way_control") or three_way_control(
+        run_dir, profile
+    )
+    if three_way.get("rows") and three_way.get("library_vs_digest"):
+        comparison = three_way["library_vs_digest"]
+        lines.append("")
+        lines.append("### Three-way control (D_val, weighted)")
+        lines.append("")
+        lines.append(
+            "Same 1440 self_disc targets and budget for the first two rows; only the "
+            "prompt carries the digest. The last row is the library's deployed `self` "
+            "prediction, so its delta against `baseline_1440 + digest` is the library's "
+            "own contribution."
+        )
+        lines.append("")
+        lines.append(
+            "| model | " + " | ".join(QUAD_KEYS)
+            + " | precision | FP | illegal_type | delta ad_f1 vs +digest | "
+            "delta ati_macro_f1 |"
+        )
+        lines.append("|---|---|---|---|---|---|---|---|---|---|")
+        digest_quad = next(
+            item["primary"]
+            for item in three_way["rows"]
+            if item["label"] == "baseline_1440 + digest"
+        )
+        for row in three_way["rows"]:
+            quad = row.get("primary") or {}
+            lines.append(
+                f"| {row['label']} | "
+                + " | ".join(_pp(quad.get(key)) for key in QUAD_KEYS)
+                + f" | {float(row.get('precision') or 0.0):.3f} | "
+                f"{row.get('normal_false_positives')} | "
+                f"{_illegal_type_cell(row)} | "
+                f"{(quad.get('ad_f1', 0.0) - digest_quad.get('ad_f1', 0.0)) * 100:+.2f}pp | "
+                f"{(quad.get('ati_macro_f1', 0.0) - digest_quad.get('ati_macro_f1', 0.0)) * 100:+.2f}pp |"
+            )
+        probabilities = comparison["p_delta_positive"]
+        lines.append("")
+        lines.append(
+            "Library vs `baseline_1440 + digest`: "
+            f"`delta_ad_f1={comparison['delta'].get('ad_f1', 0.0) * 100:+.2f}pp` "
+            f"`P(delta>0)={probabilities.get('ad_f1')}`; "
+            f"`delta_ati_macro_f1={comparison['delta'].get('ati_macro_f1', 0.0) * 100:+.2f}pp` "
+            f"`P(delta>0)={probabilities.get('ati_macro_f1')}`; "
+            f"CI low `{comparison['ci95_low'].get('ad_f1')}` / "
+            f"`{comparison['ci95_low'].get('ati_macro_f1')}`."
+        )
+        lines.append(
+            "The library adds information only when both deltas are positive and both "
+            "probabilities clear `gates.min_prob_gain`; otherwise the gate gap belongs "
+            "to the digest or to the data, not to the library."
+        )
         lines.append("")
     lines.append(
         "`forced` prefills the frozen route and is directly comparable to Gate A; "
@@ -1011,6 +1251,23 @@ def render_report(
     lines.append("## 8. Routing")
     lines.append("")
     if router:
+        lines.append(f"- route target: `{router.get('route_target') or 'coverage_ad'}`")
+        lines.append(
+            f"- fit scope: `{router.get('fit_scope') or 'D_probe'}`; "
+            f"crossfit: `{router.get('crossfit')}`"
+        )
+        lines.append(
+            f"- routed entries: `{router.get('routed_entries')}`; "
+            f"min OOF AUC: `{router.get('min_oof_auc')}`; "
+            f"degraded to R0: `{router.get('degraded_to_r0')}`"
+        )
+        if router.get("hypothesis"):
+            hypothesis = router["hypothesis"]
+            lines.append(f"- hypothesis class AUC: `{hypothesis.get('class_auc')}`")
+            lines.append(
+                f"- hypothesis admitted: `{hypothesis.get('admitted')}`; "
+                f"reasons: {hypothesis.get('reasons')}"
+            )
         lines.append(f"- OOF AUC: `{router.get('oof_auc')}`")
         lines.append(f"- OOF variance: `{router.get('oof_variance')}`")
         lines.append(f"- top-1 agreement: `{router.get('top1_agreement')}`")
@@ -1152,6 +1409,7 @@ def render_report(
         "coverage_probe.jsonl", "coverage_val.jsonl", "router.json", "rules.json",
         "rules_audit.json", "ablation.json", "gate_a_verdict.json", "evolve_log.jsonl",
         "sft_stats.json", "metrics_val_self.json", "metrics_val_forced.json",
+        "baseline_1440_digest/preds_val.jsonl", "baseline_1440_digest/metrics_val.json",
         "report.md", "gate_b_verdict.json", "test_metrics.json",
     ):
         lines.append(f"- `{name}`")
@@ -1233,6 +1491,17 @@ def selftest() -> int:
                         "ad_f1": 0.5, "ad_acc": 0.7, "ati_acc": 0.4, "ati_macro_f1": 0.4,
                     },
                     "select_agreement": {"rate": 0.8},
+                    "seed_deltas": {
+                        "seeds": [1, 2],
+                        "reference_seed": 1,
+                        "per_metric": {
+                            "ad_f1": {
+                                "values": [0.5, 0.52],
+                                "range": 0.02,
+                                "max_abs_delta_vs_first": 0.02,
+                            }
+                        },
+                    },
                 }
             )
             + "\n",
@@ -1263,6 +1532,9 @@ def selftest() -> int:
         text = (run_dir / "report.md").read_text(encoding="utf-8")
         assert "P0 verification boundary" in text
         assert "not_run" in text
+        # The seed spread is part of the report whenever the metrics carry it.
+        assert "Decoding variance (D_val)" in text
+        assert "2.00pp" in text
         assert gate_b["passed"] is False
         assert (run_dir / "gate_b.md").exists()
     print("library.report selftest: ok")

@@ -4,6 +4,10 @@ P0 lite 的两卡训练闭环已经跑完：S4 目标、库版 SFT、`baseline_1
 
 profile：`2gpu`（2 × RTX PRO 6000 96 GiB）。本轮 `results/lib/r0/` 与 `checkpoints/` 已清理；下面的路径是产物约定，数字保存在本文。Gate A 的原始判决仍是失败；训练入口用的是 E→D 级联 gate（见 [lib_p0_lite_gate_a.md](lib_p0_lite_gate_a.md) §10）。
 
+**口径说明**：本文的四元组是不加权口径。`library/metrics.py` 已改为按测试先验加权（`D_val` 的 `w_split=5.961739`，加权后库版 D_val `ad_f1` 从 71.93pp 降到 34.04pp），不加权值现在记在 `unweighted` 字段；按旧口径读本文数字会高估约一倍。重判口径见 [docs/improvements.md](../improvements.md) IMP-010。
+
+**解码口径**：本文的 D_val 与测试集数字是 `temperature 1.0`、每条采样一次的结果，种子间差未测（I9）。profile 与 `library.eval_final` 已改为 T=0 默认并支持 `--seeds`（IMP-012）；本文数字要按新解码重测后才能和新的 gate 判决并列。
+
 ---
 
 ## 1. 数据与目标
@@ -69,6 +73,8 @@ profile：`2gpu`（2 × RTX PRO 6000 96 GiB）。本轮 `results/lib/r0/` 与 `c
 | S4 趋势可解释 | not_run | 只有 1 轮 |
 | 验证边界声明 | pass | `report.md` §12 |
 
+这张表是旧口径的 12 项。当前代码新增第 13 项 `beats_baseline_with_digest`（I8）：D_val 上库版 `self` 对 `baseline_1440 + digest` 的加权 delta 与配对 bootstrap，两个 F1 的 delta 都为正且 `P(Δ>0) ≥ gates.min_prob_gain` 才通过；对照缺失记 `not_run`。对照数据与训练见 [../improvements.md](../improvements.md) IMP-014，三方表格由 `library.report` 渲染。
+
 ## 6. 误差分解
 
 逐样本对齐后：
@@ -96,13 +102,43 @@ per-type recall：
 
 库版在 MEMORY/NETWORK 上更高，在 CPU/DISK 上明显退化；NORMAL 误报在 D_val 和测试集都稳定在 55–58%，baseline 只有 6–8%。这不是测试集漂移，而是决策边界整体偏“异常”。forced D_val 也有 FP 64（self 116），说明库块本身在抬高误报，不只是 `[Select]` 没学会。
 
-## 7. 结论
+## 7. I8 三方对照（D_val，加权口径）
+
+本节是 S4 输入形态与解码修复（IMP-012、IMP-014）之后的重训，checkpoint 与 §2–§6 的归档轮不是同一批；本节数字是加权主口径（D_val `w_split=5.961739`），§2–§6 是不加权，不能混表比较。
+
+同一批 1440 条 self_disc 目标、同一预算（bs 1 × grad_accum 8 × 2 卡、3 epochs、max_length 32768）、同一贪婪解码（T=0、`seed=20261207`，见 IMP-012），唯一变化是 prompt 里有没有 `digest-lite-4`，以及库版的库块与目标来源：
+
+| 模型 | 目标 | 库块 | digest | ad_f1 | ad_acc | ati_acc | ati_macro_f1 | precision | FP |
+|---|---|---|---|---|---|---|---|---|---|
+| `baseline_1440` | 1440 全 GT | 无 | 无 | 81.21pp | 95.14pp | 81.88pp | 86.71pp | 0.749 | 8 |
+| `baseline_1440 + digest` | 1440 全 GT | 无 | `digest-lite-4` | **82.96pp** | **95.66pp** | **84.38pp** | **89.10pp** | 0.774 | 7 |
+| 库版 `self` | 596（盲解 348 + GT 248） | 有 | `digest-lite-4` | 56.10pp | 91.44pp | 31.25pp | 40.09pp | 0.713 | 5 |
+
+checkpoint：库版 `checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_r0_fix/checkpoint-114-merged`，plain `.../aiops2022_ad_ati_self_disc_1440_2gpu/checkpoint-270-merged`，digest `.../aiops2022_ad_ati_self_disc_1440_digest_2gpu/checkpoint-270-merged`；两个 baseline 的 SFT 步数与库版同为 3 epochs、global batch 16。
+
+库版对 `baseline_1440 + digest` 的配对分层 bootstrap（1000 次，主口径）：`Δad_f1 = −26.86pp`（95% CI 下界 −37.10pp，`P(Δ>0)=0.000`）、`Δati_macro_f1 = −49.00pp`（下界 −56.66pp，`P=0.000`）。`report.md` 的 `Three-way control (D_val, weighted)` 与 `gate_b_verdict.json:beats_baseline_with_digest` 记录同一组数，Gate B 该项为 **fail**。
+
+逐样本计数（D_val 160 异常 / 200 正常）：
+
+| 模型 | TP | FN | FP | TN | 召回 | 误报率 |
+|---|---|---|---|---|---|---|
+| `baseline_1440` | 142 | 18 | 8 | 192 | 0.888 | 0.040 |
+| `baseline_1440 + digest` | 143 | 17 | 7 | 193 | 0.894 | 0.035 |
+| 库版 `self` | 74 | 86 | 5 | 195 | 0.463 | 0.025 |
+
+三件事可以直接读出：
+
+1. **digest 是正的、但很小**：同数据同预算下 `+1.75pp ad_f1`、`+2.39pp ati_macro_f1`，FP 从 8 降到 7。旧 Gate B 的 7–10 倍 FP 差不能归给 digest。
+2. **库版输在召回与类型，不在误报**：FP 5 比两个 baseline 都低，但漏掉 86/160 个异常、ATI 只有 31.25pp。earlier 的 `checkpoint-132` 是「边界偏异常」，修复 SFT 输入形态并改 T=0 后变成了「边界偏正常、类型错」。两个 checkpoint 的失败模式相反，不能混着解释。
+3. **目标来源与样本量仍未隔离**：库版只有 596 条目标（盲解 + GT），两个 baseline 是 1440 条全 GT。这一项属于 I6；I8 的结论只到「digest 不能解释库版的差距」。
+
+## 8. 结论
 
 库版 SFT 在同预算下输给普通 `self_disc` 基线：D_val `−17.46pp ad_f1`（self vs baseline），测试集 `−36.69pp`。这与 Gate A 的 H3 一致——digest-only 很强，而 8 条 strategy 的库块在完整 prompt 里主要是干扰；外循环在 D_probe 上也没有找到可补的缺口。主因按影响排序是 NORMAL 误报/校准、库块 prompt 干扰、S4 目标数量（692 vs 1440）与 A 类拒绝率、以及 `[Select]` 内化和 CPU/DISK 类型覆盖。
 
 P0 lite 到此结束。P1/P2 的 CPU 基础设施已经落地（`library/knowledge_rules.py`、`library/evolve_p2.py`），但规则 gate 与 P2 gate 都还没有通过。
 
-## 8. 复现
+## 9. 复现
 
 ```bash
 # S4（已完成，产物在 results/lib/r0/sft_*）

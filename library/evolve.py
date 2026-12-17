@@ -48,9 +48,17 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-OPERATORS = ("add", "merge", "prune")
+OPERATORS = ("add", "merge", "prune", "split", "mutate", "rescope", "card")
 QUAD_KEYS = ("ad_f1", "ad_acc", "ati_acc", "ati_macro_f1")
-OPERATOR_COST = {"prune": 0, "merge": 1, "add": 2}
+OPERATOR_COST = {
+    "prune": 0,
+    "merge": 1,
+    "rescope": 1,
+    "card": 1,
+    "add": 2,
+    "mutate": 2,
+    "split": 3,
+}
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 GLOBAL_ENTRY_ID = "G"
 S0_ID = "S0"
@@ -418,6 +426,16 @@ def add_edit_from_cluster(
 
     if len(cluster.success_rollouts) < 1:
         raise ValueError("an ADD cluster needs at least one correct trajectory")
+    dominant = str(cluster.dominant_type or "").upper()
+    total_counts = sum(cluster.type_counts.values()) if cluster.type_counts else 0
+    dominant_share = (
+        cluster.type_counts.get(dominant, 0) / total_counts if total_counts > 0 else 0.0
+    )
+    inferred_target = (
+        dominant
+        if dominant in ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK") and dominant_share >= 0.6
+        else None
+    )
     strategy = Strategy(
         strategy_id=strategy_id,
         name=f"gap cluster {cluster.cluster_id} ({cluster.dominant_type})",
@@ -432,6 +450,7 @@ def add_edit_from_cluster(
         group_key=f"gapC{cluster.cluster_id}",
         group_success_rate=group_success_rate,
         round_index=0,
+        target_type=inferred_target,
     )
     return CandidateEdit(
         candidate_id=f"add_{strategy_id}",
@@ -549,6 +568,10 @@ def merge_pairs(
             right_modality = entries[right].steps[0].modality if entries[right].steps else "X"
             if left_modality != right_modality:
                 continue
+            left_target = getattr(entries[left], "target_type", None)
+            right_target = getattr(entries[right], "target_type", None)
+            if left_target != right_target:
+                continue
             pairs.append((left, right))
     return pairs
 
@@ -582,6 +605,11 @@ def merge_deterministic(
         )
     if any(len(step.text.split()) > max_words for step in steps):
         raise ValueError(f"deterministic merge exceeds {max_words} words per step")
+    inherited_target = (
+        getattr(left, "target_type", None)
+        if getattr(left, "target_type", None) == getattr(right, "target_type", None)
+        else None
+    )
     merged = Strategy(
         strategy_id=merged_id,
         name=f"{left.name} + {right.name}",
@@ -591,6 +619,7 @@ def merge_deterministic(
         source_operator="merge",
         parent_ids=[left.strategy_id, right.strategy_id],
         group_key=f"{left.group_key}+{right.group_key}",
+        target_type=inherited_target,
     )
     return CandidateEdit(
         candidate_id=f"merge_{left.strategy_id}_{right.strategy_id}",
@@ -659,6 +688,11 @@ def merge_with_llm(
     name, applicability, steps = parse_merge_reply(output, max_steps, max_words)
     if not applicability:
         raise ValueError("merge reply has an empty applicability")
+    inherited_target = (
+        getattr(left, "target_type", None)
+        if getattr(left, "target_type", None) == getattr(right, "target_type", None)
+        else None
+    )
     strategy = Strategy(
         strategy_id=merged_id,
         name=name,
@@ -671,6 +705,7 @@ def merge_with_llm(
         source_operator="merge",
         parent_ids=[left.strategy_id, right.strategy_id],
         group_key=f"{left.group_key}+{right.group_key}",
+        target_type=inherited_target,
     )
     return CandidateEdit(
         candidate_id=f"merge_{left.strategy_id}_{right.strategy_id}",
@@ -711,9 +746,10 @@ def prune_stats(
     sample_ids: Sequence[str],
     scores: Mapping[Tuple[str, str], float],
     gt: Mapping[str, Tuple[bool, Optional[str]]],
+    normal_weight: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Coverage fields and leave-one-out deltas on D_probe, no generation."""
-    from library.diagnostics import compute_coverage_stats
+    from library.router_fit import cell_table_from_records
 
     # The frozen heads are the policy; scores alone are only the outcome. Without a
     # router the argmax over the table is used, and the caller can tell from mean_auc.
@@ -721,23 +757,23 @@ def prune_stats(
         sid: {sample_id: 0.0 for sample_id in sample_ids} for sid in library.ids()
     }
     router_path = None
+    table = cell_table_from_records(records)
     return _prune_stats_with_probabilities(
-        library, records, sample_ids, scores, gt, probabilities
+        library, table, sample_ids, probabilities, normal_weight
     )
 
 
 def _prune_stats_with_probabilities(
     library: Any,
-    records: Sequence[Any],
+    table: Any,
     sample_ids: Sequence[str],
-    scores: Mapping[Tuple[str, str], float],
-    gt: Mapping[str, Tuple[bool, Optional[str]]],
     probabilities: Mapping[str, Mapping[str, float]],
+    normal_weight: Optional[float] = None,
 ) -> Dict[str, Any]:
     from library.diagnostics import compute_coverage_stats
 
     return compute_coverage_stats(
-        library, scores, gt, probabilities, sample_ids, records
+        library, table, probabilities, sample_ids, normal_weight=normal_weight
     )
 
 
@@ -819,12 +855,25 @@ def propose_edits(
     embedder: Any = None,
     allow_merge_llm: bool = False,
     max_candidates: Optional[int] = None,
+    enable_p2: bool = False,
+    prior_calibration: bool = True,
 ) -> Tuple[List[CandidateEdit], Dict[str, Any]]:
-    """Gather ADD / MERGE / PRUNE edits on D_probe and apply the candidate cap.
+    """Gather ADD / MERGE / PRUNE (or P2 SPLIT / MUTATE / RESCOPE / CARD) edits.
 
     Returns ``(edits, report)``. The report records why an operator produced nothing;
     ``no_candidate`` is a valid outcome and is never replaced by a manufactured edit.
     """
+    if enable_p2:
+        from library.evolve_p2 import propose_p2_edits
+
+        return propose_p2_edits(
+            run_dir,
+            profile,
+            library,
+            round_index,
+            max_candidates=max_candidates,
+            prior_calibration=prior_calibration,
+        )
     from library.coverage import load_coverage
     from library.router import Router
     from library.router_fit import load_scores
@@ -959,8 +1008,15 @@ def propose_edits(
             probs = router.probabilities(signatures[sample_id])
             for sid in library.ids():
                 probabilities[sid][sample_id] = probs.get(sid, 0.0)
+        from library.metrics import resolve_normal_weight
+        from library.router_fit import cell_table_from_records
+
         stats = _prune_stats_with_probabilities(
-            library, records, sample_ids, scores, gt, probabilities
+            library,
+            cell_table_from_records(records),
+            sample_ids,
+            probabilities,
+            resolve_normal_weight(run_dir / "split_manifest.json"),
         )
     if stats is not None:
         candidates = prune_candidates(
@@ -1011,12 +1067,17 @@ def accept_evaluations(
     evaluations: Sequence[CandidateEvaluation],
     profile: Any,
     min_prob_gain: Optional[float] = None,
+    normal_weight: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Apply the corrected predicate, then Pareto-select; never average.
 
     ``n_candidates`` is the number of candidates actually evaluated on D_val, and the
     corrected threshold is ``1 - (1 - min_prob_gain) / n``. A candidate without paired
     predictions is rejected: a missing probability is not a pass.
+
+    ``normal_weight`` is ``w_test``: the candidate quad, the baseline quad and the paired
+    bootstrap all use the primary (deployment-prior) convention. An edit accepted on an
+    unweighted D_val is accepted at the wrong false-positive price.
     """
     from library.bootstrap import acceptance_with_correction, paired_bootstrap
     from library.metrics import Candidate, Quad, select_pareto
@@ -1037,7 +1098,7 @@ def accept_evaluations(
     min_f1_gain = float(profile.get("evolve.min_f1_gain_abs") or 0.005)
     max_drop = float(profile.get("evolve.max_other_drop_abs") or 0.005)
 
-    baseline_quad = _quad_of(baseline_preds)
+    baseline_quad = _quad_of(baseline_preds, normal_weight)
     details: Dict[str, Any] = {}
     accepted: List[Candidate] = []
     for evaluation in evaluations:
@@ -1064,14 +1125,15 @@ def accept_evaluations(
             continue
         try:
             result = paired_bootstrap(
-                baseline_preds, evaluation.preds, draws=draws
+                baseline_preds, evaluation.preds, draws=draws,
+                target_neg_pos_ratio=normal_weight,
             )
         except ValueError as exc:
             detail.update({"accept": False, "reason": f"bootstrap failed: {exc}"})
             details[evaluation.candidate_id] = detail
             continue
         # The quad in eval.json must be the quad of the predictions it points to.
-        observed = _quad_of(evaluation.preds)
+        observed = _quad_of(evaluation.preds, normal_weight)
         mismatch = [
             key for key in QUAD_KEYS
             if abs(getattr(observed, key) - getattr(quad, key)) > 1e-6
@@ -1142,10 +1204,16 @@ def accept_evaluations(
     }
 
 
-def _quad_of(preds: Sequence[Any]) -> Any:
-    from library.metrics import compute
+def _quad_of(preds: Sequence[Any], normal_weight: Optional[float] = None) -> Any:
+    from library.metrics import compute, effective_normal_weight
 
-    return compute(preds)
+    if normal_weight is None:
+        return compute(preds)
+    return compute(
+        preds,
+        weighted=True,
+        normal_weight=effective_normal_weight(preds, normal_weight),
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1164,6 +1232,8 @@ class RoundState:
     no_candidate_streak: int = 0
     history: List[Dict[str, Any]] = field(default_factory=list)
     s4_trend: List[Dict[str, Any]] = field(default_factory=list)
+    b0_quad: Optional[Dict[str, float]] = None
+    layer_quads: Dict[str, Dict[str, float]] = field(default_factory=dict)
     stopped: bool = False
     stop_reason: str = ""
 
@@ -1270,7 +1340,10 @@ def _latest_library(run_dir: pathlib.Path) -> pathlib.Path:
 def gate_a_passed(run_dir: pathlib.Path) -> bool:
     from library.gate_cascade import gate_ok
 
-    return gate_ok(run_dir)
+    if gate_ok(run_dir):
+        return True
+    p1_verdict = _read_json(run_dir / "p1_gate_verdict.json", {}) or {}
+    return bool(p1_verdict.get("p1_gate_pass"))
 
 
 def require_gate_a(run_dir: pathlib.Path, allow: bool = False) -> None:
@@ -1411,10 +1484,13 @@ def select_round(
             "candidates": {},
         }
     else:
-        from library.metrics import load_preds
+        from library.metrics import load_preds, resolve_normal_weight
 
         outcome = accept_evaluations(
-            load_preds(baseline_path), evaluations, profile
+            load_preds(baseline_path),
+            evaluations,
+            profile,
+            normal_weight=resolve_normal_weight(run_dir / "split_manifest.json"),
         )
     outcome["round"] = round_index
     outcome["baseline_preds"] = str(baseline_path)
@@ -1450,6 +1526,32 @@ def select_round(
         state.current_checkpoint = evaluation.checkpoint
         state.accepted_rounds.append(round_index)
         state.no_accept_streak = 0
+        # Track D4 layer quads whenever an accepted library advances depth or P2 is active.
+        if baseline_path.exists() and not state.b0_quad:
+            from library.metrics import load_preds, resolve_normal_weight
+
+            b0_q = _quad_of(
+                load_preds(baseline_path),
+                normal_weight=resolve_normal_weight(run_dir / "split_manifest.json"),
+            )
+            state.b0_quad = b0_q.to_dict()
+            state.layer_quads.setdefault("1", b0_q.to_dict())
+        max_layer = max((int(getattr(s, "layer", 1) or 1) for s in library.strategies), default=1)
+        eval_quad = evaluation.quad.to_dict() if hasattr(evaluation.quad, "to_dict") else dict(evaluation.quad)
+        state.layer_quads[str(max_layer)] = eval_quad
+        if state.b0_quad and len(state.layer_quads) >= 2:
+            from library.evolve_p2 import layer_decision
+            from library.metrics import Quad
+
+            d4 = layer_decision(
+                {int(k): Quad(**v) for k, v in state.layer_quads.items()},
+                Quad(**state.b0_quad),
+                profile,
+            )
+            outcome["d4_layer_decision"] = d4.to_dict()
+            if d4.decision in ("stop", "rollback"):
+                state.stopped = True
+                state.stop_reason = f"D4 layer control: {d4.decision} ({d4.reason})"
         meta_path = run_dir / "run_meta.json"
         meta = _read_json(meta_path, {}) or {}
         meta.update(
@@ -1615,6 +1717,8 @@ def run(args: argparse.Namespace) -> int:
                 embedder=embedder,
                 allow_merge_llm=args.allow_merge_llm,
                 max_candidates=getattr(args, "max_candidates", None),
+                enable_p2=bool(getattr(args, "p2", False)),
+                prior_calibration=not bool(getattr(args, "no_prior_calibration", False)),
             )
         finally:
             if embedder is not None:
@@ -1719,6 +1823,8 @@ SHARED_INPUTS = (
     "eg.jsonl",
     "typed_rollouts.jsonl",
     "optimized_pattern.json",
+    "knowledge_rules.json",
+    "metric_norm_stats.json",
 )
 
 
@@ -1794,6 +1900,8 @@ def evaluate_candidate(
     skip_coverage: bool = False,
     skip_sft: bool = False,
     limit: int = 0,
+    prior_calibration: bool = False,
+    offline_cache: bool = False,
 ) -> Dict[str, Any]:
     """Run the documented round procedure for one candidate and write ``eval.json``.
 
@@ -1827,16 +1935,28 @@ def evaluate_candidate(
             + (["--limit", str(limit)] if limit else [])
         )
     if not (candidate_dir / "router.json").exists():
-        _run(
-            [
-                python, "-m", "library.router_fit",
-                "--run-dir", str(candidate_dir),
-                "--library", str(library),
-            ]
-        )
+        route_target = str(profile.get("route.route_target") or "hypothesis")
+        router_cmd = [
+            python, "-m", "library.router_fit",
+            "--run-dir", str(candidate_dir),
+            "--library", str(library),
+            "--route-target", route_target,
+        ]
+        if route_target == "hypothesis":
+            router_cmd.append("--crossfit")
+        if str(profile.get("eg.digest_version") or "") == "digest-p1" or (
+            candidate_dir / "knowledge_rules.json"
+        ).exists():
+            router_cmd.extend(["--include-p1", "--no-guard"])
+        if prior_calibration or bool(profile.get("route.prior_calibration")):
+            router_cmd.append("--prior-calibration")
+        _run(router_cmd)
     # Fill coverage_share / per_type / exclusive / loo_quad on the candidate library,
     # so an accepted edit keeps the schema fields the next PRUNE needs.
-    if not (candidate_dir / "library_diagnostics_probe.json").exists():
+    if (
+        (candidate_dir / "coverage_probe.jsonl").exists()
+        and not (candidate_dir / "library_diagnostics_probe.json").exists()
+    ):
         _run(
             [
                 python, "-m", "library.diagnostics",
@@ -1847,26 +1967,33 @@ def evaluate_candidate(
         )
 
     if not skip_sft:
-        _run(
-            [
-                python, "-m", "library.build_sft_targets",
-                "--stage", "rollouts",
-                "--run-dir", str(candidate_dir),
-                "--library", str(library),
-                "--model-path", model_path,
-            ]
-            + (["--limit", str(limit)] if limit else [])
-        )
-        _run(
-            [
-                python, "-m", "library.build_sft_targets",
-                "--stage", "blind",
-                "--run-dir", str(candidate_dir),
-                "--library", str(library),
-                "--model-path", model_path,
-            ]
-            + (["--limit", str(limit)] if limit else [])
-        )
+        if offline_cache:
+            for cache_name in ("blind_rollouts.jsonl", "gt_rollouts.jsonl"):
+                src = run_dir / cache_name
+                dst = candidate_dir / cache_name
+                if src.exists() and not dst.exists():
+                    shutil.copyfile(src, dst)
+        else:
+            _run(
+                [
+                    python, "-m", "library.build_sft_targets",
+                    "--stage", "rollouts",
+                    "--run-dir", str(candidate_dir),
+                    "--library", str(library),
+                    "--model-path", model_path,
+                ]
+                + (["--limit", str(limit)] if limit else [])
+            )
+            _run(
+                [
+                    python, "-m", "library.build_sft_targets",
+                    "--stage", "blind",
+                    "--run-dir", str(candidate_dir),
+                    "--library", str(library),
+                    "--model-path", model_path,
+                ]
+                + (["--limit", str(limit)] if limit else [])
+            )
         _run(
             [
                 python, "-m", "library.build_sft_targets",
@@ -1875,6 +2002,7 @@ def evaluate_candidate(
                 "--library", str(library),
                 "--model-path", model_path,
             ]
+            + (["--offline-cache"] if offline_cache else [])
             + (["--limit", str(limit)] if limit else [])
         )
         sft_name = f"aiops2022_ad_ati_lib_{profile.name}_r{round_index}_{candidate_id}"
@@ -1946,7 +2074,9 @@ def evaluate_candidate(
     if not metrics.get("primary"):
         raise SystemExit(f"[evolve] {candidate_dir / 'metrics_val_self.json'} is missing")
     router_summary = _read_json(candidate_dir / "router_summary.json", {}) or {}
-    aucs = list((router_summary.get("oof_auc") or {}).values())
+    # Hypothesis routing reports one OOF AUC per entry and None for an entry without a
+    # head; the mean is over the entries that have one.
+    aucs = [value for value in (router_summary.get("oof_auc") or {}).values() if value is not None]
     sft_stats = _read_json(candidate_dir / "sft_stats.json", {}) or {}
     payload = {
         "candidate_id": candidate_id,
@@ -1999,6 +2129,8 @@ def run_evaluate(args: argparse.Namespace) -> int:
             skip_coverage=args.skip_coverage,
             skip_sft=args.skip_sft,
             limit=getattr(args, "limit", 0),
+            prior_calibration=bool(getattr(args, "prior_calibration", False)),
+            offline_cache=bool(getattr(args, "offline_cache", False)),
         )
     return 0
 
@@ -2193,6 +2325,14 @@ def main() -> int:
                         help="use the LLM MERGE operator instead of the offline union")
     parser.add_argument("--allow-failed-gate", action="store_true",
                         help="CPU selftest only; never use it for a real round")
+    parser.add_argument("--p2", action="store_true",
+                        help="use P2 operators (SPLIT/MUTATE/RESCOPE/CARD) with P1 static check and D_tr OOF prescreening")
+    parser.add_argument("--prior-calibration", action="store_true",
+                        help="enable D_tr OOF deployment-prior router calibration during candidate evaluation")
+    parser.add_argument("--no-prior-calibration", action="store_true",
+                        help="disable prior calibration during P2 propose")
+    parser.add_argument("--offline-cache", action="store_true",
+                        help="reuse run_dir blind/gt rollout caches during S4 target assembly")
     args = parser.parse_args()
     if args.selftest:
         return selftest()

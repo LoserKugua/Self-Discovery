@@ -7,17 +7,21 @@ exact trade-off the experiment is trying to expose.
 
 Two AD conventions, never mixed:
 
-* primary (``weighted=False``) -- byte-identical to
-  ``utils/metrics.compute_binary_classification_metrics`` on the full split, which
-  is what historical baselines (F1 0.7188 / P 0.6525) were measured with. Every
-  gate and every acceptance decision uses this one.
-* secondary (``weighted=True``) -- NORMAL rows count ``w = n_neg / n_pos``, with the
-  single ``w`` measured once from D_test. Reported next to the primary numbers and
-  never used to decide anything.
+* primary -- NORMAL rows count ``w_split = w_test * n_pos_split / n_neg_split``, where
+  ``w_test = n_neg_test / n_pos_test``. This makes the reported AD-F1 answer "what would
+  this model score under the deployment class prior", which is what the final test set
+  measures. Every gate and every acceptance decision reads this quad. ``w_split`` is 1.0
+  on D_test by construction and 5.96 on the 160:200 D_val, so an unweighted D_val number
+  overstates AD-F1 by roughly a factor of two.
+* secondary (``unweighted``) -- byte-identical to
+  ``utils.metrics.compute_binary_classification_metrics`` on the full split, which is
+  what historical self-discovery baselines (F1 0.7188 / P 0.6525) were measured with.
+  Reported next to the primary numbers and never used to decide anything.
 
 ``ati_acc`` / ``ati_macro_f1`` are computed on the anomaly subset only, with the
 same per-label macro definition as ``evaluate_qwen_models.py``: four labels, one
-F1 each, arithmetic mean, no "labels that occur" shortcut.
+F1 each, arithmetic mean, no "labels that occur" shortcut. They do not depend on the
+NORMAL weight.
 
     python -m library.metrics --selftest
     python -m library.metrics --preds results/lib/r0/preds.jsonl --out metrics.json
@@ -29,7 +33,7 @@ import argparse
 import json
 import pathlib
 import sys
-from dataclasses import dataclass, asdict, replace
+from dataclasses import dataclass, asdict, field, replace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 # Import the existing implementation instead of re-deriving the formulas, so the
@@ -44,6 +48,30 @@ from utils.metrics import (  # noqa: E402
 )
 
 DEFAULT_ANOMALY_TYPES: Tuple[str, ...] = ("CPU", "MEMORY", "NETWORK", "DISK")
+DATASET_ANOMALY_TYPES: Dict[str, Tuple[str, ...]] = {
+    "aiops2022": ("CPU", "MEMORY", "NETWORK", "DISK"),
+    "aiops2021": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM"),
+}
+
+
+def anomaly_types_for(dataset: str = "aiops2022") -> Tuple[str, ...]:
+    key = str(dataset or "aiops2022").strip().lower()
+    return DATASET_ANOMALY_TYPES.get(key, DEFAULT_ANOMALY_TYPES)
+
+
+def infer_anomaly_types(
+    preds: Sequence[Any],
+    default: Sequence[str] = DEFAULT_ANOMALY_TYPES,
+) -> Tuple[str, ...]:
+    """Return 5-class tuple when JVM appears in ground truth, else ``default``."""
+    observed = {
+        str(getattr(p, "gt_type", "") or "").strip().upper()
+        for p in preds
+        if getattr(p, "gt_is_anomaly", False) and getattr(p, "gt_type", None)
+    }
+    if "JVM" in observed:
+        return DATASET_ANOMALY_TYPES["aiops2021"]
+    return tuple(default)
 
 QUAD_KEYS = ("ad_f1", "ad_acc", "ati_acc", "ati_macro_f1")
 
@@ -146,12 +174,74 @@ def normalize_type(value: Any) -> Optional[str]:
     return text
 
 
+def collect_illegal_types(
+    preds: Sequence[SamplePrediction],
+    anomaly_types: Sequence[str] = DEFAULT_ANOMALY_TYPES,
+) -> Dict[str, Any]:
+    """Predicted types outside the allowed set, counted instead of dropped.
+
+    The type metrics use a fixed ``labels=anomaly_types`` denominator, so an out-of-set
+    prediction (``SERVICE``, ``LOAD``) is silently scored as a miss for the true class.
+    That keeps the macro-F1 comparable but hides the fact that the model is emitting a
+    value the task never allowed. This function is the visible half: the count, its
+    share of rows, how many sit on real anomalies, and the distribution by label.
+    """
+    allowed = {str(label).upper() for label in anomaly_types}
+    counts: Dict[str, int] = {}
+    on_anomaly = 0
+    for pred in preds:
+        value = normalize_type(pred.pred_type)
+        if value is None or value in allowed:
+            continue
+        counts[value] = counts.get(value, 0) + 1
+        if pred.gt_is_anomaly:
+            on_anomaly += 1
+    total = sum(counts.values())
+    return {
+        "count": total,
+        "rate": round(total / max(len(list(preds)), 1), 6),
+        "on_anomaly_count": on_anomaly,
+        "by_label": dict(sorted(counts.items(), key=lambda item: (-item[1], item[0]))),
+    }
+
+
+def collect_class_type_contradictions(
+    preds: Sequence[SamplePrediction],
+) -> Dict[str, Any]:
+    """Count rows where ``pred_is_anomaly=True`` (class A) is paired with ``<type>None``.
+
+    A self-contradictory class-A + type-None output inflates NORMAL false positives and
+    erodes anomaly type accuracy while hiding inside ordinary FP/FN totals.
+    """
+    on_normal = 0
+    on_anomaly = 0
+    for pred in preds:
+        if pred.pred_is_anomaly is True and normalize_type(pred.pred_type) is None:
+            if pred.gt_is_anomaly:
+                on_anomaly += 1
+            else:
+                on_normal += 1
+    total = on_normal + on_anomaly
+    n = len(preds)
+    return {
+        "count": total,
+        "rate": round(total / max(n, 1), 6),
+        "on_normal_count": on_normal,
+        "on_anomaly_count": on_anomaly,
+    }
+
+
 @dataclass
 class QuadReport:
-    """A quadruple plus everything the report has to show next to it."""
+    """A quadruple plus everything the report has to show next to it.
+
+    ``primary`` follows the deployment prior: NORMAL rows are scaled so the split's
+    class ratio matches D_test. ``unweighted`` is the historical convention, kept for
+    comparison with numbers published before the weighting was corrected.
+    """
 
     primary: Quad
-    weighted: Quad
+    unweighted: Quad
     support: Dict[str, Any]
     per_type: Dict[str, Dict[str, float]]
     per_date: Dict[str, Dict[str, Any]]
@@ -160,22 +250,59 @@ class QuadReport:
     precision: float
     recall: float
     n: int
+    unweighted_precision: float = 0.0
+    normal_fpr: float = 0.0
+    effective_normal_weight: float = 1.0
+    test_neg_pos_ratio: Optional[float] = None
+    illegal_types: Dict[str, Any] = field(default_factory=dict)
+    class_a_type_none: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "primary": self.primary.to_dict(),
-            "primary_label": "unweighted (gate convention)",
-            "weighted": self.weighted.to_dict(),
-            "weighted_label": "normal rows weighted by w = n_neg/n_pos (report only)",
+            "primary_label": (
+                "normal rows scaled to the D_test class prior (gate convention)"
+                if self.test_neg_pos_ratio is not None
+                else "unweighted (no w available; not comparable to the test prior)"
+            ),
+            "unweighted": self.unweighted.to_dict(),
+            "unweighted_label": "reference only; ignores the deployment class prior",
+            "effective_normal_weight": round(self.effective_normal_weight, 6),
+            "test_neg_pos_ratio": self.test_neg_pos_ratio,
             "support": self.support,
             "per_type": self.per_type,
             "per_date": self.per_date,
             "normal_false_positives": self.normal_false_positives,
             "normal_count": self.normal_count,
+            "normal_fpr": round(self.normal_fpr, 6),
             "precision": self.precision,
+            "unweighted_precision": self.unweighted_precision,
             "recall": self.recall,
             "n": self.n,
+            "illegal_types": self.illegal_types,
+            "class_a_type_none": self.class_a_type_none,
         }
+
+
+def effective_normal_weight(
+    preds: Sequence[SamplePrediction],
+    target_neg_pos_ratio: Optional[float],
+) -> float:
+    """Scale NORMAL rows so the split matches ``D_test``'s neg:pos prior.
+
+    ``target_neg_pos_ratio`` is the single ``w`` measured on D_test
+    (``n_neg / n_pos``). Using it directly on another split would apply the test prior
+    to a different class balance -- the 160:200 D_val would become 9.3:1 instead of
+    7.45:1 -- so the split's own positive/negative counts are divided out first. On
+    D_test the factor is exactly 1.0.
+    """
+    if target_neg_pos_ratio is None:
+        return 1.0
+    positives = sum(1 for pred in preds if pred.gt_is_anomaly)
+    negatives = sum(1 for pred in preds if not pred.gt_is_anomaly)
+    if positives <= 0 or negatives <= 0:
+        return 1.0
+    return float(target_neg_pos_ratio) * (positives / negatives)
 
 
 def compute(
@@ -274,18 +401,40 @@ def evaluate(
     normal_weight: Optional[float] = None,
     anomaly_types: Sequence[str] = DEFAULT_ANOMALY_TYPES,
 ) -> QuadReport:
-    """Primary + weighted quadruple plus the breakdowns the report must contain."""
-    primary = compute(preds, weighted=False, anomaly_types=anomaly_types)
-    weighted_quad = compute(
-        preds, weighted=True, normal_weight=normal_weight, anomaly_types=anomaly_types
+    """The gate quadruple plus the breakdowns the report must contain.
+
+    ``normal_weight`` is the single ``w_test`` from the split manifest, not the weight
+    to apply directly: the split's own class ratio is divided out first
+    (:func:`effective_normal_weight`). Passing ``None`` leaves ``primary`` unweighted,
+    which is what a split with no recorded manifest weight can report and nothing else
+    may be compared against.
+    """
+    if tuple(anomaly_types) == DEFAULT_ANOMALY_TYPES:
+        anomaly_types = infer_anomaly_types(preds, anomaly_types)
+    weighted = normal_weight is not None
+    weight = effective_normal_weight(preds, normal_weight) if weighted else 1.0
+    primary = compute(
+        preds, weighted=weighted, normal_weight=weight, anomaly_types=anomaly_types
+    )
+    unweighted = (
+        compute(preds, weighted=False, anomaly_types=anomaly_types)
+        if weighted
+        else primary
     )
 
     tp = sum(1 for p in preds if p.gt_is_anomaly and bool(p.pred_is_anomaly))
     fp = sum(1 for p in preds if not p.gt_is_anomaly and bool(p.pred_is_anomaly))
     fn = sum(1 for p in preds if p.gt_is_anomaly and not bool(p.pred_is_anomaly))
     tn = sum(1 for p in preds if not p.gt_is_anomaly and not bool(p.pred_is_anomaly))
-    precision = tp / (tp + fp) if (tp + fp) else 0.0
+    unweighted_precision = tp / (tp + fp) if (tp + fp) else 0.0
+    # The primary precision must use the same weight as the primary F1, otherwise the
+    # report shows a precision that does not belong to the number next to it.
+    weighted_fp = fp * weight
+    precision = tp / (tp + weighted_fp) if (tp + weighted_fp) else 0.0
     recall = tp / (tp + fn) if (tp + fn) else 0.0
+    # False-positive rate is a rate: the weight cancels, so it reads the same in both
+    # conventions. It is reported because an AD-F1 alone hides the 43%-vs-8% gap.
+    normal_fpr = fp / (fp + tn) if (fp + tn) else 0.0
 
     gt_labels = [str(normalize_type(p.gt_type)) for p in preds if p.gt_is_anomaly]
     pred_labels = [normalize_type(p.pred_type) for p in preds if p.gt_is_anomaly]
@@ -298,12 +447,18 @@ def evaluate(
     for date, group in sorted(by_date.items()):
         per_date[date] = {
             "n": len(group),
-            "primary": compute(group, anomaly_types=anomaly_types).to_dict(),
+            "primary": compute(
+                group, weighted=weighted, normal_weight=weight,
+                anomaly_types=anomaly_types,
+            ).to_dict(),
+            "unweighted": compute(
+                group, weighted=False, anomaly_types=anomaly_types
+            ).to_dict(),
         }
 
     return QuadReport(
         primary=primary,
-        weighted=weighted_quad,
+        unweighted=unweighted,
         support={
             "tp": tp,
             "fp": fp,
@@ -311,7 +466,8 @@ def evaluate(
             "tn": tn,
             "positives": tp + fn,
             "negatives": fp + tn,
-            "normal_weight": normal_weight,
+            "test_neg_pos_ratio": normal_weight,
+            "effective_normal_weight": round(weight, 6),
         },
         per_type={
             label: {
@@ -326,8 +482,14 @@ def evaluate(
         normal_false_positives=fp,
         normal_count=fp + tn,
         precision=precision,
+        unweighted_precision=unweighted_precision,
+        normal_fpr=normal_fpr,
         recall=recall,
         n=len(preds),
+        effective_normal_weight=weight,
+        test_neg_pos_ratio=normal_weight,
+        illegal_types=collect_illegal_types(preds, anomaly_types),
+        class_a_type_none=collect_class_type_contradictions(preds),
     )
 
 
@@ -619,6 +781,67 @@ def selftest() -> int:
     assert abs(weighted.ad_f1 - expected_f1) < 1e-12, (weighted, expected_f1)
     assert abs(weighted.ad_acc - expected_acc) < 1e-12, (weighted, expected_acc)
 
+    # 6b) the split weight divides out the split's own class ratio: the same w_test
+    # that gives 5.9617 on the 160:200 D_val gives exactly 1.0 on the split it was
+    # measured on, which is what stops D_test from being weighted twice.
+    n_pos = sum(1 for g in gts if g[0])
+    n_neg = len(gts) - n_pos
+    split_ratio = n_pos / n_neg
+    assert abs(effective_normal_weight(preds, 7.452174) - 7.452174 * split_ratio) < 1e-9
+    test_like = make([(False, None), (True, "CPU")], [(False, None), (True, "CPU")])
+    assert abs(effective_normal_weight(test_like, 1.0) - 1.0) < 1e-12
+    assert effective_normal_weight(preds, None) == 1.0
+    # a split with no anomalies has no ratio to divide by; fall back to 1.0
+    assert effective_normal_weight(make([(False, None)], [(False, None)]), 7.45) == 1.0
+
+    # 6c) the primary quad is the weighted one, the unweighted one is kept beside it
+    report = evaluate(preds, normal_weight=7.452174)
+    expected_weight = 7.452174 * split_ratio
+    assert abs(report.effective_normal_weight - expected_weight) < 1e-9
+    assert report.primary == compute(preds, weighted=True, normal_weight=expected_weight)
+    assert report.unweighted == compute(preds)
+    assert report.primary.ad_f1 != report.unweighted.ad_f1
+    payload = report.to_dict()
+    assert "weighted" not in payload and "unweighted" in payload
+    assert payload["support"]["effective_normal_weight"] == round(expected_weight, 6)
+    # without a manifest weight nothing is scaled and both quads agree
+    plain = evaluate(preds)
+    assert plain.primary == plain.unweighted == compute(preds)
+    assert plain.effective_normal_weight == 1.0
+
+    # 6d) precision follows the same weight as the F1 next to it, and the FPR does not
+    assert abs(
+        report.precision - tp / (tp + fp * expected_weight)
+    ) < 1e-12, (report.precision, tp, fp, expected_weight)
+    assert abs(report.unweighted_precision - (tp / (tp + fp) if tp + fp else 0.0)) < 1e-12
+    assert abs(report.normal_fpr - (fp / (fp + tn) if fp + tn else 0.0)) < 1e-12
+
+    # 6e) illegal types are counted, not silently scored only as misses. The four-tuple
+    # must not change: an out-of-set prediction is still a wrong type for the true class.
+    illegal = make(
+        [(True, "CPU"), (True, "MEMORY"), (False, None), (True, "DISK")],
+        [(True, "SERVICE"), (True, "LOAD"), (False, "SERVICE"), (True, "SERVICE")],
+    )
+    legal_but_wrong = make(
+        [(True, "CPU"), (True, "MEMORY"), (False, None), (True, "DISK")],
+        [(True, "DISK"), (True, "CPU"), (False, None), (True, "DISK")],
+    )
+    illegal_report = evaluate(illegal)
+    legal_report = evaluate(legal_but_wrong)
+    assert illegal_report.illegal_types["count"] == 4, illegal_report.illegal_types
+    assert illegal_report.illegal_types["by_label"] == {"SERVICE": 3, "LOAD": 1}
+    assert illegal_report.illegal_types["on_anomaly_count"] == 3
+    assert abs(illegal_report.illegal_types["rate"] - 1.0) < 1e-12
+    assert illegal_report.illegal_types["count"] == 4
+    # the same number of wrong type predictions, so AD must match exactly; the type
+    # macro keeps its fixed four-label denominator instead of growing a SERVICE class
+    assert illegal_report.primary.ad_f1 == legal_report.primary.ad_f1
+    assert illegal_report.primary.ad_acc == legal_report.primary.ad_acc
+    assert set(illegal_report.per_type) == set(DEFAULT_ANOMALY_TYPES)
+    assert "SERVICE" not in illegal_report.per_type
+    assert legal_report.illegal_types["count"] == 0
+    assert collect_illegal_types(legal_but_wrong)["by_label"] == {}
+
     # 7) acceptance predicate
     base = Quad(0.70, 0.86, 0.50, 0.69)
     ok, detail = accept_quad(Quad(0.71, 0.86, 0.50, 0.70), base, 0.005, 0.005)
@@ -661,6 +884,21 @@ def selftest() -> int:
     assert SamplePrediction.from_dict(scored_pred.to_dict()).class_prob == 0.73
     without = SamplePrediction("s", True, "CPU", True, "CPU")
     assert SamplePrediction.from_dict(without.to_dict()).class_prob is None
+
+    # 11) class-A + type-None contradiction tracking
+    contradiction_preds = [
+        SamplePrediction("c1", True, "None", False, None),
+        SamplePrediction("c2", True, None, True, "CPU"),
+        SamplePrediction("c3", False, "None", False, None),
+        SamplePrediction("c4", True, "CPU", True, "CPU"),
+    ]
+    contradiction_report = evaluate(contradiction_preds)
+    assert contradiction_report.class_a_type_none == {
+        "count": 2,
+        "rate": 0.5,
+        "on_normal_count": 1,
+        "on_anomaly_count": 1,
+    }, contradiction_report.class_a_type_none
 
     print("library.metrics selftest: ok")
     print(f"  parity sample: n=500 ad_f1={quad.ad_f1:.6f} ad_acc={quad.ad_acc:.6f} "
@@ -707,7 +945,12 @@ def main() -> int:
         print(f"[metrics] wrote {path}")
     else:
         print(text)
-    print("[metrics] " + report.primary.show())
+    print("[metrics] primary    " + report.primary.show())
+    print(
+        "[metrics] unweighted " + report.unweighted.show()
+        + f"  (w_test={report.test_neg_pos_ratio} "
+        f"w_split={report.effective_normal_weight:.6f})"
+    )
     return 0
 
 

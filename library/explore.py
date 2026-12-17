@@ -531,7 +531,7 @@ def run(
     from library.coverage_runner import build_sample_index
 
     index = build_sample_index(run_dir)
-    eg_config = eg_config_from_profile(profile)
+    eg_config = eg_config_from_profile(profile, run_dir)
     digests: Dict[str, str] = {}
     graphs: Dict[str, Any] = {}
     with (run_dir / "eg.jsonl").open("r", encoding="utf-8") as handle:
@@ -545,7 +545,9 @@ def run(
                 digests[graph.sample_id] = render_digest(graph, eg_config)
 
     n_rollouts = int(profile.get("outer.rollout_n") or 4)
-    temperature = float(profile.get("outer.rollout_temperature") or 1.0)
+    from library.profile import read_float
+
+    temperature = read_float(profile, "outer.rollout_temperature", 1.0)
     exploration: List[ExplorationRecord]
     if stage == "add":
         path = run_dir / "exploration.jsonl"

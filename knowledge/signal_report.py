@@ -15,8 +15,14 @@ Label scope is enforced, not remembered: every entry point takes ``split`` and c
 of it); the historical AUC table in docs/analysis was measured on D_test and is only
 a magnitude reference.
 
-    python -m knowledge.signal_report --stage 1 --out results/lib/r0/signal_report.json
-    python -m knowledge.signal_report --stage 2 --coverage results/lib/r0/coverage.jsonl
+``eg.jsonl`` is built from the 1800-row training pool, so its rows all carry
+``split: train`` -- including the 360 that belong to D_val. The split manifest is
+therefore a required input: every row is re-tagged from it and non-``train`` rows are
+dropped before any statistic is computed.
+
+    python -m knowledge.signal_report 1 --eg results/lib/r0/eg.jsonl \
+        --manifest results/lib/r0/split_manifest.json
+    python -m knowledge.signal_report 2 --coverage results/lib/r0/coverage_probe.jsonl
 """
 
 from __future__ import annotations
@@ -40,8 +46,12 @@ from knowledge.eg_lite import (  # noqa: E402
     assert_no_test,
     assert_no_val,
     eg_config_from_profile,
+    load_eg_split,
     load_records,
+    tag_splits,
 )
+
+DEFAULT_MANIFEST = "results/lib/r0/split_manifest.json"
 
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
 
@@ -426,6 +436,14 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         f"n = {report['sample_count']}"
     )
     lines.append(f"- label guard: {report['label_guard']}")
+    scope = report.get("split_scope") or {}
+    if scope:
+        lines.append(
+            f"- split authority: `{scope.get('manifest_path')}` "
+            f"(seed {scope.get('manifest_seed')}); dropped {scope.get('dropped_non_train')} "
+            f"non-D_tr rows; D_val overlap {scope.get('val_overlap')}; "
+            f"sample_count == |D_tr|: {scope.get('matches_d_tr')}"
+        )
     lines.append(f"- deviation baseline: `{report.get('deviation_baseline', 'n/a')}`")
     lines.append("")
     lines.append(
@@ -500,12 +518,25 @@ def main() -> int:
         help="stage 1 only reads the training pool",
     )
     stage_one.add_argument("--eg", default=None, help="reuse an existing eg.jsonl")
+    stage_one.add_argument(
+        "--manifest",
+        default=DEFAULT_MANIFEST,
+        help=(
+            "split_manifest.json; the only authority on which eg.jsonl rows are D_val. "
+            "Rows outside D_tr are dropped before any statistic is computed."
+        ),
+    )
     stage_one.add_argument("--out", default="results/lib/r0/signal_report.json")
     stage_one.add_argument("--profile", default=None)
 
     stage_two = sub.add_parser("2", help="signal x strategy success, needs coverage.jsonl")
     stage_two.add_argument("--coverage", default="results/lib/r0/coverage.jsonl")
     stage_two.add_argument("--eg", default="results/lib/r0/eg.jsonl")
+    stage_two.add_argument(
+        "--manifest",
+        default=DEFAULT_MANIFEST,
+        help="split_manifest.json; the only authority on which eg.jsonl rows are D_val",
+    )
     stage_two.add_argument("--out", default="results/lib/r0/signal_report_stage2.json")
     stage_two.add_argument("--profile", default=None)
 
@@ -513,16 +544,23 @@ def main() -> int:
     from library.profile import load_profile
 
     profile = load_profile(args.profile)
-    config = eg_config_from_profile(profile)
+    config = eg_config_from_profile(
+        profile, pathlib.Path(args.eg).parent if getattr(args, "eg", None) else None
+    )
 
+    manifest = _load_manifest(args.manifest)
     if args.stage == "1":
-        graphs = _load_graphs(args.eg) if args.eg else _build_graphs(args, config)
+        if args.eg:
+            graphs, dropped = _load_graphs(args.eg, manifest)
+        else:
+            graphs, dropped = _build_graphs(args, config, manifest)
         report = stage1(
             graphs,
             list(config.signals_enabled),
             split="train",
             weak_auc_margin_abs=config.weak_auc_margin_abs,
         )
+        report["split_scope"] = _scope_audit(graphs, manifest, args.manifest, dropped)
         report["deviation_baseline"] = config.deviation_baseline
         report["network"] = network_verdict(report)
         out = pathlib.Path(args.out)
@@ -542,7 +580,7 @@ def main() -> int:
 
     from library.coverage import load_coverage
 
-    graphs = _load_graphs(args.eg)
+    graphs, dropped = _load_graphs(args.eg, manifest)
     records = load_coverage(pathlib.Path(args.coverage), allow_val=False)
     success: Dict[Tuple[str, str], float] = {}
     strategy_ids: List[str] = []
@@ -551,6 +589,7 @@ def main() -> int:
         if record.strategy_id not in strategy_ids:
             strategy_ids.append(record.strategy_id)
     report = stage2(graphs, success, strategy_ids, list(config.signals_enabled))
+    report["split_scope"] = _scope_audit(graphs, manifest, args.manifest, dropped)
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -558,8 +597,63 @@ def main() -> int:
     return 0
 
 
-def _build_graphs(args: Any, config: Any) -> List[EvidenceGraph]:
-    from knowledge.eg_lite import _default_evidence_path, build_eg, sample_id_for
+def _load_manifest(path: Optional[str]) -> Any:
+    """The split manifest is mandatory: ``eg.jsonl`` tags every row ``split=train``.
+
+    Without it the 360 D_val rows look like training rows and ``assert_no_val`` cannot
+    see the difference (I10). Missing manifest is a hard error, not a fallback.
+    """
+    from library.split import SplitManifest
+
+    manifest_path = pathlib.Path(path or DEFAULT_MANIFEST)
+    if not manifest_path.exists():
+        raise SystemExit(
+            f"[signal_report] missing split manifest {manifest_path}; the report would "
+            "count D_val rows as training rows.\n"
+            f"fix: python -m library.split --out {manifest_path}"
+        )
+    return SplitManifest.load(manifest_path)
+
+
+def _train_graphs(
+    graphs: Sequence[EvidenceGraph],
+) -> Tuple[List[EvidenceGraph], int]:
+    kept = [graph for graph in graphs if graph.split == "train"]
+    return kept, len(graphs) - len(kept)
+
+
+def _scope_audit(
+    graphs: Sequence[EvidenceGraph],
+    manifest: Any,
+    manifest_path: Optional[str],
+    dropped: int,
+) -> Dict[str, Any]:
+    ids = {graph.sample_id for graph in graphs}
+    val_ids = {entry.sample_id for entry in manifest.by_split("val")}
+    test_ids = {entry.sample_id for entry in manifest.by_split("test")}
+    train_ids = {entry.sample_id for entry in manifest.by_split("train")}
+    overlap = len(ids & (val_ids | test_ids))
+    if overlap:
+        raise SystemExit(
+            f"[signal_report] {overlap} rows outside D_tr survived the split filter; "
+            "refusing to report on them"
+        )
+    return {
+        "manifest_path": str(manifest_path or DEFAULT_MANIFEST),
+        "manifest_seed": manifest.seed,
+        "dropped_non_train": dropped,
+        "val_overlap": len(ids & val_ids),
+        "test_overlap": len(ids & test_ids),
+        "matches_d_tr": ids == train_ids,
+        "d_tr_size": len(train_ids),
+        "sample_count": len(ids),
+    }
+
+
+def _build_graphs(
+    args: Any, config: Any, manifest: Any
+) -> Tuple[List[EvidenceGraph], int]:
+    from knowledge.eg_lite import _default_evidence_path, build_eg
 
     path = (
         pathlib.Path(args.input)
@@ -567,19 +661,18 @@ def _build_graphs(args: Any, config: Any) -> List[EvidenceGraph]:
         else _default_evidence_path(args.dataset, "train")
     )
     records = load_records(path, split="train")
-    return [build_eg(record, config, split="train") for record in records]
+    graphs = [build_eg(record, config, split="train") for record in records]
+    tag_splits(graphs, manifest)
+    return _train_graphs(graphs)
 
 
-def _load_graphs(path: Optional[str]) -> List[EvidenceGraph]:
+def _load_graphs(
+    path: Optional[str], manifest: Any
+) -> Tuple[List[EvidenceGraph], int]:
     if not path:
         raise SystemExit("[signal_report] --eg is required when the split is not rebuilt")
-    graphs: List[EvidenceGraph] = []
-    with pathlib.Path(path).open("r", encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if line:
-                graphs.append(EvidenceGraph.from_dict(json.loads(line)))
-    return graphs
+    graphs = load_eg_split(pathlib.Path(path), manifest)
+    return _train_graphs(graphs)
 
 
 if __name__ == "__main__":

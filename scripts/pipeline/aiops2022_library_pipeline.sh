@@ -26,9 +26,25 @@
 # re-run a stage whose artifact exists. ROUNDS overrides outer.max_rounds.
 # SFT_NAME / SFT_CHECKPOINT override the checkpoint directory and step.
 # PROFILE overrides detection; RUN_DIR overrides results/lib/r0.
+# INIT_MODE=hypothesis|mined picks the stage-2 library (default hypothesis: fixed
+# orthogonal plans; mined is the older GVM path over typed_rollouts and needs a GPU).
+# USE_EXPLORE_IT1=1 inserts library.explore (explore then add, separate processes)
+# between stage 2 and stage 3, so the gate judges library_it1 with S0/A1 included.
+# NULL_CONTROL=1 measures the step-permutation null on D_val and makes Gate A require it.
 # T1/T2: SKIP_PROBE_EVAL / SKIP_CALIB skip D_probe scoring and threshold calibration;
 # T1_STAGE1=1 fits the evidence stage-1 classifier; PROMPT_ABLATION=1 runs
 # system/top2/top4 on D_val; TWO_CALL=1 runs select-then-solve.
+# EVAL_SEEDS=20261207,20261208 adds a decoding-variance pass to stage 6: every extra
+# seed writes metrics_val_*_seed<id>.json and all D_val metrics carry seed_deltas. The
+# test set is never multi-seeded -- stage 9 reads it once.
+# SKIP_BASELINE_DIGEST=1 skips the I8 control (baseline_1440 + digest). Keep it on for
+# Gate B: the library only has a contribution if it beats that row, not baseline_1440.
+# METRIC_NORMS=0 turns off the per-metric D_tr NORMAL scale (I7): stage 1 then skips
+# metric_norm_stats.json and the digest stays on unfloored percentages.
+# CROSSFIT=0 turns off the two-fold router fit (I6): stage 3 writes no
+# router_fold{0,1}.json and stage 4 only uses D_tr \ D_probe (960 rows) instead of 1440.
+# FALLBACK_POLICY=reject restores the old S4 rule that drops a window whose primary
+# failed but a fallback solved it (default gt_rationalize).
 # =============================================================================
 set -euo pipefail
 
@@ -47,6 +63,13 @@ CASCADE_GATE="${CASCADE_GATE:-0}"
 DRY_LIMIT=""
 if [ "${DRY_RUN}" = "1" ]; then
     DRY_LIMIT="--limit 20"
+fi
+
+# Optional D_val decoding-variance run (I9). Greedy eval is the gate default, so this
+# is empty unless the caller asks for it.
+EVAL_SEEDS_ARG=""
+if [ -n "${EVAL_SEEDS:-}" ]; then
+    EVAL_SEEDS_ARG="--seeds ${EVAL_SEEDS}"
 fi
 
 log() { printf '[lib-pipeline] %s\n' "$*"; }
@@ -94,32 +117,71 @@ log "stage 0: split gate"
 if [ "${SKIP_VALIDATION:-0}" != "1" ]; then
     log "stage 0.5: algorithm validation v1 v2 v5"
     "$PY" scripts/checks/lib_validation.py --stage v1 --run-dir "$RUN_DIR"
-    "$PY" scripts/checks/lib_validation.py --stage v2 --run-dir "$RUN_DIR"
+    # V2's typing check needs library_stats.json; on a fresh run dir the library does
+    # not exist yet, and the hypothesis init mode never writes typed_rollouts. Stage 2
+    # runs V2 again once the library exists.
+    if [ -f "$RUN_DIR/library_stats.json" ]; then
+        "$PY" scripts/checks/lib_validation.py --stage v2 --run-dir "$RUN_DIR"
+    else
+        log "stage 0.5: V2 deferred until stage 2 writes library_stats.json"
+    fi
     "$PY" scripts/checks/lib_validation.py --stage v5 --run-dir "$RUN_DIR"
 else
     log "stage 0.5: SKIPPED (record this in the report)"
 fi
 
 # --- stage 1: EG-lite + signal report --------------------------------------
+if [ "${METRIC_NORMS:-1}" = "1" ] && [ "${SKIP_EG:-0}" != "1" ] && \
+   { [ "${FORCE_EG:-0}" = "1" ] || [ ! -f "$RUN_DIR/metric_norm_stats.json" ]; }; then
+    log "stage 1: per-metric D_tr NORMAL scale (I7)"
+    "$PY" -m knowledge.eg_lite --fit-norm-stats \
+        --manifest "$RUN_DIR/split_manifest.json" \
+        --out "$RUN_DIR/metric_norm_stats.json"
+fi
 if [ "${SKIP_EG:-0}" != "1" ] && { [ "${FORCE_EG:-0}" = "1" ] || [ ! -f "$RUN_DIR/eg.jsonl" ]; }; then
     log "stage 1: EG-lite"
-    "$PY" -m knowledge.eg_lite --split train --out "$RUN_DIR/eg.jsonl"
+    NORM_FLAG=""
+    if [ "${METRIC_NORMS:-1}" = "1" ] && [ -f "$RUN_DIR/metric_norm_stats.json" ]; then
+        NORM_FLAG="--norm-stats $RUN_DIR/metric_norm_stats.json"
+    fi
+    "$PY" -m knowledge.eg_lite --split train --out "$RUN_DIR/eg.jsonl" $NORM_FLAG
     "$PY" -m knowledge.signal_report 1 --eg "$RUN_DIR/eg.jsonl" \
+        --manifest "$RUN_DIR/split_manifest.json" \
         --out "$RUN_DIR/signal_report.json"
 fi
 "$PY" scripts/checks/lib_validation.py --stage v1 --run-dir "$RUN_DIR" || die "V1 failed"
 
 # --- stage 2: typing + initial library -------------------------------------
 if [ "${SKIP_LIB:-0}" != "1" ] && { [ "${FORCE_LIB:-0}" = "1" ] || [ ! -f "$RUN_DIR/library_it0.json" ]; }; then
-    log "stage 2: typing and initial library"
-    "$PY" -m library.typing_lite --out "$RUN_DIR/typed_rollouts.jsonl" \
-        --report "$RUN_DIR/typing_report.json"
+    log "stage 2: typing and initial library (init-mode ${INIT_MODE:-hypothesis})"
+    if [ "${INIT_MODE:-hypothesis}" = "mined" ]; then
+        "$PY" -m library.typing_lite --out "$RUN_DIR/typed_rollouts.jsonl" \
+            --report "$RUN_DIR/typing_report.json"
+    fi
     if [ ! -f "$RUN_DIR/optimized_pattern.json" ]; then
         log "stage 2: copying the incumbent optimized pattern from the shipped 1800 build"
         cp dataset/data/aiops_align/aiops2022/pos1_neg6/aiops2022_self_disc_llm_Qwen3.5-9B_1800_no_optimized_pattern.json \
             "$RUN_DIR/optimized_pattern.json"
     fi
-    "$PY" -m library.build_initial_library --run-dir "$RUN_DIR" ${PROFILE:+--profile "$PROFILE"}
+    "$PY" -m library.build_initial_library --run-dir "$RUN_DIR" \
+        ${PROFILE:+--profile "$PROFILE"} --init-mode "${INIT_MODE:-hypothesis}"
+fi
+
+# Optional: the explore step that produces library_it1 (S0 exclusion plan + A1). It is
+# skipped by default; INIT_MODE=hypothesis already yields orthogonal entries, and the
+# step costs two probe matrices plus a generation pass. The gap definition reads the
+# library_it0 matrix, so the probe matrix is measured on it0 first and re-measured on it1
+# before stage 3 -- existing cells are reused from the cache, only S0/A1 are generated.
+if [ "${USE_EXPLORE_IT1:-0}" = "1" ] && { [ "${FORCE_LIB:-0}" = "1" ] || [ ! -f "$RUN_DIR/library_it1.json" ]; }; then
+    log "stage 2b: probe matrix on library_it0 (gap definition)"
+    "$PY" -m library.coverage_runner --stage cover --split probe --run-dir "$RUN_DIR" \
+        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT} --library "$RUN_DIR/library_it0.json"
+    log "stage 2b: library.explore (S0 + ADD) -> library_it1"
+    "$PY" -m library.explore --stage explore --run-dir "$RUN_DIR" ${PROFILE:+--profile "$PROFILE"}
+    "$PY" -m library.explore --stage add --run-dir "$RUN_DIR" ${PROFILE:+--profile "$PROFILE"}
+    log "stage 2b: probe matrix on library_it1 (cached cells reused)"
+    "$PY" -m library.coverage_runner --stage cover --split probe --run-dir "$RUN_DIR" \
+        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT} --library "$RUN_DIR/library_it1.json"
 fi
 "$PY" scripts/checks/lib_validation.py --stage v2 --run-dir "$RUN_DIR" || die "V2 failed"
 # The library that Gate A judges is the newest one on disk. After an ADD/explore step
@@ -136,8 +198,10 @@ if [ "${SKIP_COVER:-0}" != "1" ] && { [ "${FORCE_COVER:-0}" = "1" ] || [ ! -f "$
 fi
 if [ "${SKIP_ROUTER:-0}" != "1" ] && { [ "${FORCE_COVER:-0}" = "1" ] || [ ! -f "$RUN_DIR/router.json" ]; }; then
     log "stage 3: router + guard + R0"
+    CROSSFIT_FLAG=""
+    if [ "${CROSSFIT:-1}" = "1" ]; then CROSSFIT_FLAG="--crossfit"; fi
     "$PY" -m library.router_fit --run-dir "$RUN_DIR" ${PROFILE:+--profile "$PROFILE"} \
-        --library "$LIB_PATH"
+        --library "$LIB_PATH" $CROSSFIT_FLAG
 fi
 if [ "${SKIP_VAL_COVER:-0}" != "1" ] && { [ "${FORCE_COVER:-0}" = "1" ] || [ ! -f "$RUN_DIR/coverage_val.jsonl" ]; }; then
     log "stage 3: coverage matrix on D_val (read-only for fitting)"
@@ -156,10 +220,18 @@ if [ "${SKIP_ABLATION:-0}" != "1" ] && { [ "${FORCE_ABLATION:-0}" = "1" ] || [ !
         ${PROFILE:+--profile "$PROFILE"} ${ABLATION_LIMIT} --library "$LIB_PATH"
 fi
 
+NULL_COVER=""
+if [ "${NULL_CONTROL:-0}" = "1" ] && [ "${SKIP_VAL_COVER:-0}" != "1" ]; then
+    log "stage 3.2: permutation null on D_val (for H1_vs_null)"
+    "$PY" -m library.coverage_runner --stage null-cover --split val --run-dir "$RUN_DIR" \
+        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT} --library "$LIB_PATH"
+    NULL_COVER="--require-null-control"
+fi
+
 if [ "${SKIP_GATEA:-0}" != "1" ]; then
     log "Gate A"
     if "$PY" -m library.gate_a --run-dir "$RUN_DIR" ${PROFILE:+--profile "$PROFILE"} \
-        --library "$LIB_PATH"; then
+        --library "$LIB_PATH" $NULL_COVER; then
         log "Gate A passed: continuing to the training stages"
     else
         log "Gate A FAILED. The library has no information increment on this split."
@@ -191,10 +263,16 @@ SFT_NAME="${SFT_NAME:-aiops2022_ad_ati_lib_${PROFILE_NAME}_r0}"
 
 if [ "${SKIP_SFTDATA:-0}" != "1" ] && { [ "${FORCE_SFTDATA:-0}" = "1" ] || [ ! -f "$RUN_DIR/sft_stats.json" ]; }; then
     log "stage 4: S4 targets (blind first, GT fallback, A-class validation)"
+    S4_FLAGS=""
+    if [ "${CROSSFIT:-1}" = "1" ] && [ -f "$RUN_DIR/router_fold0.json" ]; then
+        S4_FLAGS="--crossfit"
+    fi
     "$PY" -m library.build_sft_targets --stage blind --run-dir "$RUN_DIR" \
-        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT} --model-path "$REFERENCE_MODEL"
+        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT} --model-path "$REFERENCE_MODEL" \
+        $S4_FLAGS
     "$PY" -m library.build_sft_targets --stage targets --run-dir "$RUN_DIR" \
-        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT} --model-path "$REFERENCE_MODEL"
+        ${PROFILE:+--profile "$PROFILE"} ${DRY_LIMIT} --model-path "$REFERENCE_MODEL" \
+        $S4_FLAGS --fallback-policy "${FALLBACK_POLICY:-gt_rationalize}"
 fi
 "$PY" scripts/checks/lib_validation.py --stage v4 --run-dir "$RUN_DIR" || die "V4 failed"
 
@@ -244,7 +322,8 @@ if [ "${SKIP_VAL_EVAL:-0}" != "1" ]; then
     # class_prob is recorded on every D_val row so stage 6.5 can apply the D_probe
     # threshold without a second inference pass. It does not change the argmax metrics.
     "$PY" -m library.eval_final --split val --mode both --run-dir "$RUN_DIR" \
-        ${PROFILE:+--profile "$PROFILE"} --model "$MERGED_DIR" --class-prob ${DRY_LIMIT}
+        ${PROFILE:+--profile "$PROFILE"} --model "$MERGED_DIR" --class-prob \
+        ${EVAL_SEEDS_ARG} ${DRY_LIMIT}
 else
     log "stage 6: skipped"
 fi
@@ -290,43 +369,62 @@ if [ "${TWO_CALL:-0}" = "1" ]; then
     "$PY" -m library.eval_variants --stage summarize --split val --run-dir "$RUN_DIR"
 fi
 
-if [ "${SKIP_BASELINE:-0}" != "1" ]; then
-    log "stage 5b: baseline_1440 (same-budget self_disc)"
-    BASELINE_ROOT="$RUN_DIR/baseline_1440"
-    BASELINE_SFT_NAME="${BASELINE_SFT_NAME:-aiops2022_ad_ati_self_disc_1440_${PROFILE_NAME}}"
-    "$PY" -m library.baseline_1440 --stage data --run-dir "$RUN_DIR"
-    BASELINE_MERGED="$(ls -d checkpoints/Qwen3.5-9B-swift/"$BASELINE_SFT_NAME"/*-merged 2>/dev/null | sort -V | tail -1 || true)"
-    if [ -z "$BASELINE_MERGED" ] || [ ! -d "$BASELINE_MERGED" ]; then
-        log "stage 5b: baseline SFT $BASELINE_SFT_NAME"
-        SFT_LIMIT_BASE=""
-        if [ "${DRY_RUN}" = "1" ]; then SFT_LIMIT_BASE="5"; fi
+# --- stage 5b: same-budget baseline and the I8 digest control ---------------
+# Both variants train the same 1440 self_disc targets with the same budget; the digest
+# variant only inserts the digest block at the deployed position. Gate B's library
+# claim is measured against the digest variant, so the two share one code path.
+run_baseline_variant() {
+    local root="$1" sft_name="$2" with_digest="$3" label="$4"
+    local data_flag="" merged ckpt limit
+    if [ "$with_digest" = "1" ]; then
+        data_flag="--with-digest"
+    fi
+    log "stage 5b: $label data"
+    "$PY" -m library.baseline_1440 --stage data --run-dir "$RUN_DIR" ${data_flag} \
+        ${PROFILE:+--profile "$PROFILE"}
+    merged="$(ls -d checkpoints/Qwen3.5-9B-swift/"$sft_name"/*-merged 2>/dev/null | sort -V | tail -1 || true)"
+    if [ -z "$merged" ] || [ ! -d "$merged" ]; then
+        log "stage 5b: $label SFT $sft_name"
+        limit=""
+        if [ "${DRY_RUN}" = "1" ]; then limit="5"; fi
         CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1}" \
-        TRAIN_DATA="$BASELINE_ROOT/train_1440.jsonl" \
-        TEXT_DATA="$BASELINE_ROOT/train_1440_messages_text.jsonl" \
-        MODE=self_disc SFT_NAME="$BASELINE_SFT_NAME" \
+        TRAIN_DATA="$root/train_1440.jsonl" \
+        TEXT_DATA="$root/train_1440_messages_text.jsonl" \
+        MODE=self_disc SFT_NAME="$sft_name" \
         NUM_TRAIN_EPOCHS="$(profile_get sft.epochs)" \
         PER_DEVICE_BS="$(profile_get sft.per_device_bs)" \
         GRAD_ACCUM="$(profile_get sft.grad_accum)" \
         MAX_LENGTH="$(profile_get sft.max_length)" \
         NPROC_PER_NODE="$("$PY" -c 'import sys; from library.profile import load_profile; print(load_profile(sys.argv[1] or None).gpu_count or 1)' "${PROFILE:-}")" \
-        MAX_STEPS="$SFT_LIMIT_BASE" \
-        bash -lc "source '${CONDA_SH:-/root/miniconda3/etc/profile.d/conda.sh}' && conda activate '${SWIFT_ENV:-/root/autodl-tmp/conda/swift}' && cd '$REPO_ROOT' && bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh pos1_neg6 '$BASELINE_SFT_NAME'"
-        BASELINE_CKPT="$(ls -d checkpoints/Qwen3.5-9B-swift/"$BASELINE_SFT_NAME"/checkpoint-* 2>/dev/null | grep -v -- '-merged$' | sort -V | tail -1 || true)"
-        [ -n "$BASELINE_CKPT" ] || die "no baseline checkpoint under checkpoints/Qwen3.5-9B-swift/$BASELINE_SFT_NAME"
-        BASELINE_MERGED="${BASELINE_CKPT}-merged"
-        if [ ! -d "$BASELINE_MERGED" ]; then
-            bash -lc "source '${CONDA_SH:-/root/miniconda3/etc/profile.d/conda.sh}' && conda activate '${SWIFT_ENV:-/root/autodl-tmp/conda/swift}' && cd '$REPO_ROOT' && swift export --use-hf true --adapters '$BASELINE_CKPT' --merge_lora true"
+        MAX_STEPS="$limit" \
+        bash -lc "source '${CONDA_SH:-/root/miniconda3/etc/profile.d/conda.sh}' && conda activate '${SWIFT_ENV:-/root/autodl-tmp/conda/swift}' && cd '$REPO_ROOT' && bash scripts/lora/Qwen3.5-9B-swift-aiops22.sh pos1_neg6 '$sft_name'"
+        ckpt="$(ls -d checkpoints/Qwen3.5-9B-swift/"$sft_name"/checkpoint-* 2>/dev/null | grep -v -- '-merged$' | sort -V | tail -1 || true)"
+        [ -n "$ckpt" ] || die "no $label checkpoint under checkpoints/Qwen3.5-9B-swift/$sft_name"
+        merged="${ckpt}-merged"
+        if [ ! -d "$merged" ]; then
+            bash -lc "source '${CONDA_SH:-/root/miniconda3/etc/profile.d/conda.sh}' && conda activate '${SWIFT_ENV:-/root/autodl-tmp/conda/swift}' && cd '$REPO_ROOT' && swift export --use-hf true --adapters '$ckpt' --merge_lora true"
         fi
     fi
-    [ -d "$BASELINE_MERGED" ] || die "baseline merge produced no $BASELINE_MERGED"
-    log "stage 5b: baseline D_val"
+    [ -d "$merged" ] || die "$label merge produced no $merged"
+    log "stage 5b: $label D_val"
     "$PY" -m library.baseline_1440 --stage eval --split val --run-dir "$RUN_DIR" \
-        --model "$BASELINE_MERGED" --exp "baseline_1440_val_${PROFILE_NAME}" \
+        --model "$merged" --exp "$(basename "$root")_val_${PROFILE_NAME}" \
         ${PROFILE:+--profile "$PROFILE"}
-    log "stage 5b: baseline test (frozen comparison)"
+    log "stage 5b: $label test (frozen comparison)"
     "$PY" -m library.baseline_1440 --stage eval --split test --run-dir "$RUN_DIR" \
-        --model "$BASELINE_MERGED" --exp "baseline_1440_test_${PROFILE_NAME}" \
+        --model "$merged" --exp "$(basename "$root")_test_${PROFILE_NAME}" \
         ${PROFILE:+--profile "$PROFILE"}
+}
+
+if [ "${SKIP_BASELINE:-0}" != "1" ]; then
+    BASELINE_SFT_NAME="${BASELINE_SFT_NAME:-aiops2022_ad_ati_self_disc_1440_${PROFILE_NAME}}"
+    run_baseline_variant "$RUN_DIR/baseline_1440" "$BASELINE_SFT_NAME" "0" "baseline_1440"
+    # I8: same data and budget, digest block added. This is the row Gate B must beat
+    # before any part of the gap can be attributed to the library.
+    if [ "${SKIP_BASELINE_DIGEST:-0}" != "1" ]; then
+        BASELINE_DIGEST_SFT_NAME="${BASELINE_DIGEST_SFT_NAME:-aiops2022_ad_ati_self_disc_1440_digest_${PROFILE_NAME}}"
+        run_baseline_variant "$RUN_DIR/baseline_1440_digest" "$BASELINE_DIGEST_SFT_NAME" "1" "baseline_1440+digest"
+    fi
 else
     log "stage 5b: skipped"
 fi
