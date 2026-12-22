@@ -18,6 +18,7 @@ Self-Discovery 用同一个 LLM 从遥测证据中采样推理链，从成功轨
 | [run.md](run.md) | 七阶段 pipeline、库版 pipeline、参数、训练、评测 | 每次做实验 |
 | [method.md](method.md) | self_disc 的方法原理、每一步的代码位置、扩展方式 | 改 self_disc / 写论文 |
 | [library.md](library.md) | 库版 P0 lite：profile、划分、指标、消融、产物、验证边界 | 跑库版 / 改库方法 |
+| [verification_checklist.md](verification_checklist.md) | 整套方法的核验清单：166 条，按阶段给代码位置、期望值与验证命令 | 改代码 / 复现 / 评审前逐条核验 |
 | [data.md](data.md) | 数据目录、文件格式、模式矩阵、预处理 | 找文件 / 加数据集 |
 | [operations.md](operations.md) | 排错、资产保留、缩容、恢复 | 出问题 / 收尾 |
 | [analysis/](analysis/) | Gate A、Gate B、T1/T2 的实测报告 | 想复现结论 |
