@@ -44,9 +44,9 @@ else
 fi
 echo
 
-echo "== [2/5] ms-swift + liger-kernel + qwen_vl_utils =="
-pip install --only-binary=:all: "ms-swift==4.5.0" liger-kernel "qwen_vl_utils>=0.0.14" || \
-    pip install "ms-swift==4.5.0" liger-kernel "qwen_vl_utils>=0.0.14"
+echo "== [2/5] ms-swift + liger-kernel + qwen_vl_utils + msgspec =="
+pip install --only-binary=:all: "ms-swift==4.5.0" liger-kernel "qwen_vl_utils>=0.0.14" msgspec || \
+    pip install "ms-swift==4.5.0" liger-kernel "qwen_vl_utils>=0.0.14" msgspec
 pip install --only-binary=:all: decord 2>/dev/null || echo "  (decord skipped, video only)"
 echo
 

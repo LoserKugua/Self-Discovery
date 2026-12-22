@@ -405,7 +405,13 @@ LIB_P1_MODE=1 python -m library.knowledge_rules --stage check-library --run-dir 
 | `SPLIT@d+1` / `MUTATE` / `RESCOPE` / `CARD` | `evolve_p2.propose_p2_edits()` 仅读 `D_tr` OOF 与 `knowledge_rules.json`，构造面向误差结构的候选（拆分 `H_NORM` 为安静正常 `H_NORM.1` 与边界复核 `H_NORM.2`、引用 `DIS_CPU_*`/`DIS_DISK_*` 的 `MUTATE+CARD`、拆分 `H_CPU`、`RESCOPE`），依次经按 `target_type` 判定的 P1 静态知识剪枝与 `D_tr` OOF 两级路由准入检查，按 `p2.max_candidates_per_round`（默认 2）截断 |
 | 外循环接线 | `python -m library.evolve --stage propose --run-dir results/lib/p2 --profile 2gpu --p2 --max-candidates 2` 产出候选目录；`--stage evaluate` 支持 `--prior-calibration` 与 `--offline-cache` |
 
-P2.0 CPU 实测（`results/lib/p2/rounds/r1/candidates.json`，仅 `D_tr` 1440 行）：先验校准选出 `alpha=0.60`（`shift=+1.0712`），`D_tr` 5 折 OOF 加权 `ad_f1` 由 `79.30pp` 升至 `81.50pp`（`+2.20pp`），FPR 由 `3.75%` 降至 `2.25%`（`−40.0%`，FP `30→18`），`stop_loss_pass=True`；4/4 候选通过 P1 静态检查与两级路由准入（`min_oof_auc=0.9523`），截断留存 `split_H_NORM`（`H_NORM.1` 纯度 `93.48%`、`H_NORM.2` 异常率 `49.04%`，交叉拟合分流 `752 / 150`）与 `mutate_H_CPU_H_DISK` 进入 P2.1 GPU 演化。
+P2.0 CPU 实测（`results/lib/p2/rounds/r1/candidates.json`，仅 `D_tr` 1440 行）：先验校准选出 `alpha=0.60`（`shift=+1.0712`），`D_tr` 5 折 OOF 加权 `ad_f1` 由 `79.30pp` 升至 `81.50pp`（`+2.20pp`），FPR 由 `3.75%` 降至 `2.25%`（`−40.0%`，FP `30→18`），`stop_loss_pass=True`；4/4 候选通过 P1 静态检查与两级路由准入（`min_oof_auc=0.9523`），截断留存 `split_H_NORM` 与 `mutate_H_CPU_H_DISK` 进入 P2.1 GPU 演化（两候选在 `D_val` `self` 均未过 §1 谓词并回滚至 `p1b`，详见 `docs/analysis/lib_p2_r1_evolution.md`）。
+
+**P2 封版结果（`p2_hybrid + guard`）与跨数据集参数化**：
+
+- **`aiops2022`（4 分类，`results/lib/p2_hybrid/`）**：`65% HGB + 35% LogReg` + 连续时间块 OOF（`alpha=0.40, thr=0.85`）零重训接入 `p1b/checkpoint-258-merged`，`D_val` 达 **`85.04 / 96.46 / 82.50 / 89.01pp`**（FP=4，通过 §1/§7 Gate，省 `54.2%` 推理），`D_test` 达 **`71.43 / 92.18 / 73.91 / 80.47pp`**（`P=0.629, R=82.61%`，相对 `p1b` `+6.80pp, P=1.000`，省 `68.1%` 推理且 `lost_tp=0`）。
+- **`aiops2021` 5 分类迁移（`results/lib/aiops2021_p2_hybrid/`，同套超参）**：`library/{split,metrics,bootstrap,knowledge_rules,build_initial_library,router,prompts,build_sft_targets,eval_final}.py` 与 `knowledge/{signals,eg_lite}.py` 均支持 `--dataset aiops2021`（5 类增加 `JVM`、`H_JVM`）；`eval_final.py` 新增 `--allow-no-gate` 供无本地消融的跨数据集直测使用（仍强制 `FINAL_TEST=1` 与 `TestEvalGuard`）。实测 `D_val`（400 行）达 **`93.14 / 98.00 / 94.00 / 96.33pp`**（省 `49.75%` 推理），`D_test`（1000 行）达 **`90.78 / 97.40 / 70.63 / 73.83pp`**（`P=92.09%, R=89.51%, FPR=1.28%`，省 `83.0%` 推理且 `lost_tp=0`，详见 `docs/analysis/lib_p2_aiops2021_transfer.md` 与 `docs/improvements.md` IMP-026）。
+- **注意**：调用带 HGB 混合路由的 CPU/推理脚本时，设置 `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1` 避免 sklearn 单行推理的 OpenMP 线程竞争。
 
 ## 8.6 T1/T2：部署形态的判定与 prompt 消融
 
@@ -455,6 +461,10 @@ python -m library.stage1 --stage apply \
 ```
 
 pipeline 的开关：`SKIP_PROBE_EVAL`、`SKIP_CALIB`、`T1_STAGE1=1`、`PROMPT_ABLATION=1`、`TWO_CALL=1`。测试集只在 `FINAL_TEST=1` 的那一次评测上记录 `class_prob`，之后用同一个 `tau` 离线应用；`test_metrics.json` 仍是未校准值。
+
+## 8.7 P3 RLVR（2 卡 `ms-swift 4.5.0 GRPO`）
+
+`library/rlvr_reward.py`（`ms-swift` 外部 ORM 插件：`rlvr_ans` / `rlvr_fmt` / `rlvr_faith`）、`library/rlvr_data.py`（交叉拟合非守卫 `D_tr` `pass@4` 采样与高方差池构造）与 `scripts/lora/Qwen3.5-9B-swift-grpo.sh` 实现 P3 RLVR，配置见 `config/lib_2gpu.yaml: rl`。实测两轮 GRPO（`lam1` / `lam2_v2`）在 `D_val` 均未过 §1 显著性 Gate，已按纪律回滚保留 `p2_hybrid + guard`（详见 `docs/analysis/lib_p3_rlvr_grpo.md` 与 `docs/improvements.md` IMP-027）。
 
 ## 9. 产物
 

@@ -86,21 +86,42 @@ class RouterConfig:
 
 HYPOTHESIS_CLASSES: Tuple[str, ...] = ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK")
 ALL_HYPOTHESIS_CLASSES: Tuple[str, ...] = ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK", "JVM")
+NEZHA_HYPOTHESIS_CLASSES: Tuple[str, ...] = ("NORMAL", "CPU", "NETWORK", "CODE_ERROR")
+AIOPS2025_HYPOTHESIS_CLASSES: Tuple[str, ...] = (
+    "NORMAL",
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG",
+)
 
 
 def resolve_hypothesis_classes(
     target_by_strategy: Optional[Mapping[str, Optional[str]]] = None,
     gt_by_id: Optional[Mapping[str, Tuple[bool, Optional[str]]]] = None,
 ) -> Tuple[str, ...]:
-    """Return 6-class tuple (incl. JVM) when JVM appears in targets or labels, else 5-class."""
-    if target_by_strategy and any(
-        str(v or "").upper() == "JVM" for v in target_by_strategy.values()
+    """Resolve the active hypothesis class tuple (4-, 5-, 6-, or 8-class)."""
+    targets = {
+        str(v or "").upper()
+        for v in (target_by_strategy or {}).values()
+        if v
+    }
+    labels = {
+        str(lbl or "").upper()
+        for anom, lbl in (gt_by_id or {}).values()
+        if anom and lbl
+    }
+    observed = targets | labels
+    if "PORT_MISCONFIG" in observed or (
+        "CODE_ERROR" in observed and bool({"MEMORY", "DISK", "JVM"} & observed)
     ):
-        return ALL_HYPOTHESIS_CLASSES
-    if gt_by_id and any(
-        bool(anom) and str(lbl or "").upper() == "JVM"
-        for anom, lbl in gt_by_id.values()
-    ):
+        return AIOPS2025_HYPOTHESIS_CLASSES
+    if "CODE_ERROR" in observed:
+        return NEZHA_HYPOTHESIS_CLASSES
+    if "JVM" in observed:
         return ALL_HYPOTHESIS_CLASSES
     return HYPOTHESIS_CLASSES
 
@@ -922,7 +943,7 @@ def hypothesis_target_for(strategy: Any) -> Optional[str]:
     if not target:
         return None
     target = str(target).upper()
-    return target if target in ALL_HYPOTHESIS_CLASSES else None
+    return target if target in AIOPS2025_HYPOTHESIS_CLASSES else None
 
 
 def compute_normal_logit_shift(

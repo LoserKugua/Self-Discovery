@@ -60,6 +60,15 @@ ANOMALY_TYPES_BY_DATASET = {
     "aiops202203": ("CPU", "MEMORY", "DISK", "NETWORK", "POD_FAILURE"),
     # POD_FAILURE dropped: see helper/aiops2022_io.py:DROPPED_ANOMALY_TYPES
     "aiops2022": ("CPU", "MEMORY", "DISK", "NETWORK"),
+    "aiops2025_7class": (
+        "CPU",
+        "MEMORY",
+        "NETWORK",
+        "DISK",
+        "JVM",
+        "CODE_ERROR",
+        "PORT_MISCONFIG",
+    ),
     "aiops2025": (
         "CPU",
         "MEMORY",
@@ -82,7 +91,11 @@ def resolve_anomaly_types(dataset_path: str) -> Tuple[str, ...]:
     if "nezha" in normalized:
         dataset_tag = "nezha"
     elif "aiops2025" in normalized:
-        dataset_tag = "aiops2025"
+        dataset_tag = (
+            "aiops2025_7class"
+            if ("_lib_" in normalized or "7class" in normalized)
+            else "aiops2025"
+        )
     elif "aiops202203" in normalized:
         dataset_tag = "aiops202203"
     elif "aiops2022" in normalized:

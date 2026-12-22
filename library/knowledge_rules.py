@@ -40,7 +40,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK")
-ALL_KNOWN_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "JVM")
+AIOPS2021_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "JVM")
+AIOPS2025_ANOMALY_TYPES = ("CPU", "MEMORY", "NETWORK", "DISK", "JVM", "CODE_ERROR", "PORT_MISCONFIG")
+NEZHA_ANOMALY_TYPES = ("CPU", "NETWORK", "CODE_ERROR")
+ALL_KNOWN_ANOMALY_TYPES = AIOPS2025_ANOMALY_TYPES
 
 
 def _active_anomaly_types(graphs: Sequence[Any]) -> Tuple[str, ...]:
@@ -49,8 +52,14 @@ def _active_anomaly_types(graphs: Sequence[Any]) -> Tuple[str, ...]:
         for g in graphs
         if getattr(g, "gt_is_anomaly", False) and getattr(g, "gt_type", None)
     }
+    if "PORT_MISCONFIG" in observed or (
+        "CODE_ERROR" in observed and bool({"MEMORY", "DISK", "JVM"} & observed)
+    ):
+        return AIOPS2025_ANOMALY_TYPES
+    if "CODE_ERROR" in observed:
+        return NEZHA_ANOMALY_TYPES
     if "JVM" in observed:
-        return ALL_KNOWN_ANOMALY_TYPES
+        return AIOPS2021_ANOMALY_TYPES
     return ANOMALY_TYPES
 FAMILY_KEYS: Dict[str, Tuple[str, ...]] = {
     "node.M.cpu": ("cpu",),
@@ -83,21 +92,51 @@ P1_PRIMARY_PREFIXES: Dict[str, Tuple[str, ...]] = {
         "p1_jvm_",
         "p1_log_gc_",
         "p1_log_err_kw_",
+        "p1_log_jvm_",
+        "p1_log_slow_",
+        "p1_log_err_file",
+        "p1_span_st_2",
+        "p1_span_st_4",
+    ),
+    "CODE_ERROR": (
+        "p1_code_",
+        "p1_log_err_file",
+        "p1_log_code_",
+        "p1_log_err_sev",
+        "p1_span_st_500",
+        "p1_span_st_1",
+        "p1_span_st_404",
+        "p1_net_err_fz",
+        "p1_proc_fz",
+    ),
+    "PORT_MISCONFIG": (
+        "p1_port_",
+        "p1_span_st_14",
+        "p1_span_st_13",
+        "p1_log_port_",
+        "p1_log_net_warn",
+        "p1_log_net_err",
     ),
 }
 P1_GUARD_DIMS: Tuple[str, ...] = (
     "p1_cpu_pos_fz",
     "p1_cpu_pos_rel",
+    "p1_cpu_jump_z",
+    "p1_cpu_rate_max",
+    "p1_cpu_rate_jump",
     "p1_cpu_over_mem",
     "p1_cpu_over_disk",
     "p1_cpu_over_jvm",
+    "p1_cpu_over_edge",
     "p1_mem_pos_fz",
     "p1_mem_pos_rel",
+    "p1_mem_jump_z",
     "p1_mem_over_cpu",
     "p1_mem_over_disk",
     "p1_mem_over_jvm",
     "p1_disk_pos_fz",
     "p1_disk_pos_rel",
+    "p1_disk_jump_z",
     "p1_disk_fs_fz",
     "p1_disk_sub_hits",
     "p1_disk_over_cpu",
@@ -113,6 +152,37 @@ P1_GUARD_DIMS: Tuple[str, ...] = (
     "p1_topo_callee_gap_ms",
     "p1_topo_callee_gap_quiet",
     "p1_net_err_fz",
+    "p1_net_timeout_fz",
+    "p1_net_edge_gap",
+    "p1_net_edge_gap_jump",
+    "p1_net_edge_src_max",
+    "p1_net_edge_src_jump",
+    "p1_net_cli_srv_gap",
+    "p1_proc_fz",
+    "p1_jvm_sig",
+    "p1_code_sig",
+    "p1_code_sr_present",
+    "p1_code_sr_deficit",
+    "p1_code_sr_drop",
+    "p1_port_sig",
+    "p1_log_err_sev",
+    "p1_log_warn_sev",
+    "p1_log_net_err",
+    "p1_log_net_warn",
+    "p1_log_err_file",
+    "p1_log_err_file_sev_err",
+    "p1_log_slow_file",
+    "p1_log_jvm_kw",
+    "p1_log_port_kw",
+    "p1_log_code_kw",
+    "p1_log_dns_kw",
+    "p1_span_st_500",
+    "p1_span_st_1",
+    "p1_span_st_2",
+    "p1_span_st_4",
+    "p1_span_st_13",
+    "p1_span_st_14",
+    "p1_span_err_total",
 )
 EVIDENCE_TOKEN = re.compile(r"\b([MLT]\d+)\b")
 VERIFY_TAG = re.compile(r"(?is)\[Verify\]")
@@ -841,7 +911,7 @@ def render_execution_card(
                 if len(ranked) > 1
                 else ""
             )
-            probs_str = ", ".join(f"{sid}={prob:.2f}" for sid, prob in ranked[:7])
+            probs_str = ", ".join(f"{sid}={prob:.2f}" for sid, prob in ranked[:8])
             lines.append(
                 f"- p1-router (EG+P1 posterior): top1={top1_id} ({top1_p:.2f})"
                 f"{top2_part}; probs: {probs_str}"
@@ -910,11 +980,30 @@ def check_faithfulness(
             "MEMORY": "p1_mem_pos_fz",
             "DISK": "p1_disk_pos_fz",
             "NETWORK": "p1_net_bw_fz" if "p1_net_bw_fz" in p1_feats else "p1_topo_callee_gap_ms",
-            "JVM": "p1_jvm_pos_fz",
+            "JVM": "p1_jvm_pos_fz" if "p1_jvm_pos_fz" in p1_feats else "p1_jvm_sig",
+            "CODE_ERROR": "p1_code_sig",
+            "PORT_MISCONFIG": "p1_port_sig",
         }[claimed]
         own_val = float(p1_feats.get(own_signal_key, 1.0)) if p1_feats else 1.0
         if claimed == "JVM" and p1_feats:
-            own_val = max(own_val, float(p1_feats.get("p1_log_gc_cnt", 0.0)))
+            own_val = max(
+                own_val,
+                float(p1_feats.get("p1_log_gc_cnt", 0.0)),
+                float(p1_feats.get("p1_jvm_sig", 0.0)),
+            )
+        elif claimed == "CODE_ERROR" and p1_feats:
+            own_val = max(
+                own_val,
+                float(p1_feats.get("p1_net_err_fz", 0.0)),
+                float(p1_feats.get("p1_proc_fz", 0.0)),
+                float(p1_feats.get("p1_log_net_err", 0.0)),
+            )
+        elif claimed == "PORT_MISCONFIG" and p1_feats:
+            own_val = max(
+                own_val,
+                float(p1_feats.get("p1_log_net_err", 0.0)),
+                float(p1_feats.get("p1_span_st_14", 0.0)),
+            )
         if fired_types and claimed not in fired_types and own_val <= 1.0:
             errors.append(
                 f"faithfulness contradiction: claimed {claimed} ({own_signal_key}={own_val:.2f}) "

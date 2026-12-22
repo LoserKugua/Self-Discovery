@@ -24,7 +24,13 @@ Self-Discovery 用同一个 LLM 从遥测证据中采样推理链，从成功轨
 | [analysis/lib_r1_rerun.md](analysis/lib_r1_rerun.md) | r1 重跑：假设路由、digest 水平门、crossfit S4 与 Gate A 重判 | 查 I5/I6/I7 的验收数字 |
 | [analysis/lib_r2_gate_a_and_sft.md](analysis/lib_r2_gate_a_and_sft.md) | r2 实测：IMP-019 修复后的全量 Gate A（含零模型与 `system` 放置）、S4、SFT 与三方对照 | 查 P0 lite 闭环最终结果 |
 | [analysis/lib_p1_knowledge_and_sft.md](analysis/lib_p1_knowledge_and_sft.md) | P1 实测：实体归因与拓扑特征、30/30 CPU 规则门、47 维路由、S4/B4 与 SFT 三方对照 | 查 P1 知识层与 SFT 实测结果 |
-| [analysis/lib_p2_r1_evolution.md](analysis/lib_p2_r1_evolution.md) | P2 第 1 轮 GPU 演化实测：`split_H_NORM` 与 `mutate_H_NORM_H_CPU_H_DISK` 的 `D_val` 验收、回滚判决与误差定位 | 查 P2 第 1 轮结果与下一步切入点 |
+| [analysis/lib_p2_r1_evolution.md](analysis/lib_p2_r1_evolution.md) | P2 演化与收尾实测：第 1 轮回滚、零重训校准卡、`p2_hybrid` 混合 PoE 路由与时间块 OOF | 查 `aiops2022` P2 最终结果与误差定位 |
+| [analysis/lib_p2_aiops2021_transfer.md](analysis/lib_p2_aiops2021_transfer.md) | `aiops2021` 5 分类跨数据集迁移实测：同超参 `p2_hybrid` 全链路（S1–S7）与混淆矩阵分析 | 查 `aiops2021` 5 分类终测结果与复现命令 |
+| [analysis/grpo_framework_survey.md](analysis/grpo_framework_survey.md) | P3.0 RLVR 框架调研与 2 卡 dry-run 基准：`ms-swift 4.5.0 GRPO` 选型、非守卫采样池与 ORM 奖励规格 | 查 P3 RLVR 框架与工程规格 |
+| [analysis/lib_p3_rlvr_grpo.md](analysis/lib_p3_rlvr_grpo.md) | P3 RLVR 两轮 2 卡 GRPO 实测（`lam1` / `lam2_v2`）、6 个 checkpoint `D_val` 判决、诊断 `D_test` 与回滚归因 | 查 P3 RLVR 完整实验结论与收官口径 |
+| [analysis/dataset_audit_and_b8_fix.md](analysis/dataset_audit_and_b8_fix.md) | B8 特征选择性漂移修复（`--drop-unanchored-trace-dur`）、B9 `Tomcat_*` 物理归因、`aiops2025` 7 分类诊断与四数据集去日期审计 | 查跨数据集审计结论、B8 优化与 `LIB_STRIP_DATES=1` 用法 |
+| [analysis/lib_p2_aiops2025_transfer.md](analysis/lib_p2_aiops2025_transfer.md) | `aiops2025` 7 分类跨数据集迁移实测（去日期 + `p2_hybrid_clean` 同超参全链路 S0–S7 与混淆矩阵分析） | 查 `aiops2025` 7 分类终测结果与复现命令 |
+| [analysis/lib_p2_nezha_transfer.md](analysis/lib_p2_nezha_transfer.md) | `nezha` 3 分类跨数据集迁移实测（去日期 + `p2_hybrid_clean` 同超参全链路 S0–S7 与跨系统泛化分析） | 查 `nezha` 3 分类终测结果与复现命令 |
 | [../handoff/](../handoff/) | 交接包：精选结果、逐样本 preds、运行日志、复现说明 | 交接 / 换机器 |
 | [improvements.md](improvements.md) | IMP-xxx 技术改进记录（设计动机、默认值、验证证据） | 改方法前查先例 |
 

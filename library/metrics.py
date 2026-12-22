@@ -51,6 +51,8 @@ DEFAULT_ANOMALY_TYPES: Tuple[str, ...] = ("CPU", "MEMORY", "NETWORK", "DISK")
 DATASET_ANOMALY_TYPES: Dict[str, Tuple[str, ...]] = {
     "aiops2022": ("CPU", "MEMORY", "NETWORK", "DISK"),
     "aiops2021": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM"),
+    "aiops2025": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM", "CODE_ERROR", "PORT_MISCONFIG"),
+    "nezha": ("CPU", "NETWORK", "CODE_ERROR"),
 }
 
 
@@ -69,6 +71,10 @@ def infer_anomaly_types(
         for p in preds
         if getattr(p, "gt_is_anomaly", False) and getattr(p, "gt_type", None)
     }
+    if "PORT_MISCONFIG" in observed or ("CODE_ERROR" in observed and bool({"MEMORY", "DISK", "JVM"} & observed)):
+        return DATASET_ANOMALY_TYPES["aiops2025"]
+    if "CODE_ERROR" in observed:
+        return DATASET_ANOMALY_TYPES["nezha"]
     if "JVM" in observed:
         return DATASET_ANOMALY_TYPES["aiops2021"]
     return tuple(default)

@@ -28,7 +28,9 @@ if str(REPO_ROOT) not in sys.path:
 from library.split import (  # noqa: E402
     ANOMALY_TYPES,
     EXPECTED_BY_STRATUM,
+    EXPECTED_BY_STRATUM_BY_DATASET,
     EXPECTED_COUNTS,
+    EXPECTED_COUNTS_BY_DATASET,
     SplitManifest,
     STRATUM_NAMES,
 )
@@ -109,14 +111,17 @@ def check(manifest: SplitManifest) -> Dict[str, Any]:
     )
 
     # --- 3. counts ---------------------------------------------------------
-    for name, expected in EXPECTED_COUNTS.items():
+    ds = str(getattr(manifest, "dataset", None) or "aiops2022")
+    exp_counts = EXPECTED_COUNTS_BY_DATASET.get(ds, EXPECTED_COUNTS)
+    exp_by_stratum = EXPECTED_BY_STRATUM_BY_DATASET.get(ds, EXPECTED_BY_STRATUM)
+    for name, expected in exp_counts.items():
         actual = int(manifest.counts.get(name, {}).get("rows", 0))
         record(
             f"count_{name}",
             actual == expected,
             f"rows={actual} expected={expected}",
         )
-    for name, expected_strata in EXPECTED_BY_STRATUM.items():
+    for name, expected_strata in exp_by_stratum.items():
         actual = manifest.counts.get(name, {})
         mismatched = {
             stratum: (actual.get(stratum), expected)

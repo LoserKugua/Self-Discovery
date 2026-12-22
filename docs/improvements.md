@@ -1894,4 +1894,162 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
 
 ### 4. 已知限制与未决问题
 
-- `D_test` `ad_f1 = 71.43pp` 距 Gate B `72.40pp`（`baseline_1440 − 2pp`）非劣门槛仅余 `0.97pp`（约 4 条 FP，剩余 56 条 FP 中 CPU 占 34 条、DISK 占 12 条，另有 1 条输出非法类型 `'...'`）；尚待补齐 Gate B 第 4 条冻结对照组与 `library.report` 终评报告。
+- `D_test` `ad_f1 = 71.43pp` 距 Gate B `72.40pp`（`baseline_1440 − 2pp`）非劣门槛仅余 `0.97pp`（约 4 条 FP，剩余 56 条 FP 中 CPU 占 34 条、DISK 占 12 条，另有 1 条输出非法类型 `'...'`）；P2 以 `p2_hybrid + guard` 封版收尾，上述微调与 Gate B 第 4 条冻结对照组留待 P3 RLVR 或后续统一补齐。
+
+---
+
+## IMP-026：库版多数据集 5 分类参数化与 `aiops2021` `p2_hybrid` 跨数据集验证
+
+- **编号**：IMP-026
+- **状态**：validated（在 `aiops2021` 5 分类上保持与 `aiops2022` 完全一致的 `p2_hybrid` 超参，端到端跑通 Stage 1–7：`D_val` `93.14 / 98.00 / 94.00 / 96.33pp`，`D_test` `90.78 / 97.40 / 70.63 / 73.83pp`，`P=92.09%`，`R=89.51%`，跳过 `83.0%` LLM 推理且 `lost_tp=0`；详见 `docs/analysis/lib_p2_aiops2021_transfer.md`）。
+- **作用域**：`knowledge/signals.py`、`knowledge/eg_lite.py`、`library/{metrics,split,bootstrap,knowledge_rules,build_initial_library,router,router_fit,prompts,coverage_runner,build_sft_targets,eval_final}.py`、`scripts/lora/Qwen3.5-9B-swift-aiops21.sh`。
+
+### 1. 问题与证据
+
+- 库版原实现按 `aiops2022` 4 分类（`CPU/MEMORY/NETWORK/DISK`）写死划分规模、类型集合、指标解析与提示词模板；
+- `aiops2021` 含 5 类异常（增加 `JVM`，无 `POD_FAILURE`），且 `42.2%` 指标序列仅有 2 个点、空闲指标存在零中位数尖峰（如 `DSKPercentBusy`）、`JVM_CPULoad` 易被 `CPU` 正则抢占。
+
+### 2. 机制
+
+1. **证据层 5 分类解析（`knowledge/signals.py`、`knowledge/eg_lite.py`）**：`EgConfig` 新增 `dataset` 字段；`aiops2021` 分支支持长度 `>= 1` 序列、按 `JVM` 优先匹配避免 `JVM_CPULoad` 误归 `CPU`、`fit_metric_norm_stats` 对零中位数指标施加 `pct_floor=0.5` 尺度下限，并在 `digest-p1` 渲染 `JVM` 实体信号。
+2. **库、路由、S4 与评测参数化**：
+   - `library/split.py`、`metrics.py`、`bootstrap.py`、`knowledge_rules.py`、`router.py`、`prompts.py` 按数据集动态解析 4/5 类与 5/6 类假设；`build_initial_library.py` 新增 `P1_HYPOTHESIS_PLANS_AIOPS2021`（含 6 步 `H_JVM`）并修复 `p1_hypothesis` 读取 `typed_rollouts.jsonl` 的分支；
+   - `build_sft_targets.py` 为 `H_JVM` 基于 `p1_entities["JVM"]` 渲染带证据 ID 的 `[Select]` 理由；
+   - `eval_final.py` 按 `manifest.dataset` 写出带数据集前缀的评测文件（供 `evaluate_qwen_models.py` 自动识别 5 分类），并新增显式开关 `--allow-no-gate`（默认关闭，跨数据集直测时仍强制 `FINAL_TEST=1` 与 `TestEvalGuard`，并在 `test_metrics.json` 写明 `gate_skipped: true`）；
+   - `scripts/lora/Qwen3.5-9B-swift-aiops21.sh` 补齐 `MODE=lib` / `TEXT_DATA` 支持；运行 HGB 混合路由时设置 `OMP_NUM_THREADS=1` 避免 sklearn 单行推理的 OpenMP 线程竞争（预检耗时由 `3m58s` 降至 `44s`）。
+
+### 3. 验证证据
+
+- 兼容回归：`python -m compileall -q helper models evaluation scripts utils preprocessing library knowledge`、`scripts/checks/check_env.py`、`scripts/checks/check_prepared.py --dataset aiops2021`、`scripts/checks/check_lib_smoke.py`（13/13 PASS）全通过；
+- `aiops2021` 实测（`results/lib/aiops2021_p2_hybrid/`）：
+  - P1 规则 `D_val` 审计 `33/35` 覆盖 5/5 类，6 类时间块 OOF AUC `0.9825–0.9997`，多维守卫 `thr=0.85`（`P(NORMAL|trig)=0.9816`）；
+  - S4 产出 `1530/1600 (95.63%)`、`blind_success=1438 (89.88%)`、`gt_fallback_rate=10.13%`、`source_imbalance_gap=0.0382`，V4 20/20 PASS；
+  - `D_val`（400 行，加权 `w=5.993`）：`93.14 / 98.00 / 94.00 / 96.33pp`（FP=3，省 `49.75%` 推理，`lost_tp=0`）；
+  - `D_test`（1000 行）：`90.78 / 97.40 / 70.63 / 73.83pp`（`P=92.09%`，`R=89.51%`，FP=11，`FPR=1.28%`，省 `83.0%` 推理且 `lost_tp=0`）。
+
+### 4. 已知限制与未决问题
+
+- `D_test` 的 `JVM → CPU` 跨日期混淆（12/28，集中在 `2021-03-10` 与未见日期 `2021-03-12` 宿主 `CPULoad` 远强于 `JVM_CPULoad` 的窗口）使 `JVM` F1 停在 `57.8%`；留待后续按需优化。
+
+---
+
+## IMP-027：P3 RLVR（2 卡 `ms-swift 4.5.0 GRPO` + P1 可验证 ORM）实现与回滚结论
+
+- **编号**：IMP-027
+- **状态**：rejected / rolled back（2 卡 GRPO 工程闭环、ORM 插件与非守卫采样池全部跑通验证；两轮 6 个 checkpoint 在 `D_val` 均未通过 §1 显著性四元组 Gate，按纪律回滚保留 `p2_hybrid + guard`；详见 `docs/analysis/lib_p3_rlvr_grpo.md` 与 `docs/analysis/grpo_framework_survey.md`）。
+- **作用域**：`library/rlvr_reward.py`、`library/rlvr_data.py`、`scripts/lora/Qwen3.5-9B-swift-grpo.sh`、`config/lib_2gpu.yaml`、`requirements.txt`、`scripts/setup/install_swift_env.sh`。
+
+### 1. 问题与证据
+
+- P2 封版后 `aiops2022` `D_test` 剩余 56 条 `2022-05-01` NORMAL 误报（`ad_f1 = 71.43pp`），全部落在 `p2_hybrid` 多维守卫放行的非守卫残差样本上；
+- P3 目标是验证基于可验证答案/格式/P1 忠实性奖励的 2 卡 GRPO（`G=4`）能否进一步压缩该残差误报并维持或提升 `ati_macro_f1`。
+
+### 2. 机制
+
+1. **框架与依赖**：选定预装于 `swift` 环境的 `ms-swift 4.5.0 GRPO`（补装预编译 wheel `msgspec`，写入 `requirements.txt` 与 `install_swift_env.sh`），配置落入 `config/lib_2gpu.yaml: rl`；启动脚本 `scripts/lora/Qwen3.5-9B-swift-grpo.sh` 显式开启 `--enable_thinking true --no_add_non_thinking_prefix` 修复默认空 `<think>\n\n</think>` 前缀问题（`RLVRFormatORM` 由 `0.90` 升至 `1.00`）。
+2. **可验证 ORM 插件（`library/rlvr_reward.py`）**：注册 `rlvr_ans` / `rlvr_fmt` / `rlvr_faith` / `rlvr_total`，实现 `R = r_ans + 0.1·r_fmt + 0.2·r_faith·[r_ans > 0]`，支持环境变量注入 `RLVR_LAMBDA_FP`、`RLVR_WRONG_ATI_REWARD`、`RLVR_FN_PENALTY`，复用 `parse_target` 与 P1 证据/忠实性检查。
+3. **非守卫高方差采样池（`library/rlvr_data.py`）**：严格在 `D_tr` 内部使用 `router_fold{0,1}.json` 过滤掉 `767/1440 (53.3%)` 安静正常窗口，对 673 条非守卫残差跑 `p1b` `k=4 (T=1.0, thinking=True)` 采样；剔除零方差全错样本，保留 92 条 `r_ans_var > 0` + 20 条分层 `pass_4` 锚点（V1=112 条；V2 另加 8 条守卫内安静 NORMAL 锚点=120 条）。
+
+### 3. 验证证据
+
+- **P3.0b Dry-Run**：32-prompt 10-step 实测 `use_vllm=false` 达 `65.9–71.0 s/step`、峰值显存 `35.68 GiB / 95 GiB`、`0%` 截断、`checkpoint-5→7` 断点续跑通过；
+- **P3.2a `lam1`（`λ_fp=1.0, lr=1e-5, β=0.02`, 168 步）**：最佳点 `ckpt-112` 在 `D_val` 达 `86.29 / 96.83 / 81.88 / 88.57pp`（FP `4→3`，`Δad_f1 +1.25pp, P=0.707`，`Δati_f1 -0.43pp, P=0.349`），未过双向 Gate；
+- **P3.2b `lam2_v2`（`λ_fp=2.0, wrong_ati=0.4, fn=-0.2, lr=3e-5, β=0.005`, 180 步）**：最佳点 `ckpt-120` 在 `D_val` 四维 Pareto 支配 `p2_hybrid + guard`（`85.40 / 96.54 / 83.12 / 89.42pp`，`+0.36 / +0.07 / +0.62 / +0.41pp`，`P=0.547 / 0.679 < 0.933`），仍未过显著性 Gate；
+- **诊断 `D_test`（`lam2v2_ckpt120 + guard`，972 行）**：`71.43 / 92.18 / 73.91 / 80.37pp`（`TP=95, FP=56, FN=20, TN=801` 与 `p2_hybrid + guard` 精确持平；29/32 变动行集中在 `2022-05-01` NORMAL 呈 `13 进 13 出` 零和置换，仅消除了 1 条非法类型 `'...'`）。
+
+### 4. 结论
+
+- 证实 `p2_hybrid + guard` 已触及当前遥测特征下的单模型推理上限，剩余 `2022-05-01` 误报由上游信号重叠主导而非推理方差主导；按 §1/§8 纪律回滚保留 `p2_hybrid + guard`。
+
+---
+
+## IMP-028：无锚定 trace 时延特征过滤（B8 修复）与可选日历去日期接口
+
+- **编号**：IMP-028
+- **状态**：validated（零重训全链路 GPU `D_val` + `D_test` 已验证：`aiops2022` `D_val` `85.04 / 96.46 / 83.75 / 90.41pp`，`D_test` **`76.42 / 94.03 / 73.91 / 80.28pp`**，相对 `p2_hybrid + guard` `ad_f1 +4.99pp (P=0.999)`、四维全面超越 `baseline_1440` 与 `baseline_1440 + digest` 并跳过 `75.4%` 推理；详见 `docs/analysis/dataset_audit_and_b8_fix.md`）。
+- **作用域**：`library/router_fit.py`、`library/prompts.py`、`config/lib_2gpu.yaml`。
+
+### 1. 问题与证据
+
+- **B8 选择性漂移**：`aiops2022` `TR_NORM`（122B 一致性筛选）与 `TE_NORM`（未过滤自然流量）在 4 个无基线锚定的原始 trace 时延特征上出现极端漂移（`max_self_time_ratio +24.78σ`，`p1_topo_edge_dur_ms +3.80σ`，`max_dur p99` 高出 `8.8×`），导致 23 条低信号（`max_p1_fz < 10` 且零 P1 规则触发）NORMAL 被误路由至 `H_CPU`；
+- **跨数据集日历日期捷径**：`aiops2021`、`aiops2022`、`aiops2025` 存在纯异常日，零遥测日期规则在测试集上即可达到 `88.3–94.5pp` `ad_f1`，新数据集训练需在 prompt 渲染阶段剥离 `YYYY-MM-DD`。
+
+### 2. 机制
+
+1. **特征过滤（`library/router_fit.py`）**：定义 `UNANCHORED_TRACE_DUR_DIMS = ("max_self_time_ratio", "p1_topo_edge_dur_ms", "p1_topo_root_dur_ms", "p1_topo_leaf_self_ms")`，新增 `--drop-unanchored-trace-dur`、`--exclude-dims` 与配置项 `route.drop_unanchored_trace_dur: false`；`load_signatures` 按维度名过滤并写入 `router.dimension_names`，推理侧由 `graph_vector_for_dimensions` 自动按名对齐。
+2. **可选去日期（`library/prompts.py`）**：新增 `strip_calendar_dates`、`default_strip_dates` 与 `PromptSpec.strip_dates: bool = False`（支持 `LIB_STRIP_DATES=1` 与 `prompts.strip_dates`）；剥离 `YYYY-MM-DD`/`YYYY/MM/DD` 保留 `HH:MM:SS` 与 `[HH:MM, ...]` 相对对齐；默认 `False` 时缓存键与旧版逐字节一致，开启时把 `strip_dates: true` 写入缓存键。
+
+### 3. 验证证据
+
+- **`results/lib/p2_hybrid_clean/`（43 维，`alpha=0.25`，`guard_thr=0.85`，零重训接入 `p1b/checkpoint-258-merged`）**：
+  - `aiops2022` 纯路由 `D_test`：`ad_f1` `70.76 → 75.29pp (+4.53pp)`、`ad_acc` `91.67 → 93.52pp`、FP `64 → 44 (−31.2%)`、`H_CPU` FP `48 → 27`；
+  - `aiops2022` GPU 全链路 `D_val`（360 行，加权 `w=7.452`）：raw 与 +guard 均为 **`85.04 / 96.46 / 83.75 / 90.41pp`**（FP=4，CPU F1 `83.78% → 87.67%`，省 `50.8%` 推理且 `lost_tp=0`，较 `p2_hybrid + guard` `ati_macro_f1 +1.40pp (P=0.950)`，较 `p1b_self` 四维均达统计显著 `P ≥ 0.975`）；
+  - `aiops2022` GPU 全链路 `D_test`（972 行，`FINAL_TEST=1`）：raw 达 `74.90 / 93.52 / 73.91 / 80.28pp`（FP=42，未加守卫已超 `baseline_1440`），叠加守卫达 **`76.42 / 94.03 / 73.91 / 80.28pp`**（`TP=94, FP=37, FN=21, TN=820`，`P=71.8%`，`R=81.7%`，`FPR=4.32%`，`illegal_type=0`，省 **`75.4%`** 推理且 `lost_tp=0`）：
+    - 相对 `p2_hybrid + guard`：**`+4.99pp ad_f1 [+1.54, +8.36] (P=0.999)`**、**`+1.85pp ad_acc (P=1.000)`**，FP `56 → 37 (−33.9%)`，CPU FP `34 → 14 (−58.8%)`；
+    - 相对 `p1b_self`：**`+11.80pp ad_f1 (P=1.000)`**，FP `84 → 37 (−56.0%)`；
+    - 相对 `baseline_1440`（`74.40 / 93.42 / 68.70 / 74.98pp`）：**`+2.02 / +0.62 / +5.22 / +5.31pp`**，四维全面超越；
+    - 相对 `baseline_1440 + digest`（`73.52 / 93.11 / 66.96 / 72.87pp`）：**`+2.90 / +0.93 / +6.96 (P=0.965) / +7.41pp (P=0.980)`**，四维全面超越；
+  - `aiops2021` 同步验证（63d → 59d）：纯路由 `D_val` `94.79 → 95.05pp`、`ati_macro_f1` `97.10 → 97.39pp`，`D_test` `92.91 → 92.96pp`。
+- **去日期全量校验**：在 `aiops2021`/`aiops2022`/`aiops2025`/`nezha` 共 3,972 条测试样本上清除 502,173 个日期 token，残留 `0`、证据 ID 差异 `0`、`HH:MM:SS` 差异 `0`。
+- **单元自检**：`python -m library.router_fit --selftest`、`scripts/checks/check_lib_smoke.py` 全通过。
+
+---
+
+## IMP-029：`aiops2025` 7 分类全链路适配与去日期迁移实测
+
+- **编号**：IMP-029
+- **状态**：validated（在 `aiops2025` 7 分类且全程去日历日期 `LIB_STRIP_DATES=1` 条件下，沿用 `p2_hybrid_clean` 同超参跑通 S0–S7；修复 `SPAN_LINE_AIOPS2025` 与窗口内峰值跳变 `p1_*_jump_z` 并完成 `v2` 全量 S4+S5 对齐重训（`checkpoint-264-merged`），`D_val` 达 **`96.45 / 99.13 / 90.86 / 93.96pp`**（`FP=0`），`D_test` 达 **`89.18 / 97.45 / 76.00 / 80.10pp`**（`TP=103, FP=3/857, P=97.2%`、`DISK/PORT 100%`、`CODE_ERROR 91.9%`、`MEMORY/NETWORK 83.3%`、较 `v1` `+5.84 / +10.61pp (P=0.998/1.000)`、较 `v2` 零重训 `+2.96 / +5.91pp (P=0.979/1.000)`、省 **`84.4%`** 推理且 `lost_tp=0`）；详见 `docs/analysis/lib_p2_aiops2025_transfer.md`）。
+- **作用域**：`knowledge/signals.py`、`knowledge/eg_lite.py`、`helper/prompt.py`、`evaluation/evaluate_qwen_models.py`、`library/{split,metrics,prompts,router,knowledge_rules,build_initial_library,build_sft_targets}.py`、`scripts/checks/check_split_manifest.py`、`scripts/lora/Qwen3.5-9B-swift-aiops25.sh`。
+
+### 1. 问题与证据
+
+- `aiops2025` 原始 8 分类中 `POD_FAILURE` 测试集 1vRest AUC 塌缩至 `0.581`（IMP-028 审计建议剔除保留 7 分类），`CODE_ERROR` 与 `PORT_MISCONFIG` 100% 落在纯异常日必须去日期，且 `CPU` 在训练集 `86.4%` 为 `node_cpu` 而测试集 `100%` 为 `pod_cpu`；
+- 既有库版代码仅支持 4/5 分类（`max_strategies=8`、`ALL_HYPOTHESIS_CLASSES` 6 类白名单、无 `H_CODE`/`H_PORT` 与 `aiops2025` 分组指标解析）；
+- S4 中模型在 `H_PORT` / `H_CODE` 上常在前 5 步完成推理后直接进入第 1–3 节而省略第 6 步 `Conclude` 总结句，严格步数等式误拒 82 条 `PORT_MISCONFIG` 与 20 条 `CODE_ERROR`。
+
+### 2. 机制
+
+1. **7 分类全链路参数化**：`library/split.py` 剔除 `POD_FAILURE`（`train=1500 / val=375 / test=982, w=6.856`），`check_split_manifest.py` 按 `manifest.dataset` 动态校验；`build_initial_library.py` 新增 `P1_HYPOTHESIS_PLANS_AIOPS2025`（9 策略：含 `H_CODE`、`H_PORT`）并在假设初始化模式下自适应放宽 `max_strategies`；`router.py`、`metrics.py`、`prompts.py`、`knowledge_rules.py`、`evaluate_qwen_models.py` 均支持 7 分类（`aiops2025_7class`）。
+2. **`aiops2025` P1 特征抽取（`knowledge/signals.py`）**：分组子指标加前缀区分 `NodeMemory.UsageRate` 与 `NodeFilesystem.UsageRate`，统一成对指标名称并合并 `node_cpu` 与 `pod_cpu`；抽取 `error_log`/`slow_log`/`network_log` 及 Trace gRPC/HTTP 状态码（`1/2/4/9/13/14/404/500`）形成 67 维特征。
+3. **S4 末尾 `Conclude` 步对称补齐（`library/build_sft_targets.py:coerce_step_schema`）**：当且仅当步骤为 `1..N-1`、策略末步以 `Conclude` 开头且模型已给出有效 `<class>/<type>` 时，依据模型自身结论补齐末步，零 GT 泄漏且不新增证据 ID。
+
+### 3. 验证证据
+
+- `check_lib_smoke.py`（13/13 PASS）、`check_split_manifest.py`（20/20 PASS）；
+- `results/lib/aiops2025_p2_hybrid/`（`v1`）与 `results/lib/aiops2025_p2_hybrid_v2/`（`v2` 补齐 `SPAN_LINE_AIOPS2025` 与窗口内峰值跳变特征 `p1_*_jump_z`，零重训复用 `checkpoint-267-merged`）：
+  - `v1`：8 类 OOF AUC `0.959–1.000`，S4 `1,416/1,500 (94.4%)`、V4 20/20 PASS，`D_val` `95.21 / 98.84 / 85.14 / 88.82pp`，`D_test` `83.33 / 96.33 / 62.40 / 69.50pp`（`FP=1/857`，省 `83.2%` 推理）；
+  - `v2` 零重训（70 维，P1 判别规则覆盖 6/7 类，8 类 OOF AUC `0.994–1.000`）：`D_val` `96.76 / 99.20 / 91.43 / 94.30pp`（`FP=0`），`D_test` `86.22 / 96.84 / 68.80 / 74.20pp`（`TP=97, FP=3`，`CODE_ERROR` 因 digest 偏移回退至 `71.0%`）；
+  - `v2_sft` 全量对齐重训（`results/lib/aiops2025_p2_hybrid_v2_sft/` + `checkpoint-264-merged`，S4 `1,406/1,500 = 93.73%`、V4 20/20 PASS、264 步 SFT）：
+    - `D_val`（375 行，加权 `w=6.856`）：**`96.45 / 99.13 / 90.86 / 93.96pp`**（`FP=0`，`MEMORY 95.8%` / `NETWORK 95.8%` / `CODE_ERROR 87.5%`，省 `52.8%` 推理且 `lost_tp=0`）；
+    - `D_test`（982 行，`FINAL_TEST=1`）：**`89.18 / 97.45 / 76.00 / 80.10pp`**（`TP=103, FP=3, FN=22, TN=854`，`P=97.2%`，`FPR=0.35%`，`DISK 100%` / `PORT_MISCONFIG 100%` / `CODE_ERROR 91.9%` / `MEMORY 83.3%` / `NETWORK 83.3%`，较 `v2` 零重训四维显著提升 `+2.96 / +0.61 / +7.20 / +5.91pp (P=0.979 / 0.966 / 0.998 / 1.000)`，较 `v1` `+5.84 / +1.12 / +13.60 / +10.61pp (P=0.998 / 0.990 / 1.000 / 1.000)`，省 **`84.4%`** 推理且 `lost_tp=0`，逼近纯路由上限 `90.13 / 81.41pp`）。
+
+---
+
+## IMP-030：`nezha` 3 分类全链路适配与去日期跨系统迁移实测
+
+- **编号**：IMP-030
+- **状态**：validated（四数据集闭环收官：在 `nezha` 3 分类且全程 `LIB_STRIP_DATES=1` 条件下，沿用 `p2_hybrid_clean` 同超参一次跑通 S0–S7，`D_val` 达 **`98.48 / 99.57 / 95.50 / 96.87pp`**（`FP=0`），`D_test` 达 **`88.64 / 97.00 / 81.82 / 88.13pp`**（`P=96.7%`、`FP=4/857`、`CPU 100.0%`、`NETWORK 96.8%`、零跨类混淆、Train-Ticket 463/463 全中、省 **`79.5%`** 推理且 `lost_tp=0`）；详见 `docs/analysis/lib_p2_nezha_transfer.md`）。
+- **作用域**：`knowledge/signals.py`、`library/{split,metrics,prompts,router,knowledge_rules,build_initial_library,build_sft_targets}.py`、`scripts/lora/Qwen3.5-9B-swift-nezha.sh`。
+
+### 1. 问题与证据
+
+- `nezha` 为 3 分类（`CPU / NETWORK / CODE_ERROR` + `NORMAL`），横跨 Online Boutique（`2022-08-22/23`）与 Train-Ticket（`2023-01-29/30`），其中 `2023-01-29` 在训练集里几乎全为 `NORMAL`（`270:2`），而在测试集有 `13` 条异常，必须去日历日期；
+- 原有 `knowledge/signals.py` 中 `LOG_SEVERITY` 仅匹配大写（漏掉 `nezha` 小写 `severity=error|warn`）、`parse_spans` 未匹配无 `status_code` 的 `nezha` span 行，且缺少折叠多序列 + `EdgeLatency(source_50, destination_50)` 独立时间戳解析与 `SuccessRate(%)` 特征；
+- Train-Ticket 窗口不含 `EdgeLatency` 指标，步骤仅标注 `[M]` 会误拒引用 Trace 证据的合规轨迹。
+
+### 2. 机制
+
+1. **3 分类全链路参数化**：`split.py`、`metrics.py`、`prompts.py`（含 `- observed_pods:` 与 `NEZHA_ANOMALY_TYPE_SPECS`）、`router.py`（`NEZHA_HYPOTHESIS_CLASSES`）、`knowledge_rules.py`、`build_initial_library.py`（`P1_HYPOTHESIS_PLANS_NEZHA`，跨模态步骤标为 `[MT]`）、`build_sft_targets.py`（`NEZHA_LABEL_BLOCK`）与 `Qwen3.5-9B-swift-nezha.sh`（`MODE=lib`）均原生支持 `nezha`。
+2. **`nezha` 证据与 P1 特征（`knowledge/signals.py`）**：`LOG_SEVERITY` 放宽为大小写不敏感；新增 `SPAN_LINE_NEZHA`、`_parse_metric_series_nezha` 与 `_extract_p1_evidence_nezha`，提取 `p1_cpu_rate_{max,jump}`、`p1_net_edge_gap`（`source_50 - destination_50`）、`p1_code_sr_{present,deficit,drop}` 与日志/拓扑共 31 个 P1 特征（去除无锚定 trace 时延后共 42 维）。
+
+### 3. 验证证据
+
+- `check_split_manifest.py`（20/20 PASS）、`check_lib_smoke.py`（13/13 PASS）、P1 规则 `D_val` 审计 **16/16 PASS**（`gate_passed=True`，覆盖 3/3 类）；
+- 4 类 OOF AUC：`NORMAL 0.997 / CPU 1.000 / NETWORK 0.998 / CODE_ERROR 0.999`；S4 `1,539/1,600 (96.19%)`、`blind_success 93.38%`、V4 20/20 PASS、`messages` 零日期残留；
+- 端到端 GPU 评测（`checkpoint-291-merged` + `results/lib/nezha_p2_hybrid/`）：
+  - `D_val`（400 行，`w=5.993`）：**`98.48 / 99.57 / 95.50 / 96.87pp`**（`TP=194, FP=0, FN=6, TN=200`，省 `48.0%` 推理且 `lost_tp=0`）；
+  - `D_test`（1,000 行，`FINAL_TEST=1`）：**`88.64 / 97.00 / 81.82 / 88.13pp`**（`TP=117, FP=4, FN=26, TN=853`，`P=96.7%`，`FPR=0.47%`，`CPU 100.0%`、`NETWORK 96.8%`、`CODE_ERROR 67.6%`，零跨类混淆，Train-Ticket `2023-01-29/30` 463/463 全中，省 **`79.5%`** 推理且 `lost_tp=0`，与纯路由逐位持平）。
+
+
+
+

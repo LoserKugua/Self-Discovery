@@ -25,10 +25,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 VARIANT="${1:-pos1_neg6}"
-# Data mode: self_disc / free / full / ad
+# Data mode: self_disc / free / full / ad / lib
 MODE="${MODE:-self_disc}"
 # SFT_NAME derives from TAG + MODE so ablations never share a checkpoint dir.
 SFT_NAME="${2:-${SFT_NAME:-aiops2025_ad_ati_${MODE}}}"
+OUTPUT_DIR="${OUTPUT_DIR:-checkpoints/Qwen3.5-9B-swift/${SFT_NAME}}"
 export MODE
 
 MODEL_PATH="${MODEL_PATH:-LLMs/Qwen3.5-9B}"
@@ -84,8 +85,16 @@ if [ "${PACKING}" = "true" ]; then
     echo "[lora] packing enabled (binpack to max_length)"
 fi
 
-echo "[lora] dataset=dataset/data/aiops_align/aiops2025/${VARIANT}/aiops2025_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl"
-echo "[lora] out=checkpoints/Qwen3.5-9B-swift/${SFT_NAME}  attn=${ATTN_IMPL} bs=${PER_DEVICE_BS} ga=${GRAD_ACCUM}"
+if [ -z "${TEXT_DATA:-}" ]; then
+    if [ "${MODE}" = "lib" ]; then
+        TEXT_DATA="results/lib/aiops2025_p2_hybrid/sft_train_messages_text.jsonl"
+    else
+        TEXT_DATA="dataset/data/aiops_align/aiops2025/${VARIANT}/aiops2025_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl"
+    fi
+fi
+
+echo "[lora] dataset=${TEXT_DATA}"
+echo "[lora] out=${OUTPUT_DIR}  attn=${ATTN_IMPL} bs=${PER_DEVICE_BS} ga=${GRAD_ACCUM}"
 
 # MASTER_PORT: a fixed port hits EADDRINUSE after an interrupted run, so pick a free one.
 # The block below is one line-continued command; do not insert comments inside it.
@@ -99,7 +108,7 @@ swift sft \
     --use-hf true \
     --model "${MODEL_PATH}" \
     --tuner_type lora \
-    --dataset "dataset/data/aiops_align/aiops2025/${VARIANT}/aiops2025_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl" \
+    --dataset "${TEXT_DATA}" \
     --load_from_cache_file true \
     --torch_dtype bfloat16 \
     --attn_impl "${ATTN_IMPL}" \
@@ -114,7 +123,7 @@ swift sft \
     --freeze_vit true \
     --freeze_aligner true \
     --gradient_accumulation_steps "${GRAD_ACCUM}" \
-    --output_dir "checkpoints/Qwen3.5-9B-swift/${SFT_NAME}" \
+    --output_dir "${OUTPUT_DIR}" \
     --add_version false \
     --save_steps 125 \
     --save_total_limit 3 \

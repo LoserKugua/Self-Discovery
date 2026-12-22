@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import re
 import sys
@@ -70,6 +71,35 @@ def find_unfilled_placeholders(text: str) -> List[str]:
     return [token for token in UNFILLED_PLACEHOLDERS if token in value]
 
 
+# Calendar date prefixes (YYYY-MM-DD or YYYY/MM/DD) followed by a time-of-day
+# separator (' ', 'T', or '['), plus any standalone ISO calendar date inside
+# free-form logs. Preserves HH:MM:SS(.mmm) and [HH:MM, ...] alignment.
+_CALENDAR_DATE_PREFIX_RE = re.compile(
+    r"\b(?:19|20)\d{2}[-/](?:0[1-9]|1[0-2])[-/](?:0[1-9]|[12]\d|3[01])(?:[ T]|(?=\[))"
+)
+_CALENDAR_DATE_BARE_RE = re.compile(
+    r"\b(?:19|20)\d{2}[-/](?:0[1-9]|1[0-2])[-/](?:0[1-9]|[12]\d|3[01])\b"
+)
+
+
+def default_strip_dates(explicit: Optional[bool] = None) -> bool:
+    """Resolve calendar-date stripping from an explicit flag or LIB_STRIP_DATES."""
+    if explicit is not None:
+        return bool(explicit)
+    return str(os.environ.get("LIB_STRIP_DATES", "")).strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
+def strip_calendar_dates(text: str) -> str:
+    """Remove calendar dates while preserving HH:MM:SS and [HH:MM, ...] alignment."""
+    cleaned = _CALENDAR_DATE_PREFIX_RE.sub("", str(text or ""))
+    return _CALENDAR_DATE_BARE_RE.sub("<DATE>", cleaned)
+
+
 @dataclass
 class PromptSpec:
     """Everything that determines a rendered prompt, and therefore a cache key."""
@@ -89,9 +119,12 @@ class PromptSpec:
     # identify the text: a code change under the same version name (the level gate in
     # IMP-017) silently reuses cells measured on the old prompt otherwise.
     digest_hash: str = ""
+    # Strip YYYY-MM-DD / YYYY/MM/DD calendar dates from rendered evidence/digest to
+    # prevent date-shortcut leakage across datasets with anomaly-only calendar days.
+    strip_dates: bool = False
 
     def key_fields(self) -> Dict[str, Any]:
-        return {
+        fields: Dict[str, Any] = {
             "block_order": self.block_order,
             "select_mode": self.select_mode,
             "group": self.group,
@@ -105,6 +138,9 @@ class PromptSpec:
             "library_position": self.library_position,
             "library_top_k": self.library_top_k,
         }
+        if self.strip_dates:
+            fields["strip_dates"] = True
+        return fields
 
 
 def template_hash() -> str:
@@ -122,17 +158,25 @@ def template_hash() -> str:
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:16]
 
 
-def render_evidence_block(record: Mapping[str, Any]) -> str:
+def render_evidence_block(
+    record: Mapping[str, Any],
+    *,
+    strip_dates: Optional[bool] = None,
+) -> str:
     """The window / traces / metrics / logs block, values filled in.
 
     The evidence layer stores ``<ts><ts/>`` slots plus a parallel ``timeseries`` list;
     filling them here keeps the stored record reusable across numeric formats.
     """
+    if record.get("pods") is not None and not record.get("services"):
+        observed_line = f"- observed_pods: {', '.join(record.get('pods') or [])}\n"
+    else:
+        observed_line = f"- observed_services: {', '.join(record.get('services') or [])}\n"
     text = (
         "Window:\n"
         f"- start: {record.get('window_start')}\n"
         f"- end: {record.get('window_end')}\n"
-        f"- observed_services: {', '.join(record.get('services') or [])}\n"
+        f"{observed_line}"
         f"- span_count: {len((record.get('traces') or '').strip().split(chr(10)))}\n"
         f"- metric_count: {len(record.get('timeseries') or [])}\n"
         f"- log_count: {len((record.get('logs') or '').strip().split(chr(10)))}\n"
@@ -143,7 +187,10 @@ def render_evidence_block(record: Mapping[str, Any]) -> str:
         "\nLogs:\n"
         f"{record.get('logs') or ''}"
     )
-    return fill_timeseries_placeholders(text, record.get("timeseries") or [])
+    rendered = fill_timeseries_placeholders(text, record.get("timeseries") or [])
+    if default_strip_dates(strip_dates):
+        rendered = strip_calendar_dates(rendered)
+    return rendered
 
 
 def build_prompt(
@@ -174,7 +221,10 @@ def build_prompt(
             "for library_position='system'"
         )
     template = _select_template(label_block)
-    evidence = render_evidence_block(record)
+    use_strip_dates = bool(spec.strip_dates or default_strip_dates())
+    evidence = render_evidence_block(record, strip_dates=use_strip_dates)
+    if use_strip_dates and digest_block:
+        digest_block = strip_calendar_dates(digest_block)
     task = template.replace(
         "{anomaly_type_guidance}", guidance
     ).replace(
@@ -530,6 +580,8 @@ ALLOWED_ANOMALY_TYPES: Tuple[str, ...] = ("CPU", "MEMORY", "NETWORK", "DISK")
 ALLOWED_ANOMALY_TYPES_BY_DATASET: Dict[str, Tuple[str, ...]] = {
     "aiops2022": ("CPU", "MEMORY", "NETWORK", "DISK"),
     "aiops2021": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM"),
+    "aiops2025": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM", "CODE_ERROR", "PORT_MISCONFIG"),
+    "nezha": ("CPU", "NETWORK", "CODE_ERROR"),
 }
 SITUATION = "microservice"
 
@@ -548,6 +600,7 @@ def render_deploy_prompt(
     library_top_k: int = 0,
     has_strategy_block: bool = True,
     dataset: str = "aiops2022",
+    strip_dates: Optional[bool] = None,
 ) -> Tuple[str, str]:
     """The deployment prompt, rendered in exactly one place.
 
@@ -565,6 +618,7 @@ def render_deploy_prompt(
             f"select_mode must be one of {SELECT_MODES}, got {select_mode!r}"
         )
     forced = select_mode == "forced"
+    use_strip_dates = default_strip_dates(strip_dates)
     spec = PromptSpec(
         block_order="eval",
         select_mode=select_mode,
@@ -576,6 +630,7 @@ def render_deploy_prompt(
         digest_version=library.digest_version,
         library_position=library_position,
         library_top_k=library_top_k,
+        strip_dates=use_strip_dates,
     )
     block = library.render_budgeted()[0] if library_block is None else library_block
     allowed = ALLOWED_ANOMALY_TYPES_BY_DATASET.get(
@@ -599,14 +654,20 @@ def assemble_guidance(dataset: str = "aiops2022") -> str:
     from helper.prompt import (
         AIOPS2021_ANOMALY_TYPE_SPECS,
         AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS,
+        AIOPS2025_ANOMALY_TYPE_SPECS_7CLASS,
+        NEZHA_ANOMALY_TYPE_SPECS,
     )
     from helper.validate_context_evidence import build_anomaly_type_guidance
 
-    specs = (
-        AIOPS2021_ANOMALY_TYPE_SPECS
-        if str(dataset or "aiops2022").lower() == "aiops2021"
-        else AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS
-    )
+    tag = str(dataset or "aiops2022").lower()
+    if tag == "aiops2021":
+        specs = AIOPS2021_ANOMALY_TYPE_SPECS
+    elif tag == "aiops2025":
+        specs = AIOPS2025_ANOMALY_TYPE_SPECS_7CLASS
+    elif tag == "nezha":
+        specs = NEZHA_ANOMALY_TYPE_SPECS
+    else:
+        specs = AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS
     return build_anomaly_type_guidance(specs)
 
 

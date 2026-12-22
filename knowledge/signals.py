@@ -62,11 +62,23 @@ SPAN_LINE = re.compile(
     r"status_code=(?P<status>[^,]+),\s+duration_ms=(?P<dur>[\d.]+)"
 )
 LOG_LINE = re.compile(r"\[(L\d+)\]\s+timestamp=(?P<ts>[^,]+),\s+pod_name=(?P<pod>[^,]+)")
-LOG_SEVERITY = re.compile(r"severity=([A-Z]+)")
+LOG_SEVERITY = re.compile(r"severity=([A-Za-z]+)")
+SPAN_LINE_NEZHA = re.compile(
+    r"\[(T\d+)\]\s+start_time=(?P<start>[^,]+),\s+span_id=(?P<span>[^,]+),\s+"
+    r"parent_id=(?P<parent>[^,]+),\s+pod_name=(?P<pod>[^,]+),\s+"
+    r"operation=(?P<op>[^,]*),\s+duration_ms=(?P<dur>[\d.]+)"
+)
 SPAN_LINE_AIOPS2021 = re.compile(
     r"\[(T\d+)\]\s+start_time=(?P<start>[^,]+),\s+span_id=(?P<span>[^,]+),\s+"
     r"parent_id=(?P<parent>[^,]+),\s+service_name=(?P<pod>[^,]+),\s+"
     r"duration_ms=(?P<dur>[\d.]+)(?P<rest>.*)"
+)
+SPAN_LINE_AIOPS2025 = re.compile(
+    r"\[(T\d+)\]\s+start_time=(?P<start>[^,]+),\s+span_id=(?P<span>[^,]+),\s+"
+    r"parent_id=(?P<parent>[^,]+),\s+service_name=(?P<svc>[^,]+),\s+"
+    r"pod_name=(?P<pod>[^,]+),\s+node_name=[^,]+,\s+"
+    r"operation=(?P<op>[^,]*),\s+status_code=(?P<status>[^,]+),\s+"
+    r"duration_ms=(?P<dur>[\d.]+)"
 )
 LOG_LINE_AIOPS2021 = re.compile(
     r"\[(L\d+)\]\s+timestamp=(?P<ts>[^,]+),\s+service_name=(?P<pod>[^,]+),\s+"
@@ -83,7 +95,7 @@ AIOPS2021_GC_ERR_RE = re.compile(
 ERROR_SEVERITIES = ("WARN", "WARNING", "ERROR", "FATAL", "CRIT", "CRITICAL")
 ERROR_KEYWORDS = ("exception", "timeout", "refused", "oom", "out of memory", "io error", "error")
 # A span is healthy when its status_code is one of these; anything else is an error.
-HEALTHY_SPAN_STATUS = ("0", "OK", "OK", "200", "UNSET", "")
+HEALTHY_SPAN_STATUS = ("0", "OK", "OK", "200", "302", "UNSET", "")
 
 # Metric families. One regex list per family; a series belongs to a family when its
 # name matches. These are the aiops2022 names actually present in the shipped
@@ -266,6 +278,10 @@ def parse_metric_series(
     timeseries = record.get("timeseries") or []
     cursor = [0]
     series: List[MetricSeries] = []
+    if dataset == "aiops2025":
+        return _parse_metric_series_aiops2025(record, timeseries, cursor)
+    if dataset == "nezha":
+        return _parse_metric_series_nezha(record, timeseries, cursor)
     if dataset == "aiops2021":
         for line in split_metric_lines(record.get("metrics") or ""):
             if not line.startswith("[M"):
@@ -413,6 +429,25 @@ def parse_spans(record: Mapping[str, Any]) -> List[Span]:
             )
         )
     if not spans:
+        for match in SPAN_LINE_AIOPS2025.finditer(record.get("traces") or ""):
+            try:
+                duration = float(match.group("dur"))
+            except (TypeError, ValueError):
+                continue
+            spans.append(
+                Span(
+                    label=match.group(1),
+                    span_id=match.group("span").strip(),
+                    parent_id=match.group("parent").strip(),
+                    pod=_clean_aiops2025_entity(match.group("pod")),
+                    operation=match.group("op").strip(),
+                    type="",
+                    status=match.group("status").strip(),
+                    duration_ms=duration,
+                    start=match.group("start").strip(),
+                )
+            )
+    if not spans:
         for match in SPAN_LINE_AIOPS2021.finditer(record.get("traces") or ""):
             try:
                 duration = float(match.group("dur"))
@@ -432,6 +467,25 @@ def parse_spans(record: Mapping[str, Any]) -> List[Span]:
                     status=status,
                     duration_ms=duration,
                     start=match.group("start"),
+                )
+            )
+    if not spans:
+        for match in SPAN_LINE_NEZHA.finditer(record.get("traces") or ""):
+            try:
+                duration = float(match.group("dur"))
+            except (TypeError, ValueError):
+                continue
+            spans.append(
+                Span(
+                    label=match.group(1),
+                    span_id=match.group("span").strip(),
+                    parent_id=match.group("parent").strip(),
+                    pod=match.group("pod").strip(),
+                    operation=match.group("op").strip(),
+                    type="",
+                    status="OK",
+                    duration_ms=duration,
+                    start=match.group("start").strip(),
                 )
             )
     return spans
@@ -584,8 +638,8 @@ def fit_metric_norm_stats(
             continue
         if train_ids is not None and sample_id_for(record) not in train_ids:
             continue
-        if dataset == "aiops2021":
-            for item in parse_metric_series(record, dataset="aiops2021"):
+        if dataset in ("aiops2021", "aiops2025", "nezha"):
+            for item in parse_metric_series(record, dataset=dataset):
                 if not item.values:
                     continue
                 vals = [float(v) for v in item.values]
@@ -617,9 +671,9 @@ def fit_metric_norm_stats(
         med_val = _percentile(sorted_vals, 0.5)
         p90_val = _percentile(sorted_vals, 0.90)
         deltas = deltas_by_metric.get(name) or []
-        if dataset == "aiops2021":
+        if dataset in ("aiops2021", "aiops2025", "nezha"):
             # Measure cross-window dispersion on D_tr NORMAL so idle zero-median metrics
-            # (e.g. DSKPercentBusy med=0, p95=0.5) never explode to z=500 on 0->0.1 jitter.
+            # never explode on small baseline jitter.
             q1_v = _percentile(sorted_vals, 0.25)
             q3_v = _percentile(sorted_vals, 0.75)
             iqr_v = (q3_v - q1_v) / 1.349
@@ -627,14 +681,45 @@ def fit_metric_norm_stats(
             mad_v = 1.4826 * _percentile(abs_from_med, 0.5)
             p95_abs = _percentile(abs_from_med, 0.95)
             stdev_v = statistics.pstdev(sorted_vals) if len(sorted_vals) >= 2 else 0.0
-            pct_floor = 0.5 if re.search(r"Percent|Util|Usage|Busy", name, re.I) else 1e-3
-            scale_floor = max(iqr_v, mad_v, p95_abs, stdev_v, abs(med_val) * 0.02, pct_floor)
+            if dataset == "aiops2021":
+                pct_floor = 0.5 if re.search(r"Percent|Util|Usage|Busy", name, re.I) else 1e-3
+                scale_floor = max(iqr_v, mad_v, p95_abs, stdev_v, abs(med_val) * 0.02, pct_floor)
+                within_floor = p95_abs
+            elif dataset == "nezha":
+                if re.search(r"CpuUsageRate|SuccessRate", name, re.I):
+                    min_floor = 1.0
+                elif re.search(r"CpuUsage\(m\)", name, re.I):
+                    min_floor = 5.0
+                else:
+                    min_floor = 0.01
+                scale_floor = max(iqr_v, mad_v, p95_abs, stdev_v, abs(med_val) * 0.05, min_floor)
+                abs_within = sorted(abs(d) for d in deltas) if deltas else []
+                within_p95 = _percentile(abs_within, 0.95) if abs_within else p95_abs
+                within_floor = max(within_p95, min_floor)
+            else:
+                # aiops2025: PodResource.CPUUsage is in 0..0.1 core scale while node rates are 0..100%.
+                if name in ("PodResource.CPUUsage", "io_util"):
+                    min_floor = 0.02
+                elif name in ("PodResource.Processes", "ServiceTraffic.Timeout", "ServiceTraffic.Error",
+                              "ServiceTraffic.ServerError", "ServiceTraffic.ClientError"):
+                    min_floor = 0.5
+                elif re.search(r"UsageRate", name, re.I):
+                    min_floor = 0.5
+                else:
+                    min_floor = 1e-3
+                scale_floor = max(iqr_v, mad_v, p95_abs, stdev_v, abs(med_val) * 0.05, min_floor)
+                abs_within = sorted(abs(d) for d in deltas) if deltas else []
+                within_p95 = _percentile(abs_within, 0.95) if abs_within else p95_abs
+                within_floor = max(
+                    within_p95,
+                    1.0 if re.search(r"UsageRate", name, re.I) else min_floor,
+                )
             stats[name] = MetricNormStats(
                 metric_name=name,
                 med_val=round(med_val, 6),
                 p90_val=round(p90_val, 6),
                 scale_floor=round(scale_floor, 6),
-                p95_abs_delta=round(p95_abs, 6),
+                p95_abs_delta=round(within_floor, 6),
                 n=len(values),
             )
             continue
@@ -743,8 +828,13 @@ def _best_metric_deviation(
     patterns: Sequence[str],
     skip_edges: bool = True,
 ) -> FamilyDeviation:
-    if getattr(config, "dataset", "aiops2022") == "aiops2021":
+    ds = getattr(config, "dataset", "aiops2022")
+    if ds == "aiops2021":
         return _best_metric_deviation_aiops2021(record, config, patterns)
+    if ds == "aiops2025":
+        return _best_metric_deviation_aiops2025(record, config, patterns)
+    if ds == "nezha":
+        return _best_metric_deviation_nezha(record, config, patterns)
     """Largest deviation over the series of one metric family.
 
     The absolute level matters as much as the relative move: the type guidance asks for a
@@ -989,10 +1079,20 @@ def extract_edge_latency(record: Mapping[str, Any], config: EgConfig) -> SignalR
     istio metric whose entity string names both ends. The per-metric D_tr NORMAL scale
     applies here too: edge latency is one of the most tail-heavy metrics in the pool.
     """
-    if getattr(config, "dataset", "aiops2022") == "aiops2021":
-        best = _best_metric_deviation_aiops2021(
-            record, config, (r"NETBandwidthUtil|NETKBTotal|NETPacket|NETWORK|RequestErrorCount",)
-        )
+    ds = getattr(config, "dataset", "aiops2022")
+    if ds in ("aiops2021", "aiops2025", "nezha"):
+        if ds == "aiops2021":
+            best = _best_metric_deviation_aiops2021(
+                record, config, (r"NETBandwidthUtil|NETKBTotal|NETPacket|NETWORK|RequestErrorCount",)
+            )
+        elif ds == "nezha":
+            best = _best_metric_deviation_nezha(
+                record, config, (r"EdgeLatency",)
+            )
+        else:
+            best = _best_metric_deviation_aiops2025(
+                record, config, (r"ServiceLatency|ServiceErrorRatio|ServiceTraffic\.Timeout|ServiceTraffic\.(?:Server|Client)?Error",)
+            )
         if not best.present():
             return SignalResult(name="edge.latency", present=False)
         item = best.series
@@ -1434,8 +1534,13 @@ def extract_p1_evidence(
     Returns ``(p1_features, p1_entities)``. All evidence IDs recorded in ``p1_entities``
     come directly from the parsed metrics/spans/logs of the record.
     """
-    if getattr(config, "dataset", "aiops2022") == "aiops2021":
+    ds = getattr(config, "dataset", "aiops2022")
+    if ds == "aiops2021":
         return _extract_p1_evidence_aiops2021(record, config)
+    if ds == "aiops2025":
+        return _extract_p1_evidence_aiops2025(record, config)
+    if ds == "nezha":
+        return _extract_p1_evidence_nezha(record, config)
     topo = extract_trace_topology(record)
     on_path_pods = set(topo["on_lat_path_pods"])
     on_path_svcs = set(topo["on_lat_path_svcs"])
@@ -2120,6 +2225,1023 @@ def _extract_p1_evidence_aiops2021(
             "edge_lat_id": str(net_slot.get("net_id") or ""),
             "net_err_fz": round(float(net_err_fz), 2),
             "net_err_id": "",
+        },
+        "topology": {
+            "on_lat_path_pods": topo["on_lat_path_pods"][:6],
+            "max_root_dur_ms": round(float(topo["max_root_dur_ms"]), 2),
+            "bottleneck_leaf_pod": topo["bottleneck_leaf_pod"],
+            "bottleneck_leaf_self_ms": round(float(topo["bottleneck_leaf_self_ms"]), 2),
+            "bottleneck_leaf_row": str(topo["bottleneck_leaf_row"] or ""),
+        },
+    }
+    return p1_features, p1_entities
+
+
+# --------------------------------------------------------------------------- #
+# AIOps 2025 7-class metric parsing & P1 evidence extraction
+# --------------------------------------------------------------------------- #
+
+AIOPS2025_CANONICAL_SINGLE: Dict[str, str] = {
+    "pod_cpu_usage": "PodResource.CPUUsage",
+    "pod_memory_working_set_bytes": "PodResource.MemoryWorkingSetBytes",
+    "pod_processes": "PodResource.Processes",
+    "node_memory_usage_rate": "NodeMemory.UsageRate",
+    "node_memory_MemAvailable_bytes": "NodeMemory.MemAvailableBytes",
+    "node_filesystem_usage_rate": "NodeFilesystem.UsageRate",
+    "node_filesystem_free_bytes": "NodeFilesystem.FreeBytes",
+    "node_disk_written_bytes_total": "NodeDiskIO.WrittenBytesTotal",
+    "node_disk_write_time_seconds_total": "NodeDiskIO.WriteTimeSecondsTotal",
+    "node_disk_read_bytes_total": "NodeDiskIO.ReadBytesTotal",
+    "timeout": "ServiceTraffic.Timeout",
+    "error": "ServiceTraffic.Error",
+    "client_error": "ServiceTraffic.ClientError",
+    "request": "ServiceTraffic.Request",
+    "response": "ServiceTraffic.Response",
+}
+
+AIOPS2025_CPU_RE = re.compile(r"^(?:node_cpu_usage_rate|PodResource\.CPUUsage)$", re.I)
+AIOPS2025_MEM_USED_RE = re.compile(r"^(?:NodeMemory\.UsageRate|PodResource\.MemoryWorkingSetBytes)$", re.I)
+AIOPS2025_MEM_FREE_RE = re.compile(r"^NodeMemory\.MemAvailableBytes$", re.I)
+AIOPS2025_DISK_UP_RE = re.compile(
+    r"^(?:io_util|NodeFilesystem\.UsageRate|NodeDiskIO\.(?:WrittenBytesTotal|WriteTimeSecondsTotal|ReadBytesTotal|ReadTimeSecondsTotal)|pod_fs_reads_bytes)$",
+    re.I,
+)
+AIOPS2025_DISK_FREE_RE = re.compile(r"^NodeFilesystem\.FreeBytes$", re.I)
+AIOPS2025_LAT_RE = re.compile(r"^(?:ServiceLatency\.(?:RRT|RRTMax)|Max)$", re.I)
+AIOPS2025_ERR_METRIC_RE = re.compile(
+    r"^(?:ServiceErrorRatio\.(?:ErrorRatio|ServerErrorRatio|ClientErrorRatio)|ServiceTraffic\.(?:Error|ServerError|ClientError))$",
+    re.I,
+)
+AIOPS2025_TIMEOUT_RE = re.compile(r"^ServiceTraffic\.Timeout$", re.I)
+AIOPS2025_PROC_RE = re.compile(r"^PodResource\.Processes$", re.I)
+
+AIOPS2025_LOG_RE = re.compile(
+    r"^\[(L\d+)\]\s+timestamp=.*?pod_name=([^,]+),\s*node_name=([^,]+),\s*log_name=([^,]+),\s*(?:severity=([^,]+),\s*)?(?:count=(\d+),\s*)?message=(.*)$"
+)
+AIOPS2025_JVM_KW_RE = re.compile(
+    r"java\.|byteman|chaos agent|attach listener|outofmemory|gc overhead|full gc|allocation failure|adservice.*exception|jvm",
+    re.I,
+)
+AIOPS2025_PORT_KW_RE = re.compile(
+    r"connection refused|connect: connection refused|failed to retrieve|unavailable|target port|no such host|dial tcp|econnrefused|bind",
+    re.I,
+)
+AIOPS2025_CODE_KW_RE = re.compile(
+    r"request error|exception|traceback|nullpointer|runtimeerror|status[=:\s]+500|internal server error|checkout|panic",
+    re.I,
+)
+AIOPS2025_DNS_NET_KW_RE = re.compile(
+    r"dns|no such host|lookup|timeout|deadline exceeded|corrupt|packet|transport is closing|connection reset|broken pipe",
+    re.I,
+)
+AIOPS2025_SPAN_STATUS_RE = re.compile(r"status(?:_code)?=([^,\s]+)")
+AIOPS2025_SPAN_POD_RE = re.compile(r"pod_name=([^,\s]+)")
+AIOPS2025_SPAN_SVC_RE = re.compile(r"service_name=([^,\s]+)")
+
+
+def _clean_aiops2025_entity(raw: str) -> str:
+    ent = str(raw or "").strip().split(",")[0].strip()
+    if "/" in ent:
+        ent = ent.rsplit("/", 1)[-1].strip()
+    return ent
+
+
+def _parse_metric_series_aiops2025(
+    record: Mapping[str, Any],
+    timeseries: Sequence[Sequence[float]],
+    cursor: List[int],
+) -> List[MetricSeries]:
+    series: List[MetricSeries] = []
+    for line in split_metric_lines(record.get("metrics") or ""):
+        if not line.startswith("[M"):
+            continue
+        ts_match = METRIC_LINE_TS.search(line)
+        tokens = [t.strip() for t in ts_match.group(2).split(",") if t.strip()] if ts_match else []
+        dt = ts_match.group(1) if ts_match else ""
+        pod_match = METRIC_POD_NAME.search(line)
+        svc_match = METRIC_SERVICE_NAME.search(line)
+        node_match = METRIC_NODE_NAME.search(line)
+        if pod_match:
+            entity = _clean_aiops2025_entity(pod_match.group(1))
+        elif svc_match:
+            entity = _clean_aiops2025_entity(svc_match.group(1))
+        elif node_match:
+            entity = _clean_aiops2025_entity(node_match.group(1))
+        else:
+            entity = ""
+        host_node = _clean_aiops2025_entity(node_match.group(1)) if node_match else ""
+        gm = re.search(r"metric_name=([^\s,(]+)", line)
+        base_grp = gm.group(1).split("[")[0].strip() if gm else ""
+        values_by_id = fill_series_values(line, timeseries, cursor)
+        grouped = METRIC_VALUES_GROUPED.search(line)
+        if grouped:
+            for match in METRIC_NAMED_SERIES.finditer(grouped.group(1)):
+                mid = match.group(1)
+                sname = match.group(2).strip()
+                vals = values_by_id.get(mid)
+                if not vals:
+                    continue
+                full_name = f"{base_grp}.{sname}" if base_grp else sname
+                series.append(
+                    MetricSeries(
+                        metric_id=mid,
+                        name=full_name,
+                        entity=entity,
+                        values=vals,
+                        timestamps=_stamp_timestamps(tokens, dt, len(vals)),
+                        source_key=entity,
+                        host_node=host_node,
+                    )
+                )
+        else:
+            single_id = METRIC_SINGLE_ID.match(line)
+            if single_id:
+                mid = single_id.group(1)
+                vals = values_by_id.get(mid)
+                if not vals:
+                    continue
+                canon_name = AIOPS2025_CANONICAL_SINGLE.get(base_grp, base_grp)
+                series.append(
+                    MetricSeries(
+                        metric_id=mid,
+                        name=canon_name,
+                        entity=entity,
+                        values=vals,
+                        timestamps=_stamp_timestamps(tokens, dt, len(vals)),
+                        source_key=entity,
+                        host_node=host_node,
+                    )
+                )
+    return series
+
+
+def _aiops2025_family_patterns(patterns: Sequence[str]) -> Tuple[re.Pattern, int]:
+    joined = "|".join(patterns)
+    if "cpu" in joined.lower():
+        return AIOPS2025_CPU_RE, +1
+    if "mem" in joined.lower():
+        return re.compile(r"^(?:NodeMemory\.(?:UsageRate|MemAvailableBytes)|PodResource\.MemoryWorkingSetBytes)$", re.I), +1
+    if "disk" in joined.lower() or "io" in joined.lower():
+        return re.compile(
+            r"^(?:io_util|NodeFilesystem\.(?:UsageRate|FreeBytes)|NodeDiskIO\.(?:WrittenBytesTotal|WriteTimeSecondsTotal|ReadBytesTotal|ReadTimeSecondsTotal)|pod_fs_reads_bytes)$",
+            re.I,
+        ), +1
+    if "serviceerrorratio" in joined.lower() or "timeout" in joined.lower():
+        return re.compile(
+            r"^(?:ServiceLatency\.(?:RRT|RRTMax)|ServiceErrorRatio\..*|ServiceTraffic\.(?:Timeout|Error|ServerError|ClientError))$",
+            re.I,
+        ), +1
+    return AIOPS2025_LAT_RE, +1
+
+
+def _aiops2025_series_deviation(
+    item: MetricSeries,
+    config: EgConfig,
+    direction: int,
+) -> Tuple[float, float, float, float, float, float]:
+    """Return ``(best_dir_z, abs_z, best_dir_rel, ref_med, ext_val, jump_z)`` for AIOps 2025.
+
+    Combines cross-window level z-score against D_tr NORMAL with within-window peak-over-baseline
+    jump z-score (using per-metric within-window p95_abs_delta) so sudden node memory/CPU spikes
+    on low-baseline nodes are not masked by cross-node baseline variance or late-point recovery.
+    """
+    level_z, abs_z, level_rel, med_n, ext_val = _aiops2021_series_deviation(item, config, direction)
+    vs = [float(v) for v in item.values]
+    if len(vs) < 3:
+        return level_z, abs_z, level_rel, med_n, ext_val, 0.0
+    split_idx = max(1, len(vs) - 2)
+    base_med = float(statistics.median(vs[:split_idx]))
+    tail = vs[split_idx:]
+    peak_val = max(tail) if direction > 0 else min(tail)
+    raw_jump = direction * (peak_val - base_med)
+    stats = config.metric_stats(item.name) or {}
+    within_floor = float(stats.get("p95_abs_delta") or 0.0)
+    if within_floor <= 0.0:
+        within_floor = max(abs(base_med) * 0.05, 1e-3)
+    within_floor = max(within_floor, abs(base_med) * 0.02, 1e-6)
+    jump_z = max(-500.0, min(500.0, raw_jump / within_floor))
+    jump_rel = max(-50.0, min(50.0, raw_jump / max(abs(base_med), 1e-6)))
+    if jump_z > level_z:
+        return jump_z, max(abs_z, abs(jump_z)), max(level_rel, jump_rel), base_med, peak_val, max(jump_z, 0.0)
+    return level_z, max(abs_z, abs(jump_z)), max(level_rel, jump_rel), med_n, ext_val, max(jump_z, 0.0)
+
+
+def _best_metric_deviation_aiops2025(
+    record: Mapping[str, Any],
+    config: EgConfig,
+    patterns: Sequence[str],
+) -> FamilyDeviation:
+    pat, default_dir = _aiops2025_family_patterns(patterns)
+    best = FamilyDeviation()
+    for item in parse_metric_series(record, dataset="aiops2025"):
+        if not pat.search(item.name):
+            continue
+        direction = (
+            -1
+            if (AIOPS2025_MEM_FREE_RE.search(item.name) or AIOPS2025_DISK_FREE_RE.search(item.name))
+            else default_dir
+        )
+        dir_z, _, dir_rel, med_n, ext_val, _ = _aiops2025_series_deviation(item, config, direction)
+        candidate = FamilyDeviation(
+            series=item,
+            z=dir_z,
+            relative=dir_rel,
+            value=ext_val,
+            baseline=med_n,
+            floored_z=max(dir_z, 0.0),
+            above_normal_median=(dir_z > 0.0),
+            level_gate_admitted=(dir_z > 0.0),
+        )
+        if not best.present() or candidate.floored_z > best.floored_z:
+            best = candidate
+    return best
+
+
+def _extract_p1_evidence_aiops2025(
+    record: Mapping[str, Any],
+    config: EgConfig,
+) -> Tuple[Dict[str, float], Dict[str, Any]]:
+    """Entity-level metric + log + trace-status P1 features for AIOps 2025 (7-class)."""
+    topo = extract_trace_topology(record)
+    on_path_svcs = set(topo["on_lat_path_pods"]) | set(topo["on_lat_path_svcs"])
+
+    log_cnt = 0
+    log_err_sev = 0
+    log_warn_sev = 0
+    log_net_err = 0
+    log_net_warn = 0
+    log_err_file = 0
+    log_err_file_sev_err = 0
+    log_slow_file = 0
+    log_jvm_kw = 0
+    log_port_kw = 0
+    log_code_kw = 0
+    log_dns_kw = 0
+    jvm_log_id = jvm_log_ent = ""
+    code_log_id = code_log_ent = ""
+    port_log_id = port_log_ent = ""
+    net_log_id = net_log_ent = ""
+
+    for line in (record.get("logs") or "").split("\n"):
+        m = AIOPS2025_LOG_RE.search(line)
+        if not m:
+            continue
+        lid = m.group(1)
+        pod = _clean_aiops2025_entity(m.group(2))
+        lname = m.group(4).strip().lower()
+        sev = (m.group(5) or "").strip().upper()
+        cnt = int(m.group(6)) if m.group(6) else 1
+        msg = m.group(7) or ""
+        log_cnt += cnt
+        if sev in ("ERROR", "FATAL", "CRITICAL"):
+            log_err_sev += cnt
+        elif sev in ("WARNING", "WARN"):
+            log_warn_sev += cnt
+        if lname == "network_log":
+            if sev in ("ERROR", "FATAL", "CRITICAL"):
+                log_net_err += cnt
+                if not net_log_id:
+                    net_log_id, net_log_ent = lid, pod
+            elif sev in ("WARNING", "WARN"):
+                log_net_warn += cnt
+                if not port_log_id:
+                    port_log_id, port_log_ent = lid, pod
+        elif lname == "error_log":
+            log_err_file += cnt
+            if sev in ("ERROR", "FATAL", "CRITICAL"):
+                log_err_file_sev_err += cnt
+                if not code_log_id:
+                    code_log_id, code_log_ent = lid, pod
+            elif not jvm_log_id:
+                jvm_log_id, jvm_log_ent = lid, pod
+        elif lname == "slow_log":
+            log_slow_file += cnt
+            if not jvm_log_id:
+                jvm_log_id, jvm_log_ent = lid, pod
+        if AIOPS2025_JVM_KW_RE.search(msg):
+            log_jvm_kw += cnt
+            if not jvm_log_id:
+                jvm_log_id, jvm_log_ent = lid, pod
+        if AIOPS2025_PORT_KW_RE.search(msg):
+            log_port_kw += cnt
+            if not port_log_id:
+                port_log_id, port_log_ent = lid, pod
+        if AIOPS2025_CODE_KW_RE.search(msg):
+            log_code_kw += cnt
+            if not code_log_id:
+                code_log_id, code_log_ent = lid, pod
+        if AIOPS2025_DNS_NET_KW_RE.search(msg):
+            log_dns_kw += cnt
+            if not net_log_id:
+                net_log_id, net_log_ent = lid, pod
+
+    spans = parse_spans(record)
+    durs = sorted(float(s.duration_ms) for s in spans)
+    trace_p95 = durs[int(0.95 * (len(durs) - 1))] if durs else 0.0
+    trace_max = durs[-1] if durs else 0.0
+    st_500 = st_1 = st_2 = st_4 = st_9 = st_13 = st_14 = st_404 = st_err_total = 0
+    code_span_id = code_span_ent = ""
+    port_span_id = port_span_ent = ""
+    jvm_span_id = jvm_span_ent = ""
+    for line in (record.get("traces") or "").split("\n"):
+        if not line.startswith("[T"):
+            continue
+        sm = AIOPS2025_SPAN_STATUS_RE.search(line)
+        if not sm:
+            continue
+        code = sm.group(1).strip()
+        if code in ("0", "200", "302", "OK", "ok"):
+            continue
+        st_err_total += 1
+        tid = line[1:line.find("]")]
+        pm = AIOPS2025_SPAN_POD_RE.search(line)
+        svm = AIOPS2025_SPAN_SVC_RE.search(line)
+        ent = _clean_aiops2025_entity(pm.group(1) if pm else (svm.group(1) if svm else ""))
+        if code == "500":
+            st_500 += 1
+            if not code_span_id:
+                code_span_id, code_span_ent = tid, ent
+        elif code == "1":
+            st_1 += 1
+            if not code_span_id:
+                code_span_id, code_span_ent = tid, ent
+        elif code == "2":
+            st_2 += 1
+            if not jvm_span_id:
+                jvm_span_id, jvm_span_ent = tid, ent
+        elif code == "4":
+            st_4 += 1
+            if not jvm_span_id:
+                jvm_span_id, jvm_span_ent = tid, ent
+        elif code == "9":
+            st_9 += 1
+        elif code == "13":
+            st_13 += 1
+            if not port_span_id:
+                port_span_id, port_span_ent = tid, ent
+        elif code == "14":
+            st_14 += 1
+            if not port_span_id:
+                port_span_id, port_span_ent = tid, ent
+        elif code == "404":
+            st_404 += 1
+            if not code_span_id:
+                code_span_id, code_span_ent = tid, ent
+
+    entities: Dict[str, Dict[str, Any]] = {}
+
+    def _slot(e_key: str) -> Dict[str, Any]:
+        slot = entities.get(e_key)
+        if slot is None:
+            slot = {
+                "cpu_fz": 0.0, "cpu_rel": 0.0, "cpu_wrel": 0.0, "cpu_jump_z": 0.0, "cpu_id": "", "cpu_metric": "", "cpu_med": 0.0, "cpu_val": 0.0,
+                "mem_fz": 0.0, "mem_rel": 0.0, "mem_wrel": 0.0, "mem_jump_z": 0.0, "mem_id": "", "mem_metric": "", "mem_med": 0.0, "mem_val": 0.0,
+                "disk_fz": 0.0, "disk_rel": 0.0, "disk_wrel": 0.0, "disk_jump_z": 0.0, "disk_id": "", "disk_metric": "", "disk_med": 0.0, "disk_val": 0.0,
+                "disk_fs_fz": 0.0, "disk_sub_hits": 0.0,
+                "lat_fz": 0.0, "lat_rel": 0.0, "lat_id": "", "lat_metric": "", "lat_med": 0.0, "lat_val": 0.0,
+                "err_fz": 0.0, "err_id": "", "err_metric": "", "err_med": 0.0, "err_val": 0.0,
+                "timeout_fz": 0.0, "proc_fz": 0.0, "proc_id": "",
+                "on_lat_path": 0.0,
+            }
+            entities[e_key] = slot
+        return slot
+
+    def _update(slot: Dict[str, Any], prefix: str, item: MetricSeries, dir_z: float, dir_rel: float, w_rel: float, med_n: float, ext_val: float, jump_z: float = 0.0) -> None:
+        fz = max(dir_z, 0.0)
+        if fz > slot[f"{prefix}_fz"]:
+            slot[f"{prefix}_fz"] = fz
+            slot[f"{prefix}_id"] = item.metric_id
+            slot[f"{prefix}_metric"] = item.name
+            slot[f"{prefix}_med"] = med_n
+            slot[f"{prefix}_val"] = ext_val
+        if f"{prefix}_rel" in slot and dir_rel > slot[f"{prefix}_rel"]:
+            slot[f"{prefix}_rel"] = dir_rel
+        if f"{prefix}_wrel" in slot and w_rel > slot[f"{prefix}_wrel"]:
+            slot[f"{prefix}_wrel"] = w_rel
+        if f"{prefix}_jump_z" in slot and jump_z > slot[f"{prefix}_jump_z"]:
+            slot[f"{prefix}_jump_z"] = jump_z
+
+    for item in parse_metric_series(record, dataset="aiops2025"):
+        e_key = canonical_entity(item.entity) or "unknown"
+        slot = _slot(e_key)
+        vs = [float(v) for v in item.values]
+        if not vs:
+            continue
+        if AIOPS2025_CPU_RE.search(item.name):
+            dz, _, dr, mn, ev, jz = _aiops2025_series_deviation(item, config, +1)
+            wr = (max(vs[1:]) - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "cpu", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev, jz)
+        elif AIOPS2025_MEM_FREE_RE.search(item.name):
+            dz, _, dr, mn, ev, jz = _aiops2025_series_deviation(item, config, -1)
+            wr = (vs[0] - min(vs[1:])) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "mem", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev, jz)
+        elif AIOPS2025_MEM_USED_RE.search(item.name):
+            dz, _, dr, mn, ev, jz = _aiops2025_series_deviation(item, config, +1)
+            wr = (max(vs[1:]) - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            _update(slot, "mem", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev, jz)
+        elif AIOPS2025_DISK_FREE_RE.search(item.name):
+            dz, _, dr, mn, ev, jz = _aiops2025_series_deviation(item, config, -1)
+            wr = (vs[0] - min(vs[1:])) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            slot["disk_fs_fz"] = max(slot["disk_fs_fz"], max(dz, 0.0))
+            _update(slot, "disk", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev, jz)
+            if dz >= 3.0 or dr >= 0.15:
+                slot["disk_sub_hits"] += 1.0
+        elif AIOPS2025_DISK_UP_RE.search(item.name):
+            dz, _, dr, mn, ev, jz = _aiops2025_series_deviation(item, config, +1)
+            wr = (max(vs[1:]) - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            if "Filesystem" in item.name:
+                slot["disk_fs_fz"] = max(slot["disk_fs_fz"], max(dz, 0.0))
+            _update(slot, "disk", item, dz, dr, max(-50.0, min(50.0, wr)), mn, ev, jz)
+            if dz >= 3.0 or dr >= 0.5:
+                slot["disk_sub_hits"] += 1.0
+        elif AIOPS2025_ERR_METRIC_RE.search(item.name):
+            dz, _, dr, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
+            _update(slot, "err", item, dz, dr, 0.0, mn, ev)
+        elif AIOPS2025_TIMEOUT_RE.search(item.name):
+            dz, _, _, _, _, _ = _aiops2025_series_deviation(item, config, +1)
+            slot["timeout_fz"] = max(slot["timeout_fz"], max(dz, 0.0))
+        elif AIOPS2025_PROC_RE.search(item.name):
+            dz, _, _, _, _, _ = _aiops2025_series_deviation(item, config, +1)
+            if max(dz, 0.0) > slot["proc_fz"]:
+                slot["proc_fz"] = max(dz, 0.0)
+                slot["proc_id"] = item.metric_id
+        elif AIOPS2025_LAT_RE.search(item.name):
+            dz, _, dr, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
+            _update(slot, "lat", item, dz, dr, 0.0, mn, ev)
+
+    for e_key, slot in entities.items():
+        slot["on_lat_path"] = 1.0 if (e_key in on_path_svcs or canonical_service(e_key) in on_path_svcs) else 0.0
+
+    def _best(key: str) -> Tuple[float, str, Dict[str, Any]]:
+        bv, be, bs = 0.0, "", {}
+        for ek, sl in entities.items():
+            v = float(sl.get(key, 0.0))
+            if v > bv:
+                bv, be, bs = v, ek, sl
+        return bv, be, bs
+
+    cpu_fz, cpu_ent, cpu_slot = _best("cpu_fz")
+    cpu_rel, _, _ = _best("cpu_rel")
+    cpu_wrel, _, _ = _best("cpu_wrel")
+    cpu_jump_z, _, _ = _best("cpu_jump_z")
+    mem_fz, mem_ent, mem_slot = _best("mem_fz")
+    mem_rel, _, _ = _best("mem_rel")
+    mem_wrel, _, _ = _best("mem_wrel")
+    mem_jump_z, _, _ = _best("mem_jump_z")
+    disk_fz, disk_ent, disk_slot = _best("disk_fz")
+    disk_rel, _, _ = _best("disk_rel")
+    disk_wrel, _, _ = _best("disk_wrel")
+    disk_jump_z, _, _ = _best("disk_jump_z")
+    disk_fs_fz, _, _ = _best("disk_fs_fz")
+    disk_hits, _, _ = _best("disk_sub_hits")
+    lat_fz, lat_ent, lat_slot = _best("lat_fz")
+    err_fz, err_ent, err_slot = _best("err_fz")
+    timeout_fz, _, _ = _best("timeout_fz")
+    proc_fz, proc_ent, proc_slot = _best("proc_fz")
+
+    cpu_pure = max((float(s["cpu_fz"]) / (1.0 + float(s["mem_fz"]) + float(s["disk_fz"])) for s in entities.values()), default=0.0)
+    mem_pure = max((float(s["mem_fz"]) / (1.0 + float(s["cpu_fz"]) + float(s["disk_fz"])) for s in entities.values()), default=0.0)
+    disk_pure = max((float(s["disk_fz"]) / (1.0 + float(s["cpu_fz"]) + float(s["mem_fz"])) for s in entities.values()), default=0.0)
+
+    max_cross_gap_ms = float(topo["max_cross_gap_ms"])
+    callee_gap_quiet = max_cross_gap_ms / (1.0 + math.log1p(cpu_fz) + math.log1p(disk_fz))
+
+    jvm_sig = float(log_jvm_kw + log_slow_file + st_2 + st_4 + (log_err_file - log_err_file_sev_err))
+    code_sig = float(log_err_file_sev_err + st_1 + st_404 + (st_500 if st_14 == 0 else 0) + (1.0 if proc_fz >= 3.0 else 0.0))
+    port_sig = float(st_14 + st_13 + log_port_kw + log_net_warn)
+
+    p1_features: Dict[str, float] = {
+        "p1_cpu_pos_fz": float(cpu_fz),
+        "p1_cpu_pos_rel": float(cpu_rel),
+        "p1_cpu_wrel": float(cpu_wrel),
+        "p1_cpu_jump_z": float(cpu_jump_z),
+        "p1_cpu_pure_fz": float(cpu_pure),
+        "p1_cpu_over_mem": float(math.log1p(cpu_fz) - math.log1p(mem_fz)),
+        "p1_cpu_over_disk": float(math.log1p(cpu_fz) - math.log1p(disk_fz)),
+        "p1_mem_pos_fz": float(mem_fz),
+        "p1_mem_pos_rel": float(mem_rel),
+        "p1_mem_wrel": float(mem_wrel),
+        "p1_mem_jump_z": float(mem_jump_z),
+        "p1_mem_pure_fz": float(mem_pure),
+        "p1_mem_over_cpu": float(math.log1p(mem_fz) - math.log1p(cpu_fz)),
+        "p1_mem_over_disk": float(math.log1p(mem_fz) - math.log1p(disk_fz)),
+        "p1_disk_pos_fz": float(disk_fz),
+        "p1_disk_pos_rel": float(disk_rel),
+        "p1_disk_wrel": float(disk_wrel),
+        "p1_disk_jump_z": float(disk_jump_z),
+        "p1_disk_fs_fz": float(disk_fs_fz),
+        "p1_disk_sub_hits": float(disk_hits),
+        "p1_disk_pure_fz": float(disk_pure),
+        "p1_disk_over_cpu": float(math.log1p(disk_fz) - math.log1p(cpu_fz)),
+        "p1_disk_over_mem": float(math.log1p(disk_fz) - math.log1p(mem_fz)),
+        "p1_net_lat_fz": float(lat_fz),
+        "p1_net_err_fz": float(err_fz),
+        "p1_net_timeout_fz": float(timeout_fz),
+        "p1_proc_fz": float(proc_fz),
+        "p1_jvm_sig": jvm_sig,
+        "p1_code_sig": code_sig,
+        "p1_port_sig": port_sig,
+        "p1_log_cnt": float(log_cnt),
+        "p1_log_err_sev": float(log_err_sev),
+        "p1_log_warn_sev": float(log_warn_sev),
+        "p1_log_net_err": float(log_net_err),
+        "p1_log_net_warn": float(log_net_warn),
+        "p1_log_err_file": float(log_err_file),
+        "p1_log_err_file_sev_err": float(log_err_file_sev_err),
+        "p1_log_slow_file": float(log_slow_file),
+        "p1_log_jvm_kw": float(log_jvm_kw),
+        "p1_log_port_kw": float(log_port_kw),
+        "p1_log_code_kw": float(log_code_kw),
+        "p1_log_dns_kw": float(log_dns_kw),
+        "p1_span_st_500": float(st_500),
+        "p1_span_st_1": float(st_1),
+        "p1_span_st_2": float(st_2),
+        "p1_span_st_4": float(st_4),
+        "p1_span_st_9": float(st_9),
+        "p1_span_st_13": float(st_13),
+        "p1_span_st_14": float(st_14),
+        "p1_span_st_404": float(st_404),
+        "p1_span_err_total": float(st_err_total),
+        "p1_topo_callee_gap_ms": max_cross_gap_ms,
+        "p1_topo_callee_gap_quiet": float(callee_gap_quiet),
+        "p1_topo_root_dur_ms": float(topo["max_root_dur_ms"]),
+        "p1_topo_leaf_self_ms": float(topo["bottleneck_leaf_self_ms"]),
+        "p1_topo_edge_dur_ms": float(topo["max_cross_edge_dur_ms"]),
+        "p1_trace_p95_dur_ms": float(trace_p95),
+        "p1_trace_max_dur_ms": float(trace_max),
+        "p1_trace_span_cnt": float(len(spans)),
+    }
+
+    p1_entities: Dict[str, Any] = {
+        "CPU": {
+            "entity": cpu_ent,
+            "evidence_id": str(cpu_slot.get("cpu_id") or ""),
+            "metric": str(cpu_slot.get("cpu_metric") or ""),
+            "pos_fz": round(float(cpu_fz), 2),
+            "pos_rel": round(float(cpu_slot.get("cpu_rel", 0.0)), 3),
+            "med": round(float(cpu_slot.get("cpu_med", 0.0)), 4),
+            "val": round(float(cpu_slot.get("cpu_val", 0.0)), 4),
+            "on_lat_path": bool(float(cpu_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "MEMORY": {
+            "entity": mem_ent,
+            "evidence_id": str(mem_slot.get("mem_id") or ""),
+            "metric": str(mem_slot.get("mem_metric") or ""),
+            "pos_fz": round(float(mem_fz), 2),
+            "pos_rel": round(float(mem_slot.get("mem_rel", 0.0)), 3),
+            "med": round(float(mem_slot.get("mem_med", 0.0)), 4),
+            "val": round(float(mem_slot.get("mem_val", 0.0)), 4),
+            "on_lat_path": bool(float(mem_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "DISK": {
+            "entity": disk_ent,
+            "evidence_id": str(disk_slot.get("disk_id") or ""),
+            "metric": str(disk_slot.get("disk_metric") or ""),
+            "pos_fz": round(float(disk_fz), 2),
+            "pos_rel": round(float(disk_slot.get("disk_rel", 0.0)), 3),
+            "med": round(float(disk_slot.get("disk_med", 0.0)), 4),
+            "val": round(float(disk_slot.get("disk_val", 0.0)), 4),
+            "sub_hits": int(disk_slot.get("disk_sub_hits", 0.0)),
+        },
+        "NETWORK": {
+            "entity": lat_ent or net_log_ent or topo["max_cross_gap_callee"],
+            "evidence_id": str(lat_slot.get("lat_id") or net_log_id or topo["max_cross_gap_row"] or ""),
+            "callee_gap_ms": round(max_cross_gap_ms, 2),
+            "callee_gap_edge": (
+                f"{topo['max_cross_gap_caller']}->{topo['max_cross_gap_callee']}"
+                if topo["max_cross_gap_caller"] and topo["max_cross_gap_callee"]
+                else ""
+            ),
+            "callee_gap_row": str(topo["max_cross_gap_row"] or ""),
+            "edge_lat_fz": round(float(lat_fz), 2),
+            "edge_lat_id": str(lat_slot.get("lat_id") or ""),
+            "net_err_fz": round(float(err_fz), 2),
+            "net_err_id": str(err_slot.get("err_id") or net_log_id or ""),
+        },
+        "JVM": {
+            "entity": jvm_log_ent or jvm_span_ent,
+            "evidence_id": str(jvm_log_id or jvm_span_id or ""),
+            "metric": "jvm_log_or_grpc24" if (jvm_log_id or jvm_span_id) else "",
+            "pos_fz": round(jvm_sig, 2),
+            "pos_rel": 0.0,
+            "med": 0.0,
+            "val": round(jvm_sig, 2),
+            "gc_logs": int(log_jvm_kw + log_slow_file),
+        },
+        "CODE_ERROR": {
+            "entity": code_log_ent or code_span_ent or err_ent or proc_ent,
+            "evidence_id": str(code_log_id or code_span_id or err_slot.get("err_id") or proc_slot.get("proc_id") or ""),
+            "metric": str(err_slot.get("err_metric") or ("code_err_log" if code_log_id else "span_500_or_1")),
+            "pos_fz": round(max(code_sig, err_fz, proc_fz), 2),
+            "pos_rel": 0.0,
+            "med": 0.0,
+            "val": round(max(code_sig, err_fz), 2),
+        },
+        "PORT_MISCONFIG": {
+            "entity": port_span_ent or port_log_ent or net_log_ent,
+            "evidence_id": str(port_span_id or port_log_id or net_log_id or ""),
+            "metric": "grpc_14_or_port_log" if (port_span_id or port_log_id) else "",
+            "pos_fz": round(port_sig, 2),
+            "pos_rel": 0.0,
+            "med": 0.0,
+            "val": round(port_sig, 2),
+        },
+        "topology": {
+            "on_lat_path_pods": topo["on_lat_path_pods"][:6],
+            "max_root_dur_ms": round(float(topo["max_root_dur_ms"]), 2),
+            "bottleneck_leaf_pod": topo["bottleneck_leaf_pod"],
+            "bottleneck_leaf_self_ms": round(float(topo["bottleneck_leaf_self_ms"]), 2),
+            "bottleneck_leaf_row": str(topo["bottleneck_leaf_row"] or ""),
+        },
+    }
+    return p1_features, p1_entities
+
+
+# --------------------------------------------------------------------------- #
+# Nezha (3-class: CPU, NETWORK, CODE_ERROR + NORMAL)
+# --------------------------------------------------------------------------- #
+
+NEZHA_CPU_RE = re.compile(r"^CPU\.", re.I)
+NEZHA_CPU_RATE_RE = re.compile(r"^CPU\.CpuUsageRate", re.I)
+NEZHA_EDGE_SRC_RE = re.compile(r"^EdgeLatency\.source_50$", re.I)
+NEZHA_EDGE_DST_RE = re.compile(r"^EdgeLatency\.destination_50$", re.I)
+NEZHA_CLI_LAT_RE = re.compile(r"^PodClientLatency", re.I)
+NEZHA_SRV_LAT_RE = re.compile(r"^PodServerLatency", re.I)
+NEZHA_FE_LAT_RE = re.compile(r"^FrontendLatency", re.I)
+NEZHA_SR_RE = re.compile(r"^SuccessRate", re.I)
+NEZHA_CODE_KW_RE = re.compile(
+    r"error|exception|fail|could not|invalid|panic|abort|nullpointer|status=[45]\d\d",
+    re.I,
+)
+
+
+def _parse_metric_series_nezha(
+    record: Mapping[str, Any],
+    timeseries: Sequence[Sequence[float]],
+    cursor: List[int],
+) -> List[MetricSeries]:
+    series: List[MetricSeries] = []
+    for line in split_metric_lines(record.get("metrics") or ""):
+        if not line.startswith("[M"):
+            continue
+        ts_match = METRIC_LINE_TS.search(line)
+        line_tokens = [t.strip() for t in ts_match.group(2).split(",") if t.strip()] if ts_match else []
+        line_dt = ts_match.group(1) if ts_match else ""
+        pod_match = METRIC_POD_NAME.search(line)
+        svc_match = METRIC_SERVICE_NAME.search(line)
+        entity = (
+            pod_match.group(1).strip()
+            if pod_match
+            else (svc_match.group(1).strip() if svc_match else "")
+        )
+        gm = re.search(r"metric_name=([^\s,(]+)", line)
+        base_grp = gm.group(1).strip() if gm else ""
+        grouped = METRIC_VALUES_GROUPED.search(line)
+        if grouped:
+            for match in METRIC_NAMED_SERIES_2021.finditer(grouped.group(1)):
+                mid = match.group(1)
+                sname = match.group(2).strip()
+                dt = match.group(3) or line_dt
+                tstr = match.group(4) or ""
+                tokens = [t.strip() for t in tstr.split(",") if t.strip()] if tstr else line_tokens
+                vals = resolve_series(match.group(5), timeseries, cursor)
+                if not vals:
+                    continue
+                full_name = f"{base_grp}.{sname}" if base_grp else sname
+                series.append(
+                    MetricSeries(
+                        metric_id=mid,
+                        name=full_name,
+                        entity=entity,
+                        values=vals,
+                        timestamps=_stamp_timestamps(tokens, dt, len(vals)),
+                        source_key=entity,
+                    )
+                )
+        else:
+            single_id = METRIC_SINGLE_ID.match(line)
+            single_vals = METRIC_VALUES_SINGLE.search(line)
+            if single_id and single_vals:
+                mid = single_id.group(1)
+                vals = resolve_series(single_vals.group(1), timeseries, cursor)
+                if not vals:
+                    continue
+                mname_m = re.search(r"metric_name=([^,]+)", line)
+                full_name = mname_m.group(1).strip() if mname_m else base_grp
+                series.append(
+                    MetricSeries(
+                        metric_id=mid,
+                        name=full_name,
+                        entity=entity,
+                        values=vals,
+                        timestamps=_stamp_timestamps(line_tokens, line_dt, len(vals)),
+                        source_key=entity,
+                    )
+                )
+    return series
+
+
+def _best_metric_deviation_nezha(
+    record: Mapping[str, Any],
+    config: EgConfig,
+    patterns: Sequence[str],
+) -> FamilyDeviation:
+    joined = "|".join(patterns).lower()
+    if "cpu" in joined:
+        pat, direction = NEZHA_CPU_RE, +1
+    elif "edge" in joined:
+        pat, direction = NEZHA_EDGE_SRC_RE, +1
+    elif "lat" in joined:
+        pat, direction = re.compile(r"^(?:PodClientLatency|PodServerLatency|FrontendLatency|EdgeLatency)", re.I), +1
+    else:
+        return FamilyDeviation()
+    best = FamilyDeviation()
+    for item in parse_metric_series(record, dataset="nezha"):
+        if not pat.search(item.name):
+            continue
+        dir_z, _, dir_rel, med_n, ext_val, _ = _aiops2025_series_deviation(item, config, direction)
+        candidate = FamilyDeviation(
+            series=item,
+            z=dir_z,
+            relative=dir_rel,
+            value=ext_val,
+            baseline=med_n,
+            floored_z=max(dir_z, 0.0),
+            above_normal_median=(dir_z > 0.0),
+            level_gate_admitted=(dir_z > 0.0),
+        )
+        if not best.present() or candidate.floored_z > best.floored_z:
+            best = candidate
+    return best
+
+
+def _extract_p1_evidence_nezha(
+    record: Mapping[str, Any],
+    config: EgConfig,
+) -> Tuple[Dict[str, float], Dict[str, Any]]:
+    """Entity-level CPU, EdgeLatency transit gap, SuccessRate, log, and topology P1 features for Nezha."""
+    topo = extract_trace_topology(record)
+    on_path_pods = set(topo["on_lat_path_pods"]) | set(topo["on_lat_path_svcs"])
+
+    spans = parse_spans(record)
+    durs = sorted(float(s.duration_ms) for s in spans)
+    trace_p95 = durs[int(0.95 * (len(durs) - 1))] if durs else 0.0
+    trace_max = durs[-1] if durs else 0.0
+
+    log_cnt = 0
+    log_err_sev = 0
+    log_warn_sev = 0
+    log_code_kw = 0
+    log_err_on_path = 0
+    code_log_id = code_log_ent = ""
+    for lid, pod, sev, line in parse_logs(record):
+        log_cnt += 1
+        on_path = (pod in on_path_pods) or (canonical_service(pod) in on_path_pods)
+        if sev in ("ERROR", "FATAL", "CRITICAL"):
+            log_err_sev += 1
+            if on_path:
+                log_err_on_path += 1
+            if not code_log_id:
+                code_log_id, code_log_ent = lid, pod
+        elif sev in ("WARN", "WARNING"):
+            log_warn_sev += 1
+            if not code_log_id:
+                code_log_id, code_log_ent = lid, pod
+        if NEZHA_CODE_KW_RE.search(line):
+            log_code_kw += 1
+
+    entities: Dict[str, Dict[str, Any]] = {}
+    edge_pairs: Dict[str, Dict[str, MetricSeries]] = {}
+    pod_cli_p99: Dict[str, List[float]] = {}
+    pod_srv_p99: Dict[str, List[float]] = {}
+
+    def _slot(e_key: str) -> Dict[str, Any]:
+        slot = entities.get(e_key)
+        if slot is None:
+            slot = {
+                "cpu_fz": 0.0, "cpu_rel": 0.0, "cpu_wrel": 0.0, "cpu_jump_z": 0.0,
+                "cpu_rate_max": 0.0, "cpu_rate_jump": 0.0,
+                "cpu_id": "", "cpu_metric": "", "cpu_med": 0.0, "cpu_val": 0.0,
+                "lat_fz": 0.0, "lat_rel": 0.0, "lat_id": "", "lat_metric": "", "lat_med": 0.0, "lat_val": 0.0,
+                "on_lat_path": 0.0,
+            }
+            entities[e_key] = slot
+        return slot
+
+    sr_present = 0.0
+    sr_deficit = 0.0
+    sr_drop = 0.0
+    sr_tail_drop = 0.0
+    sr_id = sr_ent = ""
+
+    for item in parse_metric_series(record, dataset="nezha"):
+        vs = [float(v) for v in item.values]
+        if not vs:
+            continue
+        e_key = item.entity or "unknown"
+        slot = _slot(e_key)
+        if NEZHA_CPU_RE.search(item.name):
+            dz, _, dr, mn, ev, jz = _aiops2025_series_deviation(item, config, +1)
+            wr = (max(vs[1:]) - vs[0]) / max(abs(vs[0]), 1e-6) if len(vs) >= 2 else 0.0
+            fz = max(dz, 0.0)
+            if fz > slot["cpu_fz"]:
+                slot["cpu_fz"] = fz
+                slot["cpu_id"] = item.metric_id
+                slot["cpu_metric"] = item.name
+                slot["cpu_med"] = mn
+                slot["cpu_val"] = ev
+            slot["cpu_rel"] = max(slot["cpu_rel"], dr)
+            slot["cpu_wrel"] = max(slot["cpu_wrel"], max(-50.0, min(50.0, wr)))
+            slot["cpu_jump_z"] = max(slot["cpu_jump_z"], jz)
+            if NEZHA_CPU_RATE_RE.search(item.name):
+                slot["cpu_rate_max"] = max(slot["cpu_rate_max"], max(vs))
+                if len(vs) >= 3:
+                    base_med = float(statistics.median(vs[:-2]))
+                    slot["cpu_rate_jump"] = max(slot["cpu_rate_jump"], max(vs[-2:]) - base_med)
+        elif NEZHA_EDGE_SRC_RE.search(item.name):
+            edge_pairs.setdefault(e_key, {})["src"] = item
+            dz, _, dr, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
+            if max(dz, 0.0) > slot["lat_fz"]:
+                slot["lat_fz"] = max(dz, 0.0)
+                slot["lat_rel"] = dr
+                slot["lat_id"] = item.metric_id
+                slot["lat_metric"] = item.name
+                slot["lat_med"] = mn
+                slot["lat_val"] = ev
+        elif NEZHA_EDGE_DST_RE.search(item.name):
+            edge_pairs.setdefault(e_key, {})["dst"] = item
+        elif NEZHA_SR_RE.search(item.name):
+            sr_present = 1.0
+            min_v = min(vs)
+            def_v = max(0.0, 100.0 - min_v)
+            drop_v = max(0.0, vs[0] - min_v)
+            tail_d = max(0.0, float(statistics.median(vs[:-2])) - min(vs[-2:])) if len(vs) >= 3 else drop_v
+            if def_v >= sr_deficit:
+                sr_deficit = def_v
+                sr_drop = max(sr_drop, drop_v)
+                sr_tail_drop = max(sr_tail_drop, tail_d)
+                sr_id, sr_ent = item.metric_id, e_key
+        elif NEZHA_CLI_LAT_RE.search(item.name):
+            if "P99" in item.name or e_key not in pod_cli_p99:
+                pod_cli_p99[e_key] = vs
+            dz, _, dr, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
+            if max(dz, 0.0) > slot["lat_fz"]:
+                slot["lat_fz"] = max(dz, 0.0)
+                slot["lat_rel"] = dr
+                slot["lat_id"] = item.metric_id
+                slot["lat_metric"] = item.name
+                slot["lat_med"] = mn
+                slot["lat_val"] = ev
+        elif NEZHA_SRV_LAT_RE.search(item.name):
+            if "P99" in item.name or e_key not in pod_srv_p99:
+                pod_srv_p99[e_key] = vs
+        elif NEZHA_FE_LAT_RE.search(item.name):
+            dz, _, dr, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
+            if max(dz, 0.0) > slot["lat_fz"]:
+                slot["lat_fz"] = max(dz, 0.0)
+                slot["lat_rel"] = dr
+                slot["lat_id"] = item.metric_id
+                slot["lat_metric"] = item.name
+                slot["lat_med"] = mn
+                slot["lat_val"] = ev
+
+    edge_gap = 0.0
+    edge_gap_jump = 0.0
+    edge_src_max = 0.0
+    edge_src_jump = 0.0
+    edge_best_ent = edge_best_id = ""
+    for e_key, pair in edge_pairs.items():
+        s_item = pair.get("src")
+        d_item = pair.get("dst")
+        if s_item is None:
+            continue
+        sv = [float(v) for v in s_item.values]
+        if not sv:
+            continue
+        s_max = max(sv)
+        s_jmp = (max(sv[-2:]) - float(statistics.median(sv[:-2]))) if len(sv) >= 3 else (sv[-1] - sv[0])
+        if s_max > edge_src_max:
+            edge_src_max = s_max
+        if s_jmp > edge_src_jump:
+            edge_src_jump = s_jmp
+        if d_item is not None and d_item.values:
+            dv = [float(v) for v in d_item.values]
+            n_pts = min(len(sv), len(dv))
+            gaps = [sv[i] - dv[i] for i in range(n_pts)]
+            g_max = max(gaps) if gaps else 0.0
+            g_jmp = (max(gaps[-2:]) - float(statistics.median(gaps[:-2]))) if len(gaps) >= 3 else g_max
+            if g_max > edge_gap:
+                edge_gap = g_max
+                edge_best_ent = e_key
+                edge_best_id = s_item.metric_id
+            if g_jmp > edge_gap_jump:
+                edge_gap_jump = g_jmp
+
+    cli_srv_gap = 0.0
+    for e_key, cv in pod_cli_p99.items():
+        sv = pod_srv_p99.get(e_key)
+        if sv:
+            n_pts = min(len(cv), len(sv))
+            g = max(cv[i] - sv[i] for i in range(n_pts)) if n_pts else 0.0
+            if g > cli_srv_gap:
+                cli_srv_gap = g
+
+    for e_key, slot in entities.items():
+        slot["on_lat_path"] = 1.0 if (e_key in on_path_pods or canonical_service(e_key) in on_path_pods) else 0.0
+
+    def _best(key: str) -> Tuple[float, str, Dict[str, Any]]:
+        bv, be, bs = 0.0, "", {}
+        for ek, sl in entities.items():
+            v = float(sl.get(key, 0.0))
+            if v > bv:
+                bv, be, bs = v, ek, sl
+        return bv, be, bs
+
+    cpu_fz, cpu_ent, cpu_slot = _best("cpu_fz")
+    cpu_rel, _, _ = _best("cpu_rel")
+    cpu_wrel, _, _ = _best("cpu_wrel")
+    cpu_jump_z, _, _ = _best("cpu_jump_z")
+    cpu_rate_max, _, _ = _best("cpu_rate_max")
+    cpu_rate_jump, _, _ = _best("cpu_rate_jump")
+    lat_fz, lat_ent, lat_slot = _best("lat_fz")
+
+    max_cross_gap_ms = float(topo["max_cross_gap_ms"])
+    callee_gap_quiet = max_cross_gap_ms / (1.0 + math.log1p(cpu_fz))
+    cpu_over_edge = float(math.log1p(cpu_rate_jump) - math.log1p(edge_gap * 100.0))
+    code_sig = float(
+        (2.0 if sr_present > 0.5 else 0.0)
+        + min(sr_deficit, 50.0) * 0.2
+        + float(log_err_sev)
+        + 0.5 * float(log_warn_sev)
+    )
+
+    p1_features: Dict[str, float] = {
+        "p1_cpu_pos_fz": float(cpu_fz),
+        "p1_cpu_pos_rel": float(cpu_rel),
+        "p1_cpu_wrel": float(cpu_wrel),
+        "p1_cpu_jump_z": float(cpu_jump_z),
+        "p1_cpu_rate_max": float(cpu_rate_max),
+        "p1_cpu_rate_jump": float(cpu_rate_jump),
+        "p1_cpu_over_edge": float(cpu_over_edge),
+        "p1_net_lat_fz": float(lat_fz),
+        "p1_net_edge_gap": float(edge_gap),
+        "p1_net_edge_gap_jump": float(edge_gap_jump),
+        "p1_net_edge_src_max": float(edge_src_max),
+        "p1_net_edge_src_jump": float(edge_src_jump),
+        "p1_net_cli_srv_gap": float(cli_srv_gap),
+        "p1_code_sr_present": float(sr_present),
+        "p1_code_sr_deficit": float(sr_deficit),
+        "p1_code_sr_drop": float(sr_drop),
+        "p1_code_sr_tail_drop": float(sr_tail_drop),
+        "p1_code_sig": float(code_sig),
+        "p1_log_cnt": float(log_cnt),
+        "p1_log_err_sev": float(log_err_sev),
+        "p1_log_warn_sev": float(log_warn_sev),
+        "p1_log_code_kw": float(log_code_kw),
+        "p1_log_err_on_path": float(log_err_on_path),
+        "p1_topo_callee_gap_ms": max_cross_gap_ms,
+        "p1_topo_callee_gap_quiet": float(callee_gap_quiet),
+        "p1_topo_root_dur_ms": float(topo["max_root_dur_ms"]),
+        "p1_topo_leaf_self_ms": float(topo["bottleneck_leaf_self_ms"]),
+        "p1_topo_edge_dur_ms": float(topo["max_cross_edge_dur_ms"]),
+        "p1_trace_p95_dur_ms": float(trace_p95),
+        "p1_trace_max_dur_ms": float(trace_max),
+        "p1_trace_span_cnt": float(len(spans)),
+    }
+
+    p1_entities: Dict[str, Any] = {
+        "CPU": {
+            "entity": cpu_ent,
+            "evidence_id": str(cpu_slot.get("cpu_id") or ""),
+            "metric": str(cpu_slot.get("cpu_metric") or ""),
+            "pos_fz": round(float(cpu_fz), 2),
+            "pos_rel": round(float(cpu_slot.get("cpu_rel", 0.0)), 3),
+            "med": round(float(cpu_slot.get("cpu_med", 0.0)), 4),
+            "val": round(float(cpu_slot.get("cpu_val", 0.0)), 4),
+            "on_lat_path": bool(float(cpu_slot.get("on_lat_path", 0.0)) > 0.5),
+        },
+        "NETWORK": {
+            "entity": edge_best_ent or lat_ent or topo["max_cross_gap_callee"],
+            "evidence_id": str(edge_best_id or lat_slot.get("lat_id") or topo["max_cross_gap_row"] or ""),
+            "callee_gap_ms": round(max_cross_gap_ms, 2),
+            "callee_gap_edge": (
+                f"{topo['max_cross_gap_caller']}->{topo['max_cross_gap_callee']}"
+                if topo["max_cross_gap_caller"] and topo["max_cross_gap_callee"]
+                else ""
+            ),
+            "callee_gap_row": str(topo["max_cross_gap_row"] or ""),
+            "edge_lat_fz": round(float(lat_fz), 2),
+            "edge_lat_id": str(edge_best_id or lat_slot.get("lat_id") or ""),
+            "edge_gap_s": round(float(edge_gap), 4),
+        },
+        "CODE_ERROR": {
+            "entity": code_log_ent or sr_ent,
+            "evidence_id": str(code_log_id or sr_id or ""),
+            "metric": "SuccessRate(%)" if sr_id else ("err_log" if code_log_id else ""),
+            "pos_fz": round(float(code_sig), 2),
+            "pos_rel": round(float(sr_deficit) / 100.0, 3),
+            "med": 100.0 if sr_id else 0.0,
+            "val": round(100.0 - float(sr_deficit), 2) if sr_id else float(log_err_sev),
         },
         "topology": {
             "on_lat_path_pods": topo["on_lat_path_pods"][:6],

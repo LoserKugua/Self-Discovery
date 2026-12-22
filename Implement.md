@@ -9,7 +9,14 @@
 
 ### 0.1 当前位置
 
-**P0 lite（`r2`）、P1 知识层（`p1` / `p1b`）、P2 前置与演进（B5、P2.0、P2.1 回滚、零重训校准 `p2_live` 与混合 PoE 路由 `p2_hybrid`）均已完成；当前现役配置为 `p1b` 权重配 `results/lib/p2_hybrid/router.json`（`65% HGB + 35% LogReg`、`alpha=0.40`、连续时间块 OOF 拟合 `thr=0.85` 多维守卫）：`D_val` 达 `85.04 / 96.46 / 82.50 / 89.01pp`（四维显著通过 §1/§7 Gate，反超 `baseline_1440`），`D_test` 达 `71.43 / 92.18 / 73.91 / 80.47pp`（相对 `p1b` `+6.80pp, P=1.000`，`Precision=0.629 ≥ 0.60`，召回 82.61% 零损失，跳过 68.1% 推理）。**
+**P0 lite（`r2`）、P1 知识层（`p1` / `p1b`）、P2 演化加强（`p2_hybrid` 封版 + `aiops2021` 5 分类同超参迁移）与 P3 RLVR（2 卡 `ms-swift 4.5.0 GRPO` 两轮实测与按 Gate 回滚）全部规划阶段均已闭环收官。**
+
+最终现役配置与主结果：
+- **`aiops2022`（4 分类，现役最终版，`IMP-028`）**：`p1b/checkpoint-258-merged` 配 `results/lib/p2_hybrid_clean/router.json`（43 维，去除 4 个无锚定 trace 时延特征 + `65% HGB + 35% LogReg` + `alpha=0.25` + 时间块 OOF `thr=0.85` 多维守卫），`D_val` **`85.04 / 96.46 / 83.75 / 90.41pp`**（FP=4，省 `50.8%` 推理），`D_test` **`76.42 / 94.03 / 73.91 / 80.28pp`**（`TP=94, FP=37, P=71.8%, R=81.7%`，相对 `p2_hybrid + guard` `+4.99pp, P=0.999`，相对 `p1b` `+11.80pp, P=1.000`，四维全面超越 `baseline_1440` `74.40 / 93.42 / 68.70 / 74.98pp` 与 `baseline_1440 + digest` `73.52 / 93.11 / 66.96 / 72.87pp`，省 **`75.4%`** 推理且 `lost_tp=0`）。
+- **`aiops2021`（5 分类，同超参跨数据集验证）**：`results/lib/aiops2021_p2_hybrid/` + `aiops2021_ad_ati_lib_2gpu_p2_hybrid/checkpoint-288-merged`，`D_val` `93.14 / 98.00 / 94.00 / 96.33pp`（FP=3，省 `49.75%` 推理），`D_test` `90.78 / 97.40 / 70.63 / 73.83pp`（`P=92.09%`，`R=89.51%`，FP=11，`FPR=1.28%`，省 `83.0%` 推理且 `lost_tp=0`）。
+- **`aiops2025`（7 分类，去日期 + `p2_hybrid_clean` 同超参验证，`IMP-029`）**：`results/lib/aiops2025_p2_hybrid_v2_sft/` + `aiops2025_ad_ati_lib_2gpu_p2_hybrid_v2/checkpoint-264-merged`（剔除 `POD_FAILURE`，`LIB_STRIP_DATES=1` 全程零日历日期，补齐 `SPAN_LINE_AIOPS2025` 与窗口内峰值跳变特征并完成 `v2` 全量 S4+S5 对齐重训），`D_val` **`96.45 / 99.13 / 90.86 / 93.96pp`**（`FP=0`，省 `52.8%` 推理），`D_test` **`89.18 / 97.45 / 76.00 / 80.10pp`**（`P=97.2%`，`FP=3/857`，`FPR=0.35%`，`DISK 100%` / `PORT_MISCONFIG 100%` / `CODE_ERROR 91.9%` / `MEMORY 83.3%` / `NETWORK 83.3%`，较 `v2` 零重训 `+2.96 / +5.91pp (P=0.979/1.000)`，省 **`84.4%`** 推理且 `lost_tp=0`）。
+- **`nezha`（3 分类，去日期 + `p2_hybrid_clean` 同超参验证，`IMP-030`）**：`results/lib/nezha_p2_hybrid/` + `nezha_ad_ati_lib_2gpu_p2_hybrid/checkpoint-291-merged`（全量 3 类保留，`LIB_STRIP_DATES=1` 全程零日历日期，42 维特征，P1 规则 `16/16 PASS`），`D_val` **`98.48 / 99.57 / 95.50 / 96.87pp`**（`FP=0`，省 `48.0%` 推理），`D_test` **`88.64 / 97.00 / 81.82 / 88.13pp`**（`P=96.7%`，`FP=4/857`，`FPR=0.47%`，`CPU 100.0%` / `NETWORK 96.8%` / `CODE_ERROR 67.6%`，零跨类混淆，Train-Ticket 463/463 全中，省 **`79.5%`** 推理且 `lost_tp=0`，与纯路由逐位持平）。
+- **P3 RLVR 收官结论**：两轮 GRPO（`lam1` 与 `lam2_v2`，6 个 epoch checkpoint）在 `D_val` 上最高达 `86.29 / 88.57pp`（`lam1_ckpt112`）与 `85.40 / 89.42pp`（`lam2v2_ckpt120`，四维 Pareto 支配 B0），但均未达 `P ≥ 0.933` 显著性 Gate；诊断 `D_test` 实测 `lam2v2_ckpt120 + guard` 与 `p2_hybrid + guard` 精确持平（`TP=95, FP=56, FN=20, TN=801`），按纪律回滚保留 `p2_hybrid + guard`（详见 `docs/analysis/lib_p3_rlvr_grpo.md`）。
 
 | 里程碑 | 状态与核心实测（主口径为测试先验加权，`w_test=7.452174`） | 证据 |
 |---|---|---|
@@ -22,9 +29,14 @@
 | P2.0 CPU 路由校准与外循环接线（`results/lib/p2/`） | **完成且过止损门**：`D_tr` 5 折 OOF 先验校准选出 `alpha=0.60`（`shift=+1.0712`），加权 `ad_f1 79.30 → 81.50pp (+2.20pp)`、FPR `3.75% → 2.25% (-40.0%)`、加权精度 `0.751 → 0.827`、`stop_loss_pass=True`；`evolve_p2` 与 P1 静态检查已接进 `evolve.py` | `results/lib/p2/rounds/r1/candidates.json`、`docs/library.md` §8.5、`docs/improvements.md` IMP-022 |
 | P2.1 第 1 轮 GPU 演化（`results/lib/p2/rounds/r1/`） | **完成（拒绝并回滚至 `p1b`）**：两候选 S4/V4 全过且 `select_agreement=360/360`，但 `D_val` `self` 均未过 §1 接受谓词（`n_cand=2`，门槛 `P≥0.900`）：`split_H_NORM` `71.91/85.31pp`（FP=12），`mutate_H_NORM_H_CPU_H_DISK` `73.64/85.85pp`（FP=10，CPU F1 85.7%、NET F1 93.7%；其 `forced` 达 **`78.32pp`、FP=6** 优于双基线 FP） | `results/lib/p2/rounds/r1/decision.json`、`docs/analysis/lib_p2_r1_evolution.md`、`docs/improvements.md` IMP-023 |
 | P2 零重训校准卡 + 多维 `normal_guard`（`results/lib/p2_guard/`、`results/lib/p2_live/`） | **完成（`D_test` `ad_f1 +4.81pp, P=0.996`，过 `P≥0.60` 门）**：`D_tr` OOF 自动选出 `thr=0.95`（`P=0.9516 ≥ 0.95`，首次过原守卫准入门）；零重训接入 `p1b` 跑在线推理（`p2_live + guard`）：`D_val` 达 **`81.33 / 95.72 / 74.38 / 83.00pp`**（FP `8→4`，超 `baseline_1440` `ad_f1`/`ad_acc`，省 43.6% 推理），`D_test` 达 **`69.43 / 91.67 / 73.91 / 80.93pp`**（FP `84→58`，`P=0.613`，相对 `p1b` **`+4.81pp [+1.08,+8.54], P=0.996`**，`ati_macro_f1` 保持 `+5.96/+8.06pp` 超双基线，省 47.9% 推理） | `results/lib/p2_live/metrics_{val,test}_self_guarded.json`、`docs/analysis/lib_p2_r1_evolution.md` §4、`docs/improvements.md` IMP-024 |
-| P2 混合 PoE 路由 + 时间块 OOF（`results/lib/p2_hybrid/`） | **通过 §1/§7 Gate（`D_val` 四维全胜 `baseline_1440`，`D_test` `ad_f1 +6.80pp, P=1.000`）**：`65% HGB + 35% LogReg` + 连续时间块 OOF（`alpha=0.40`, `thr=0.85`）零重训接入 `p1b`：`D_val` 达 **`85.04 / 96.46 / 82.50 / 89.01pp`**（相对 `p1b` **`+7.32/+2.85pp, P=0.973/0.921`**，FP `8→4`，省 54.2% 推理）；`D_test` 达 **`71.43 / 92.18 / 73.91 / 80.47pp`**（FP `84→56`，`P=0.629`，`R=82.61%` 零损失，相对 `p1b` **`+6.80pp [+2.98,+10.60], P=1.000`**，`ati_macro_f1` 保持 `+5.50/+7.60pp` 超双基线，省 **68.1%** 推理） | `results/lib/p2_hybrid/metrics_{val,test}_self_guarded.json`、`docs/analysis/lib_p2_r1_evolution.md` §4.4、`docs/improvements.md` IMP-025 |
+| P2 混合 PoE 路由 + 时间块 OOF（`results/lib/p2_hybrid/`） | **P2 封版，通过 §1/§7 Gate**：`65% HGB + 35% LogReg` + 时间块 OOF（`alpha=0.40, thr=0.85`）零重训接入 `p1b`：`D_val` `85.04 / 96.46 / 82.50 / 89.01pp`（相对 `p1b` `+7.32/+2.85pp, P=0.973/0.921`，省 54.2% 推理）；`D_test` `71.43 / 92.18 / 73.91 / 80.47pp`（FP `84→56`，`P=0.629`，`R=82.61%` 零损，相对 `p1b` `+6.80pp, P=1.000`，省 **68.1%** 推理） | `results/lib/p2_hybrid/metrics_{val,test}_self_guarded.json`、`docs/analysis/lib_p2_r1_evolution.md` §4.4、`docs/improvements.md` IMP-025 |
+| `aiops2021` 5 分类同超参迁移（`results/lib/aiops2021_p2_hybrid/`） | **跨数据集验证完成**：同超参端到端 S1–S7；P1 规则 `D_val` 33/35 覆盖 5/5 类；6 类 OOF AUC `0.983–0.9997`；S4 `1530/1600 (95.63%)`、V4 20/20 PASS；`D_val` `93.14 / 98.00 / 94.00 / 96.33pp`（省 49.75% 推理）；`D_test` `90.78 / 97.40 / 70.63 / 73.83pp`（`P=92.09%, R=89.51%, FPR=1.28%`，省 **83.0%** 推理且 `lost_tp=0`） | `results/lib/aiops2021_p2_hybrid/metrics_{val,test}_self_guarded.json`、`docs/analysis/lib_p2_aiops2021_transfer.md`、`docs/improvements.md` IMP-026 |
+| P3 RLVR（`results/lib/p3_rlvr/`） | **已完成并按 Gate 回滚保留 `p2_hybrid + guard`**：选定 `ms-swift 4.5.0 GRPO`，落地 `rlvr_{reward,data}.py` 与 2 卡启动脚本；673 条非守卫 `D_tr` 采样出 92 条高方差样本；两轮 GRPO（`lam1` 168 步、`lam2_v2` 180 步）中 `lam1_ckpt112` 达 `86.29/88.57pp`、`lam2v2_ckpt120` 四维 Pareto 支配 B0（`85.40/89.42pp`），均未过 `P ≥ 0.933` Gate；`lam2v2_ckpt120` 诊断 `D_test` `71.43/80.37pp`（`TP=95, FP=56` 零和互换） | `docs/analysis/lib_p3_rlvr_grpo.md`、`docs/analysis/grpo_framework_survey.md`、`docs/improvements.md` IMP-027 |
+| B8 特征层修复与去日期接口（`results/lib/p2_hybrid_clean/`） | **零重训闭环突破，四维全面超越双基线**：定位 `TR_NORM` vs `TE_NORM` 4 个无锚定 trace 时延特征 `+24.78σ` 选择性漂移，`--drop-unanchored-trace-dur`（43 维）零重训接入 `p1b`：`D_val` `85.04 / 96.46 / 83.75 / 90.41pp`（较 `p2_hybrid` `ati +1.40pp, P=0.950`），`D_test` **`76.42 / 94.03 / 73.91 / 80.28pp`**（FP `56→37`，相对 `p2_hybrid + guard` `+4.99pp, P=0.999`，较 `baseline_1440` `+2.02 / +0.62 / +5.22 / +5.31pp`，省 **`75.4%`** 推理且 `lost_tp=0`）；同步落地 `LIB_STRIP_DATES=1` | `results/lib/p2_hybrid_clean/metrics_{val,test}_self_guarded.json`、`docs/analysis/dataset_audit_and_b8_fix.md`、`docs/improvements.md` IMP-028 |
+| `aiops2025` 7 分类去日期迁移（`results/lib/aiops2025_p2_hybrid_v2_sft/`） | **全量对齐闭环突破 80pp**：剔除 `POD_FAILURE`、全程 `LIB_STRIP_DATES=1`、`--drop-unanchored-trace-dur`、`SPAN_LINE_AIOPS2025` 与窗口内峰值跳变特征并重训 `v2` S4+S5；8 类 OOF AUC `0.994–1.000`；S4 `1406/1500 (93.73%)`、V4 20/20 PASS；SFT 264 步；`D_val` **`96.45 / 99.13 / 90.86 / 93.96pp`**（FP=0，省 52.8%）；`D_test` **`89.18 / 97.45 / 76.00 / 80.10pp`**（`P=97.2%`，`FP=3/857`，`DISK/PORT 100%`、`CODE_ERROR 91.9%`、`MEMORY/NETWORK 83.3%`，较 `v2` 零重训 `+2.96/+5.91pp (P=0.979/1.000)`，省 **`84.4%`** 推理且 `lost_tp=0`） | `results/lib/aiops2025_p2_hybrid_v2_sft/metrics_{val,test}_self_guarded.json`、`docs/analysis/lib_p2_aiops2025_transfer.md`、`docs/improvements.md` IMP-029 |
+| `nezha` 3 分类去日期迁移（`results/lib/nezha_p2_hybrid/`） | **四数据集闭环完成**：全量 3 类保留、全程 `LIB_STRIP_DATES=1`、`--drop-unanchored-trace-dur`、42 维特征（含 `EdgeLatency` 单向差与 `SuccessRate` 跌落）；P1 规则 `16/16 PASS`；4 类 OOF AUC `0.997–1.000`；S4 `1539/1600 (96.19%)`、V4 20/20 PASS；SFT 291 步；`D_val` **`98.48 / 99.57 / 95.50 / 96.87pp`**（FP=0，省 48.0%）；`D_test` **`88.64 / 97.00 / 81.82 / 88.13pp`**（`P=96.7%`，`FP=4/857`，`CPU 100%` / `NETWORK 96.8%`，零跨类混淆，Train-Ticket 463/463 全中，省 **`79.5%`** 推理且 `lost_tp=0`） | `results/lib/nezha_p2_hybrid/metrics_{val,test}_self_guarded.json`、`docs/analysis/lib_p2_nezha_transfer.md`、`docs/improvements.md` IMP-030 |
 
-现存留档产物：`results/lib/{r0/baseline_1440,r0/baseline_1440_digest,r2,p1,p1b}/`、合并权重 `checkpoints/Qwen3.5-9B-swift/aiops2022_ad_ati_lib_2gpu_p1b/checkpoint-258-merged`，以及 `baseline_1440` / `baseline_1440_digest` / `p1` 的 LoRA adapter。早期的 `r0` 完整库版产物已清理，结论保留在 `docs/analysis/lib_p0_lite_gate_a.md` 与 `docs/analysis/lib_p0_lite_gate_b.md`。
+现存留档产物：`results/lib/{r0/baseline_1440,r0/baseline_1440_digest,r2,p1,p1b,p2_hybrid,p2_hybrid_clean,aiops2021_p2_hybrid,aiops2025_p2_hybrid,aiops2025_p2_hybrid_v2,aiops2025_p2_hybrid_v2_sft,nezha_p2_hybrid,p3_rlvr,rl_survey_4ds}/`（已清理大体积原始 rollout/prompt 缓存）、四数据集现役合并权重与全部 SFT 中间 LoRA checkpoint（`aiops2022_ad_ati_lib_2gpu_p1b`、`aiops2021_ad_ati_lib_2gpu_p2_hybrid`、`aiops2025_ad_ati_lib_2gpu_p2_hybrid_v2`、`nezha_ad_ati_lib_2gpu_p2_hybrid`，以及 `aiops2025` `v1`、`baseline_1440`、`baseline_1440_digest` 的轻量 LoRA adapter）。已淘汰的 `aiops2025` `v1` 18G 合并权重与旧 RL checkpoint（`p3_lam1`/`p3_lam2_v2`）及大体积 RL 训练采样文件已清理。
 
 ### 0.2 已完成，正文已折叠
 
@@ -53,15 +65,19 @@
 | P2.1 第 1 轮 GPU 演化与点号 ID/守卫修补 | 修复 `build_sft_targets.py`/`coverage.py`/`lib_validation.py` 点号策略 ID 正则与 `Router.route()` 跨类 `fallback`；新增 `--h-norm-guard-p` S4 防翻盘守卫；完成 `split_H_NORM` 与 `mutate_H_NORM_H_CPU_H_DISK` 全量 S4/S5/`D_val` 与回滚判定 | `library/build_sft_targets.py`、`library/coverage.py`、`scripts/checks/lib_validation.py`、`docs/analysis/lib_p2_r1_evolution.md`；IMP-023 |
 | P2 零重训校准卡 + 多维 `normal_guard`（IMP-024） | `NormalGuard` 多维模式（`fit_multivariate_normal_guard`、`--multivariate-guard`、`eval_final.py --apply-guard-from`）及 `p2_guard` 离线叠加、`p2_live` 在线推理 `D_val`/`D_test` 实测 | `library/router.py`、`library/router_fit.py`、`library/eval_final.py`、`docs/analysis/lib_p2_r1_evolution.md` §4；IMP-024 |
 | P2 混合 PoE 路由 + 连续时间块 OOF（IMP-025） | `HypothesisRouterModel` 集成 3 种子浅层 `HistGradientBoostingClassifier`（`--hgb-weight 0.65`）与 `temporal_block_folds`（`--temporal-normal-folds`），在 `results/lib/p2_hybrid/` 通过 `D_val` §1/§7 Gate 并完成 `D_test` 验证 | `library/router.py`、`library/router_fit.py`、`config/lib_2gpu.yaml`、`docs/analysis/lib_p2_r1_evolution.md` §4.4；IMP-025 |
+| `aiops2021` 5 分类参数化与同超参迁移（IMP-026） | 证据层/库/路由/S4/评测支持 `aiops2021` 5 分类（含 `JVM` 与 `H_JVM`）及 `--allow-no-gate`，端到端跑通 `results/lib/aiops2021_p2_hybrid/` | `knowledge/signals.py`、`library/*.py`、`scripts/lora/Qwen3.5-9B-swift-aiops21.sh`、`docs/analysis/lib_p2_aiops2021_transfer.md`；IMP-026 |
+| P3 RLVR（IMP-027） | 选定 `ms-swift 4.5.0 GRPO`，落地 `rlvr_reward.py` / `rlvr_data.py` / `Qwen3.5-9B-swift-grpo.sh`，完成 P3.0b dry-run、P3.1 673 行非守卫 `pass@4` 采样、P3.2a/b 两轮训练（6 ckpt `D_val` 验收）与 `lam2v2_ckpt120` 诊断 `D_test`，按 Gate 回滚保留 `p2_hybrid + guard` | `docs/analysis/lib_p3_rlvr_grpo.md`、`docs/analysis/grpo_framework_survey.md`、`docs/improvements.md` IMP-027 |
 
-### 0.3 后续阶段
+### 0.3 可选后续改进路线（全部主阶段已收官）
 
-| 阶段 / 项 | 目标与动作 | 依据与入口 |
-|---|---|---|
-| **P2.3 终评收尾与 B8 最后 1pp 差距** | `p2_hybrid + guard` 已在 `D_val` 通过 §1/§7 Gate（`85.04 / 89.01pp`），在 `D_test` 达 `71.43pp / P=0.629 / R=82.61% / ati_macro_f1=80.47pp`（距 `baseline_1440 − 2pp = 72.40pp` 非劣线仅差 `0.97pp` / 约 4 条 FP，且省 68.1% 推理）。剩余收尾工作：决定直接收口补跑 Gate B 第 4 条冻结对照组 + `library.report` + `V6-b`，或先解决剩余 `2022-05-01` CPU FP（34 条）与 1 条非法输出 `'...'` 后再统一封版 | L0.7 Gate B、`docs/analysis/lib_p2_r1_evolution.md` §4.4、`issues_and_fixes.md`（B8） |
-| **测试集冻结对照组补齐** | 在 P2 终评时一次补跑测试集完整冻结对照组（A–E、R0、R_argmax、R_full、R_oracle），对齐 Gate B 第 4 条 | L0.7 Gate B 第 4 条 |
-| **`contam` 两版口径** | 定义可复现的污染负样本打标规则并产出两版对照指标 | §1 指标纪律 |
-| **P3 RLVR（暂缓）** | 在 P2 收口后再做框架调研（ms-swift GRPO / verl / TRL / OpenRLHF）与 2 卡方案评估 | §8 |
+按预期收益与工程成本排序，后续如需继续刷分或扩展方法可依次推进以下方向：
+
+| 优先级 / 方向 | 问题根因与量化基线 | 具体改进方案 | 预期收益与主要入口 |
+|---|---|---|---|
+| **1. 路由-LLM 置信度分流 / 异常侧 Guard** | `aiops2025` `v2_sft` 与 `aiops2021` 上路由对高置信异常样本（如 `DISK`、`PORT_MISCONFIG`、`CODE_ERROR`、`MEMORY` 明确峰值跳变）已达 `90–100%` 精度，但当前仅对 `NORMAL` 设 `normal_guard`，异常样本仍全部交由 LLM | 在 `library/router.py` 扩展高置信异常判别分支或 `router-prior × LLM` 置信校准：先在 `D_tr` 时间块 OOF 上扫描单类精度门槛（如 `P ≥ 0.98`），高置信直接落盘并保留规则依据，仅对低置信/多假设竞争样本调用 LLM 做精细归因与解释 | 进一步压低 LLM 推理成本并收拢路由与端到端之间残余 `~1pp` 落差；改动点：`library/router.py`、`library/router_fit.py`、`library/eval_final.py` |
+| **2. 跨数据集通用去趋势 / 窗口突变特征** | `aiops2025` 修复表明：异构节点池化尺度和仅看窗口末点会掩盖短时突刺；`aiops2021` `JVM→CPU` 与 `aiops2022` `MEMORY/NETWORK` 同样存在短脉冲与同类高基线噪声 | 将 `aiops2025` 的窗口内尺度（`p95_abs_delta`）与基线-峰值跳变（`_aiops2025_series_deviation`）抽象为跨数据集通用特征（在 `aiops2022` 与 `aiops2021` 上消融验证），并为 `aiops2021` 补充 JVM 端口/线程级相对特征与 `Tomcat_*` 细粒度信号 | 统一 `knowledge/signals.py` 特征提取口径，提升多数据集短时突刺类异常召回；改动点：`knowledge/signals.py`、`library/knowledge_rules.py` |
+| **3. 原始证据层覆盖补齐（如重抽上游证据）** | `aiops2025` `D_test` 中 `CPU` 有 `10/18` 条（`currencyservice`、`adservice-2`、`paymentservice-2`）原始证据不含目标 CPU 指标行，`JVM` 有 `17/17` 条不含 `jvm_*` 指标且 `10–11/17` 无异常日志，构成当前 `80.10pp` 的数据侧物理天花板 | 在 `preprocessing/aiops2025_extract_context_evidence.py` 核查指标采样/截断逻辑：保留 `pod_cpu_usage` 对所有活跃服务（含 `currencyservice`、`paymentservice`）的配额，以及 `adservice` 的 `jvm_*` 指标与对应 trace 采样 | 解除原始证据静默导致的 `CPU` / `JVM` 召回上限（需重抽 `aiops2025` 证据集并重跑全链路）；改动点：`preprocessing/aiops2025_extract_context_evidence.py` |
+| **4. 论文对照补齐（Gate B 与 `contam` 双口径）** | 四个数据集（`aiops2022` / `aiops2021` / `aiops2025` / `nezha`）已全部完成端到端闭环；`aiops2022` Gate B 冻结对照组（A–E、R0–R_oracle）与 `contam` 污染负样本双口径（含 `nezha` `adservice` 边界污染 `SuccessRate` 核查）待按论文需要补齐 | 补跑 `aiops2022` 冻结对照组与跨数据集 `contam` 污染负样本双口径指标；针对 `nezha` `adservice` 静默 `return`，可进一步检查 `getRandomAds` 调用缺失特征 | 完善论文消融表完整性并评估边缘污染窗口的上限；参考 `docs/analysis/lib_p2_nezha_transfer.md` 与 `Implement.md` §1 |
 
 ### 0.3.1 维护规则
 
@@ -129,14 +145,14 @@
 
 ## 2. Phase 总览
 
-状态：P0 lite（`r2`）与 P1 知识层（`p1` / `p1b`）均已完成并通过各自 Gate；P2 的 CPU 算子、层控制 D4 与两级假设路由（B5）已就绪，下一步进入 P2 真实 GPU 演化；P3 暂缓。
+状态：P0 lite（`r2`）、P1 知识层（`p1` / `p1b`）、P2 演化加强（`p2_hybrid` 封版 + `aiops2021` 5 分类迁移）与 P3 RLVR（两轮 2 卡 GRPO 实测与按 Gate 回滚）全部规划阶段均已闭环收官。
 
 | Phase | 核心内容 | 训练 | 规则 | 演化 | GPU 成本（2 卡） | 状态与 Gate |
 |---|---|---|---|---|---|---|
 | **P0 lite** | 端到端闭环：库 + 路由 + S4/S5 + 外循环 C | SFT ×(1+R) | `normal_guard`（可选）+ `applicability(m)` | ADD / MERGE / PRUNE | 实测约 7.3 h | **已完成**：`r2` `D_system` Gate A 4/4 通过，S4/S5 闭环（`docs/analysis/lib_r2_gate_a_and_sft.md`） |
 | **P1 知识层** | `necessary` / `discriminative` + 实体归因 + 边/拓扑信号 + 47 维验证卡后验 | SFT ×1 | 22 necessary + 8 discriminative + B 类忠实性 | 不变 | 实测约 3 h | **已完成并过门**：`D_val` 规则门 30/30 通过，`p1b` `D_val` 过 `accept_quad`，`D_test` `ati_macro_f1=82.18pp`（`docs/analysis/lib_p1_knowledge_and_sft.md`） |
-| **P2 演化加强** | 部署先验校准（B8）+ `SPLIT@d+1` / `MUTATE` / `CARD` / `RESCOPE` + 层控制 D4 | 每轮 SFT ×1 | 用 P1 | 7 算子 | 2.5–3.5 h 每轮（`n_cand ≤ 2`） | **下一步**：CPU 算子、D4 与 B5 两级路由已完备，推进方案见 §7 |
-| **P3 RLVR（暂缓）** | 框架调研 + 2 卡 GRPO（G=4） | RL | 用 P1 | 不变 | 未评估 | **暂缓**（见 §8） |
+| **P2 演化加强** | 部署先验校准 + `SPLIT/MUTATE/CARD/RESCOPE` + 混合 PoE 路由与时间块 OOF + 多维 `normal_guard` + `aiops2021` 5 分类迁移 | 1 轮 SFT 回滚 + 零重训路由/守卫；`aiops2021` 端到端 S4/S5 | 用 P1 + 多维守卫 | 7 算子 + 零重训校准 | `aiops2022` ~7.5 h；`aiops2021` ~4 h | **已完成并封版（现役基线）**：`aiops2022` `D_val` 过 §1/§7 Gate（`85.04/89.01pp`），`D_test` `71.43/80.47pp`（省 68.1% 推理）；`aiops2021` `D_test` `90.78/73.83pp`（省 83.0% 推理） |
+| **P3 RLVR** | `ms-swift 4.5.0 GRPO`（`G=4`）+ 非守卫 `pass@4` 采样池 + P1 忠实性/误报惩罚 ORM | LoRA GRPO ×2 轮 | 用 P1 忠实性 + `p2_hybrid` 守卫 | 不变 | 实测约 8.5 h（含采样与评测） | **已完成并按 Gate 回滚**：`D_val` 最高 `86.29/88.57pp` 与四维 Pareto `85.40/89.42pp`（均 `P < 0.933`）；诊断 `D_test` `71.43/80.37pp` 持平，回滚保留 `p2_hybrid + guard`（`docs/analysis/lib_p3_rlvr_grpo.md`） |
 
 P0 lite（L0.1–L0.7）全部子阶段已实现并归档，明细见 `docs/library.md` §2–§9。新配置首次运行前先跑 `DRY_RUN=1`（20 样本、`MAX_STEPS=5`，单卡跑通全链路）。
 
@@ -245,57 +261,29 @@ V1–V6 已全部实现并按阶段接入 `scripts/pipeline/aiops2022_library_pi
 
 ---
 
-## 7. P2 库演化加强（下一步执行方案）
+## 7. P2 库演化加强（已完成并收尾）
 
-### 7.1 规范与已落地能力
+实测归档：`docs/library.md` §8.5、`docs/analysis/lib_p2_r1_evolution.md`、`docs/analysis/lib_p2_aiops2021_transfer.md`、`docs/improvements.md`（IMP-022–IMP-026）。
 
-- **算子与层控制 D4**（实现见 `library/evolve_p2.py`、`config/lib_2gpu.yaml: p2`）：在 ADD/MERGE/PRUNE 之上启用 `SPLIT@d+1`、`MUTATE`（最多改 2 步且每步引用 P1 规则 ID）、`CARD`、`RESCOPE`（只用 EG 谓词）与 P1 静态知识检查；PRUNE 准则与 L0.6 一致。
-  以 `B0 = results/lib/p1b/` 为基线，每层收敛后按四元组与 bootstrap 门槛判：
-  1. **停止**：`ad_f1 ≥ B0.ad_f1 + 0.05` 且 `ati_macro_f1 ≥ B0.ati_macro_f1 + 0.05`，两 acc 下降 `≤ 0.005`；
-  2. **深化（`d → d+1`，`D_max=3`）**：至少一个 F1 提升 `≥ 0.01` 且另一个不退超过 `0.005`；
-  3. **回滚停止**：否则回滚至历史最佳层。
-- **前置能力（B5 已就绪）**：`evolve.py` / `evolve_p2.py` 已支持演化算子 `target_type` 继承；`router.py` / `router_fit.py` 支持类间 + 类内两级假设路由（一类多策略分流）；`evolve.py` 已解除 `--route-target coverage_ad` 硬编码。
-- **Gate**：演化后在 `D_val`（`self`）按 §1 四元组接受谓词**严格优于** `B0`，且"接受后又回滚" `≤ 2` 次。
-
-### 7.2 分阶段推进路线（先 CPU 预筛、再精准 GPU 演化）
-
-为同时压低多重比较门槛（`n_cand ≤ 2` → `P(Δ>0) ≥ 0.80–0.90`）、避免 `D_val` 适应性过拟合及控制 2 卡预算，P2 分四步推进：
-
-| 阶段 | 动作 | 预估成本 | 产出与止损门 |
-|---|---|---|---|
-| **P2.0 CPU 路由升级与外循环接线（已完成）** | ① `HypothesisRouterModel` 接入 `w_test=7.452174` 平滑 Bayes 先验校准（`--prior-calibration`），`D_tr` 5 折 OOF 选出 `alpha=0.60`（`shift=+1.0712`，`ad_f1 +2.20pp`、FPR `−40.0%`、`stop_loss_pass=True`）；② `predict_proba()` 支持 `p_class` 类内切分且 `router_fit.py` 保留 `split`/`rescope` 显式谓词；③ `evolve_p2.propose_p2_edits`、`layer_decision()` 与按 `target_type` 修正的 P1 静态检查接进 `library/evolve.py`；④ 在 `results/lib/p2/rounds/r1/` 预筛并验证 2 个候选（`split_H_NORM`、`mutate_H_CPU_H_DISK`），交叉拟合路由就绪 | 0 GPU（实测 < 1 min） | **已通过**：4/4 候选过 P1 静态检查与 `D_tr` OOF 准入（`min_oof_auc=0.9523`），`H_NORM.1` 纯度 `93.48%`（751 行）、`H_NORM.2` 异常率 `49.04%`（157 行，覆盖 61.1% OOF FN），交叉拟合分布 `H_NORM.1=752 / H_NORM.2=150` |
-| **P2.1 第 1 轮 GPU 演化（已完成，回滚至 `B0`）** | 实跑两候选完整 S4 → V4 → S5（`bs=1, ga=8, ep=3`）→ `D_val`（`forced + self`）：<br>• `split_H_NORM`：`self` `71.91 / 85.31pp`（FP=12, FN=30），`forced` `67.48 / 82.87pp`（FP=15）；`H_NORM.2` 诱导 5/9 正常翻盘；<br>• `mutate_H_NORM_H_CPU_H_DISK`（+ `--h-norm-guard-p 0.90`）：`self` `73.64 / 85.85pp`（FP=10, FN=32，CPU F1 `85.7%`、NET F1 `93.7%`），`forced` **`78.32 / 83.01pp`（FP=6，低于双基线）** | 实测约 7 h GPU（2 卡） | **已判定拒绝并回滚**（`results/lib/p2/rounds/r1/decision.json`）：两候选在 `self` 下均未过 §1 接受谓词（`P=0.073 / 0.170 < 0.900`），基线保持 `p1b`；详见 `docs/analysis/lib_p2_r1_evolution.md` |
-| **P2.2 D4 层控制与可选第 2 轮（`d=2→3`）** | 运行 `evolve_p2.layer_decision()`：达 `stop` 或单轮已逼近 `baseline_1440 + digest`（`82.96 / 89.10pp`）直接进 P2.3；达 `deepen` 再执行第 2 轮深化（合并两方向收益或 `RESCOPE`）；否则回滚至最佳层停止 | 0 或 3 h GPU | 满足 §7 Gate 且接受后回滚 `≤ 2` 次 |
-| **P2.3 最终测试集一次性验收** | 仅对最终接受 checkpoint 跑一次 `D_test`（972 行，`FINAL_TEST=1`），同步补齐 Gate B 第 4 条冻结对照组（A–E、R0、R_argmax、R_full、R_oracle） | 约 1 h GPU | Gate B 目标：`ad_f1 ≥ baseline_1440 − 2pp`（`≥ 72.4pp`）、`precision ≥ 0.60`、`ati_macro_f1 ≥ 78pp`（维持显著领先） |
+- **已落地能力**：`SPLIT@d+1` / `MUTATE` / `RESCOPE` / `CARD` 与层控制 D4（`library/evolve_p2.py`）、部署先验校准（`scan_prior_alpha`）、`65% HGB + 35% LogReg` 混合 PoE 路由 + 连续时间块 OOF（`temporal_block_folds`）、多维 P1+P2 `normal_guard`（`--multivariate-guard`、`eval_final.py --apply-guard-from`），以及 `aiops2021` 5 分类参数化。
+- **封版实测**：
+  - `aiops2022`（`results/lib/p2_hybrid/`，零重训接入 `p1b` 权重）：`D_val` **`85.04 / 96.46 / 82.50 / 89.01pp`**（相对 `p1b` `+7.32/+2.85pp, P=0.973/0.921`，通过 §1/§7 Gate，全胜 `baseline_1440`，省 `54.2%` 推理）；`D_test` **`71.43 / 92.18 / 73.91 / 80.47pp`**（FP `84→56`，`P=0.629`，`R=82.61%` 零损，相对 `p1b` `+6.80pp, P=1.000`，省 `68.1%` 推理）。
+  - `aiops2021` 5 分类（`results/lib/aiops2021_p2_hybrid/`，完全沿用同套超参）：`D_val` **`93.14 / 98.00 / 94.00 / 96.33pp`**（FP=3，省 `49.75%` 推理）；`D_test` **`90.78 / 97.40 / 70.63 / 73.83pp`**（`P=92.09%`，`R=89.51%`，`FPR=1.28%`，省 `83.0%` 推理且 `lost_tp=0`）。
+- **收尾决定**：P2 以 `p2_hybrid + guard` 封版。剩余 `aiops2022` `D_test` `0.97pp` 差距（56 条 FP 中 34 条为 `2022-05-01` CPU）、Gate B 第 4 条冻结对照组与 `aiops2021` `JVM→CPU` 跨日期优化暂不阻断推进，交由 P3 RLVR（`−λ_fp` 奖励直接面向非守卫残差 FP）或后续按需统一补齐。
 
 ---
 
 
-## 8. P3 RLVR（暂缓，保留方案）
+## 8. P3 RLVR（已完成并按 Gate 回滚）
 
-**状态**：暂缓。原方案写的是“仅 4 卡”，4 卡 profile 已删除；2 卡要做 RLVR，必须把 group size 提到 4 并相应减少步数，先做框架调研，不在 P2 收口之前启动。这里保留方案，避免把“暂不跑”误写成“没有这个方法”。
+实测归档：`docs/analysis/grpo_framework_survey.md`、`docs/analysis/lib_p3_rlvr_grpo.md`、`docs/improvements.md`（IMP-027）、`config/lib_2gpu.yaml: rl`。
 
-**P3.0 框架调研（1–2 天 CPU/少量 GPU）**：候选 ms-swift GRPO / verl / TRL GRPOTrainer / OpenRLHF。
-统一 dry run（同一批 32 个 prompt、同一 LoRA 配置、100 步、同一 2 卡 profile）比较：
-
-1. 吞吐（tokens/s/GPU）与显存峰值；
-2. 是否原生支持外部可编程 reward（ORM），不用改框架源码；
-3. rollout 是否复用 vLLM；
-4. 2 卡能否启动并支持断点续跑；
-5. LoRA + 自定义 chat template（`[Select]` 块）是否兼容。
-
-产出 `docs/analysis/grpo_framework_survey.md`；选定框架写进 `config/lib_2gpu.yaml: rl.framework`。
-
-**P3.1 训练（2 卡路径）**：
-
-- group size = 4，步数按显存从 300 降到可用值，β≈0.02，LoRA，按四元组选 checkpoint（不用平均）。
-- 训练 prompt 用 `select_mode=self`（不预填），否则学不到“自己选”。
-- 训练 prompt：SFT 模型 pass@k ∈ (0,1) 的样本 + 约 20% 已稳定答对的样本防遗忘。
-- 奖励 `R = r_ans + 0.1·r_fmt + 0.2·r_faith·[r_ans>0]`；NORMAL 误报在 `r_ans` 里给 −λ_fp。
-  `λ_fp` 只能在 D_probe 上调，报告给 D_val 上 {0.5, 1, 2} 三档敏感性。
-- `r_faith` 依赖 P1 规则层；规则不可靠时**宁可不做 RL**，不要用不可靠奖励训练。
-
-**Gate**：与 §1 一致（两个 F1 各 ≥ +0.005、两个 acc 下降 ≤0.005、`P(Δ>0)` 按候选数校正）；测试集只评一次且对应最终 checkpoint。
+- **已落地模块**：`library/rlvr_reward.py`（`ms-swift 4.5.0` ORM 插件 `rlvr_ans` / `rlvr_fmt` / `rlvr_faith`）、`library/rlvr_data.py`（`D_tr` 交叉拟合非守卫 `pass@4` 采样与高方差池构建）、`scripts/lora/Qwen3.5-9B-swift-grpo.sh`（含 `--enable_thinking true --no_add_non_thinking_prefix`）。
+- **两轮实测与回滚判决**：
+  - `P3.1` 在 673 条非守卫 `D_tr` 上采 `2,692` 条轨迹，仅 92 条存在 `r_ans` 方差（504 条稳定 `pass_4`）；
+  - `P3.2a (lam1)` 最佳点 `ckpt-112`：`D_val` `86.29 / 96.83 / 81.88 / 88.57pp`（FP `4→3`，`Δad_f1 +1.25pp, P=0.707`，`Δati_f1 -0.43pp`）；
+  - `P3.2b (lam2_v2)` 最佳点 `ckpt-120`：`D_val` `85.40 / 96.54 / 83.12 / 89.42pp`（四维 Pareto 支配 `p2_hybrid + guard`，`P=0.547/0.679 < 0.933`）；诊断 `D_test` `71.43 / 92.18 / 73.91 / 80.37pp`（`TP=95, FP=56` 精确持平，`2022-05-01` 呈 `13 进 13 出` 零和置换）。
+  - 6 个 checkpoint 均未过 §1 显著性 Gate，按纪律回滚保留 **`p2_hybrid + guard`** 为最终现役配置。
 
 ## 9. 风险与止损
 

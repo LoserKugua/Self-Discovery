@@ -475,15 +475,15 @@ def render_select_reason(graph: Any, strategy: Any, primary_id: Optional[str] = 
     signals = getattr(graph, "signals", {}) or {}
     target = str(getattr(strategy, "target_type", "") or "").upper()
     primary_id = primary_id or getattr(strategy, "strategy_id", None)
-    if target == "JVM":
-        jvm_info = (getattr(graph, "p1_entities", None) or {}).get("JVM") or {}
-        ev_id = str(jvm_info.get("evidence_id") or "").strip()
-        ent = str(jvm_info.get("entity") or "").strip()
-        metric = str(jvm_info.get("metric") or "").strip()
-        med = jvm_info.get("med")
-        val = jvm_info.get("val")
-        rel = jvm_info.get("pos_rel")
-        fz = jvm_info.get("pos_fz")
+    if target in ("JVM", "CODE_ERROR", "PORT_MISCONFIG"):
+        info = (getattr(graph, "p1_entities", None) or {}).get(target) or {}
+        ev_id = str(info.get("evidence_id") or "").strip()
+        ent = str(info.get("entity") or "").strip()
+        metric = str(info.get("metric") or "").strip()
+        med = info.get("med")
+        val = info.get("val")
+        rel = info.get("pos_rel")
+        fz = info.get("pos_fz")
         if ev_id or metric:
             pieces: List[str] = []
             if ev_id:
@@ -491,7 +491,7 @@ def render_select_reason(graph: Any, strategy: Any, primary_id: Optional[str] = 
             label = " ".join(part for part in (ent, metric) if part)
             if label:
                 pieces.append(label)
-            if med is not None and val is not None and rel is not None:
+            if target == "JVM" and med is not None and val is not None and rel is not None and (float(med) != 0.0 or float(rel) != 0.0):
                 z_part = (
                     "z=flat)"
                     if fz is None or float(fz) <= 1e-9
@@ -501,6 +501,8 @@ def render_select_reason(graph: Any, strategy: Any, primary_id: Optional[str] = 
                     f"{_short_number(float(med))}->{_short_number(float(val))}"
                     f" ({float(rel) * 100:+.0f}%, {z_part}"
                 )
+            elif fz is not None and float(fz) > 0.0:
+                pieces.append(f"sig={float(fz):.1f}")
             text = " ".join(pieces).strip()
             if text:
                 return text
@@ -600,6 +602,26 @@ def coerce_step_schema(parsed: ParsedTarget, strategy: Any) -> List[str]:
     if indexes == expected + [len(strategy.steps) + 1] and ids == {strategy.strategy_id}:
         parsed.steps = parsed.steps[: len(expected)]
         return [f"dropped trailing step {strategy.strategy_id}.{len(expected) + 1}"]
+    if (
+        len(expected) >= 2
+        and indexes == expected[:-1]
+        and ids == {strategy.strategy_id}
+        and parsed.class_value in ("A", "B")
+        and str(getattr(strategy.steps[-1], "text", "") or "").strip().lower().startswith("conclude")
+    ):
+        verdict_label = (
+            "NORMAL"
+            if parsed.class_value == "B"
+            else (str(parsed.type_value or "").strip().upper() or "anomaly")
+        )
+        parsed.steps.append(
+            (
+                strategy.strategy_id,
+                expected[-1],
+                f"Conclude {verdict_label} based on the verified evidence above.",
+            )
+        )
+        return [f"appended terminal conclude step {strategy.strategy_id}.{expected[-1]}"]
     return []
 
 
@@ -706,9 +728,18 @@ def score_attempt(
 
 
 def label_block_for(record: Mapping[str, Any]) -> str:
-    from helper.prompt import AIOPS2021_LABEL_BLOCK, AIOPS2022_LABEL_BLOCK
+    from helper.prompt import AIOPS2021_LABEL_BLOCK, AIOPS2022_LABEL_BLOCK, NEZHA_LABEL_BLOCK
 
     label = record.get("label") or {}
+    if "affected_pod" in label and "affected_entity" not in label:
+        return NEZHA_LABEL_BLOCK.format(
+            has_anomaly=label.get("has_anomaly"),
+            affected_pod=label.get("affected_pod"),
+            anomaly_type=label.get("anomaly_type"),
+            failure_type=label.get("failure_type"),
+            anomaly_start=label.get("anomaly_start"),
+            anomaly_end=label.get("anomaly_end"),
+        )
     if "affected_service" in label and "affected_entity" not in label:
         return AIOPS2021_LABEL_BLOCK.format(
             has_anomaly=label.get("has_anomaly"),
@@ -754,10 +785,15 @@ def render_target_prompt(
     resolved_dataset = dataset
     if resolved_dataset is None:
         lbl = record.get("label") or {}
-        if (
-            (hasattr(library, "get") and library.get("H_JVM") is not None)
-            or ("affected_service" in lbl and "affected_entity" not in lbl)
-        ):
+        has_h_port = hasattr(library, "get") and library.get("H_PORT") is not None
+        has_h_code = hasattr(library, "get") and library.get("H_CODE") is not None
+        has_h_mem = hasattr(library, "get") and library.get("H_MEM") is not None
+        has_h_jvm = hasattr(library, "get") and library.get("H_JVM") is not None
+        if has_h_port or (has_h_code and has_h_mem):
+            resolved_dataset = "aiops2025"
+        elif has_h_code or "affected_pod" in lbl:
+            resolved_dataset = "nezha"
+        elif has_h_jvm or ("affected_service" in lbl and "affected_entity" not in lbl):
             resolved_dataset = "aiops2021"
         else:
             resolved_dataset = "aiops2022"
@@ -1846,11 +1882,12 @@ def _label_x_source(
     The gap makes that measurable instead of an assumption.
     """
     observed = {_label_of(r) for r in rows} | set(per_type.keys())
-    labels = (
-        ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK", "JVM")
-        if "JVM" in observed
-        else ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK")
-    )
+    if "CODE_ERROR" in observed or "PORT_MISCONFIG" in observed:
+        labels = ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK", "JVM", "CODE_ERROR", "PORT_MISCONFIG")
+    elif "JVM" in observed:
+        labels = ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK", "JVM")
+    else:
+        labels = ("NORMAL", "CPU", "MEMORY", "NETWORK", "DISK")
     table: Dict[str, Dict[str, int]] = {
         label: {"blind_success": 0, "gt_rationalization": 0, "rejected": 0}
         for label in labels

@@ -342,6 +342,12 @@ AIOPS2025_ANOMALY_TYPE_SPECS = (
     },
 )
 
+# 7-class AIOps 2025 specs (POD_FAILURE dropped due to test 1vRest AUC collapse 0.581;
+# see docs/analysis/dataset_audit_and_b8_fix.md).
+AIOPS2025_ANOMALY_TYPE_SPECS_7CLASS = tuple(
+    spec for spec in AIOPS2025_ANOMALY_TYPE_SPECS if spec.get("name") != "POD_FAILURE"
+)
+
 
 INPUT_PROMPT_TEMPLATE_v1 = """You are an AIOps anomaly judge for a {situation} system. The input contains a time window and candidate evidence from metrics and logs. Your job is to determine whether the current window contains an anomaly directly supported under one allowed category {allowed_anomaly_types}.
 

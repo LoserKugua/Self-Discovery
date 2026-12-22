@@ -8,7 +8,8 @@
 #   RESUME_FROM=checkpoint-125 bash scripts/lora/Qwen3.5-9B-swift-nezha.sh
 #
 # Overrides (all optional):
-#   MODE=self_disc|free|full|ad   selects the dataset filename
+#   MODE=self_disc|free|full|ad|lib   selects the dataset filename
+#   LIB_TRAIN_DATA=results/lib/nezha_p2_hybrid/sft_train_messages_text.jsonl  (when MODE=lib)
 #   MODEL_PATH=LLMs/Qwen3.5-9B
 #   ATTN_IMPL=flash_attn|sdpa     auto-detected, falls back to sdpa
 #   MAX_STEPS=5                   smoke test
@@ -84,7 +85,13 @@ if [ "${PACKING}" = "true" ]; then
     echo "[lora] packing enabled (binpack to max_length)"
 fi
 
-echo "[lora] dataset=dataset/data/aiops_align/nezha/${VARIANT}/nezha_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl"
+if [ "${MODE}" = "lib" ]; then
+    TRAIN_DATASET="${LIB_TRAIN_DATA:-results/lib/nezha_p2_hybrid/sft_train_messages_text.jsonl}"
+else
+    TRAIN_DATASET="dataset/data/aiops_align/nezha/${VARIANT}/nezha_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl"
+fi
+
+echo "[lora] dataset=${TRAIN_DATASET}"
 echo "[lora] out=checkpoints/Qwen3.5-9B-swift/${SFT_NAME}  attn=${ATTN_IMPL} bs=${PER_DEVICE_BS} ga=${GRAD_ACCUM}"
 
 # MASTER_PORT: a fixed port hits EADDRINUSE after an interrupted run, so pick a free one.
@@ -99,7 +106,7 @@ swift sft \
     --use-hf true \
     --model "${MODEL_PATH}" \
     --tuner_type lora \
-    --dataset "dataset/data/aiops_align/nezha/${VARIANT}/nezha_${MODE}_llm_Qwen3.5-9B_2000_no_train_messages_text.jsonl" \
+    --dataset "${TRAIN_DATASET}" \
     --load_from_cache_file true \
     --torch_dtype bfloat16 \
     --attn_impl "${ATTN_IMPL}" \

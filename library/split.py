@@ -40,6 +40,9 @@ STRATUM_NAMES = ("NORMAL",) + ANOMALY_TYPES
 DATASET_ANOMALY_TYPES: Dict[str, Tuple[str, ...]] = {
     "aiops2022": ("CPU", "MEMORY", "NETWORK", "DISK"),
     "aiops2021": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM"),
+    # POD_FAILURE dropped (test 1vRest AUC 0.581; see docs/analysis/dataset_audit_and_b8_fix.md).
+    "aiops2025": ("CPU", "MEMORY", "NETWORK", "DISK", "JVM", "CODE_ERROR", "PORT_MISCONFIG"),
+    "nezha": ("CPU", "NETWORK", "CODE_ERROR"),
 }
 
 DEFAULT_SEED = 20261207
@@ -67,6 +70,20 @@ EXPECTED_COUNTS_BY_DATASET: Dict[str, Dict[str, int]] = {
         "probe": 480,
         "test": 1000,
     },
+    "aiops2025": {
+        "train_pool": 1875,
+        "train": 1500,
+        "val": 375,
+        "probe": 480,
+        "test": 982,
+    },
+    "nezha": {
+        "train_pool": 2000,
+        "train": 1600,
+        "val": 400,
+        "probe": 480,
+        "test": 1000,
+    },
 }
 EXPECTED_BY_STRATUM_BY_DATASET: Dict[str, Dict[str, Dict[str, int]]] = {
     "aiops2022": EXPECTED_BY_STRATUM,
@@ -75,6 +92,30 @@ EXPECTED_BY_STRATUM_BY_DATASET: Dict[str, Dict[str, Dict[str, int]]] = {
         "train": {"NORMAL": 800, "CPU": 160, "MEMORY": 160, "NETWORK": 160, "DISK": 160, "JVM": 160},
         "val": {"NORMAL": 200, "CPU": 40, "MEMORY": 40, "NETWORK": 40, "DISK": 40, "JVM": 40},
         "test": {"NORMAL": 857, "CPU": 29, "MEMORY": 29, "NETWORK": 29, "DISK": 28, "JVM": 28},
+    },
+    "aiops2025": {
+        "train_pool": {
+            "NORMAL": 1000, "CPU": 125, "MEMORY": 125, "NETWORK": 125,
+            "DISK": 125, "JVM": 125, "CODE_ERROR": 125, "PORT_MISCONFIG": 125,
+        },
+        "train": {
+            "NORMAL": 800, "CPU": 100, "MEMORY": 100, "NETWORK": 100,
+            "DISK": 100, "JVM": 100, "CODE_ERROR": 100, "PORT_MISCONFIG": 100,
+        },
+        "val": {
+            "NORMAL": 200, "CPU": 25, "MEMORY": 25, "NETWORK": 25,
+            "DISK": 25, "JVM": 25, "CODE_ERROR": 25, "PORT_MISCONFIG": 25,
+        },
+        "test": {
+            "NORMAL": 857, "CPU": 18, "MEMORY": 18, "NETWORK": 18,
+            "DISK": 18, "JVM": 17, "CODE_ERROR": 18, "PORT_MISCONFIG": 18,
+        },
+    },
+    "nezha": {
+        "train_pool": {"NORMAL": 1000, "CPU": 334, "NETWORK": 333, "CODE_ERROR": 333},
+        "train": {"NORMAL": 800, "CPU": 267, "NETWORK": 266, "CODE_ERROR": 267},
+        "val": {"NORMAL": 200, "CPU": 67, "NETWORK": 67, "CODE_ERROR": 66},
+        "test": {"NORMAL": 857, "CPU": 48, "NETWORK": 48, "CODE_ERROR": 47},
     },
 }
 
@@ -177,8 +218,18 @@ class SplitManifest:
         ):
             crossfit = assign_crossfit_folds(entries, seed)
         dataset = str(raw.get("dataset") or "aiops2022")
-        if dataset == "aiops2022" and any(e.stratum == "JVM" or e.anomaly_type == "JVM" for e in entries):
-            dataset = "aiops2021"
+        if dataset == "aiops2022":
+            obs = {
+                str(e.stratum or "").upper() for e in entries
+            } | {
+                str(e.anomaly_type or "").upper() for e in entries if e.anomaly_type
+            }
+            if "PORT_MISCONFIG" in obs or ("CODE_ERROR" in obs and bool({"MEMORY", "DISK", "JVM"} & obs)):
+                dataset = "aiops2025"
+            elif "CODE_ERROR" in obs:
+                dataset = "nezha"
+            elif "JVM" in obs:
+                dataset = "aiops2021"
         atypes = list(
             raw.get("anomaly_types")
             or DATASET_ANOMALY_TYPES.get(dataset, ANOMALY_TYPES)
@@ -273,13 +324,19 @@ def build_manifest(
     pool: List[Tuple[str, Mapping[str, Any], str]] = []
     seen: Dict[str, int] = Counter()
     for record in train_records:
+        label = record.get("label") or {}
+        if label.get("has_anomaly"):
+            atype = str(label.get("anomaly_type") or "").strip().upper()
+            if atype not in atypes:
+                # Drop excluded classes (e.g., POD_FAILURE in aiops2025 7-class).
+                continue
         sample_id = sample_id_for(record)
         seen[sample_id] += 1
         if seen[sample_id] > 1:
             # Same window start and same trace block would be a true duplicate; the
             # hash already separates the one colliding timestamp, so this is a bug.
             raise AssertionError(f"duplicate sample_id {sample_id!r} in the training pool")
-        pool.append((sample_id, record, stratum_of(record.get("label") or {}, atypes)))
+        pool.append((sample_id, record, stratum_of(label, atypes)))
 
     population = Counter(stratum for _, _, stratum in pool)
     val_allocation = allocate(val_size, population, strata)
@@ -334,8 +391,12 @@ def build_manifest(
             )
         )
     for record in test_records:
-        sample_id = sample_id_for(record)
         label = record.get("label") or {}
+        if label.get("has_anomaly"):
+            atype = str(label.get("anomaly_type") or "").strip().upper()
+            if atype not in atypes:
+                continue
+        sample_id = sample_id_for(record)
         stratum = stratum_of(label, atypes)
         entries.append(
             SplitEntry(

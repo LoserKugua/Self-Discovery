@@ -25,6 +25,7 @@ tqdm
 tabulate
 json_repair
 modelscope
+msgspec                  # prebuilt wheel, required by ms-swift 4.5.0 GRPO trainer (no source build)
 
 # ---------------------------------------------------------------------------
 # DELIBERATELY NOT LISTED -- these build from source and `import torch`

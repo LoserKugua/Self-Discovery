@@ -208,6 +208,96 @@ P1_HYPOTHESIS_PLANS_AIOPS2021: Tuple[Dict[str, Any], ...] = P1_HYPOTHESIS_PLANS 
     },
 )
 
+P1_HYPOTHESIS_PLANS_AIOPS2025: Tuple[Dict[str, Any], ...] = P1_HYPOTHESIS_PLANS_AIOPS2021 + (
+    {
+        "strategy_id": "H_CODE",
+        "name": "verify application code error and falsify port/network",
+        "target_type": "CODE_ERROR",
+        "applicability": "error_log/request error, HTTP 500 or gRPC status=1",
+        "steps": (
+            ("L", "Scan error_log and network_log for request errors"),
+            ("T", "Check spans for HTTP 500 or status=1"),
+            ("M", "Check service error ratio and pod process count"),
+            ("L", "Rule out port refusal, DNS, and JVM logs"),
+            ("LTM", "Reconcile application error evidence with P1 card"),
+            ("LTM", "Conclude CODE_ERROR, else switch to stronger family"),
+        ),
+    },
+    {
+        "strategy_id": "H_PORT",
+        "name": "verify target port misconfig and falsify network/code",
+        "target_type": "PORT_MISCONFIG",
+        "applicability": "gRPC status=14/13 unavailable or port refusal logs",
+        "steps": (
+            ("T", "Check spans for gRPC status=14 or status=13"),
+            ("L", "Scan network_log for failed retrieval or refusal"),
+            ("M", "Check target service error and traffic metrics"),
+            ("LT", "Rule out DNS failure, packet loss, code error"),
+            ("LTM", "Reconcile port-refusal evidence with P1 card"),
+            ("LTM", "Conclude PORT_MISCONFIG, else switch to stronger family"),
+        ),
+    },
+)
+
+P1_HYPOTHESIS_PLANS_NEZHA: Tuple[Dict[str, Any], ...] = (
+    {
+        "strategy_id": "H_NORM",
+        "name": "falsify all anomaly classes on pod metrics and logs",
+        "target_type": "NORMAL",
+        "applicability": "CPU, EdgeLatency gap, SuccessRate, and logs stay normal",
+        "steps": (
+            ("M", "Check CpuUsageRate peak and window jump stay low"),
+            ("MT", "Check EdgeLatency source-destination gap stays near zero"),
+            ("ML", "Check SuccessRate stays 100% without error logs"),
+            ("T", "Verify span durations stay within normal baseline"),
+            ("LTM", "Reconcile quiet signals against P1 rule card"),
+            ("LTM", "Conclude NORMAL when no fault family triggers"),
+        ),
+    },
+    {
+        "strategy_id": "H_CPU",
+        "name": "verify pod CPU surge and falsify network/code",
+        "target_type": "CPU",
+        "applicability": "pod CpuUsageRate peak or within-window jump elevated",
+        "steps": (
+            ("M", "Read pod CpuUsageRate peak and window jump"),
+            ("MT", "Confirm EdgeLatency source-destination gap stays small"),
+            ("TM", "Check trace latency aligns with CPU pod"),
+            ("ML", "Verify SuccessRate stays 100% without code errors"),
+            ("LTM", "Reconcile CPU entity evidence with P1 card"),
+            ("LTM", "Conclude CPU, else switch to stronger family"),
+        ),
+    },
+    {
+        "strategy_id": "H_NET",
+        "name": "verify NETWORK edge delay and falsify CPU/code",
+        "target_type": "NETWORK",
+        "applicability": "EdgeLatency source-destination gap or callee gap elevated",
+        "steps": (
+            ("MT", "Read EdgeLatency source_50 minus destination_50 gap"),
+            ("T", "Check span duration and cross-pod callee gap"),
+            ("M", "Verify pod CpuUsageRate stays near normal baseline"),
+            ("ML", "Rule out SuccessRate drop and error logs"),
+            ("LTM", "Reconcile edge delay evidence with P1 card"),
+            ("LTM", "Conclude NETWORK, else switch to stronger family"),
+        ),
+    },
+    {
+        "strategy_id": "H_CODE",
+        "name": "verify application CODE_ERROR and falsify CPU/network",
+        "target_type": "CODE_ERROR",
+        "applicability": "SuccessRate drop, error/warn logs, or abnormal return",
+        "steps": (
+            ("L", "Scan logs for error/warn severity and failures"),
+            ("MT", "Check frontend SuccessRate drop inside window"),
+            ("T", "Check short-circuited or failed spans in traces"),
+            ("M", "Rule out pod CPU surge and EdgeLatency gap"),
+            ("LTM", "Reconcile code error evidence with P1 card"),
+            ("LTM", "Conclude CODE_ERROR, else switch to stronger family"),
+        ),
+    },
+)
+
 INIT_MODES = ("hypothesis", "p1_hypothesis", "mined")
 
 
@@ -467,11 +557,17 @@ def build(
         eligible: List[GroupSummary] = []
         groups: Dict[str, List[str]] = {}
         scores: Dict[str, List[float]] = {}
-        active_plans = (
-            (P1_HYPOTHESIS_PLANS_AIOPS2021 if dataset == "aiops2021" else P1_HYPOTHESIS_PLANS)
-            if init_mode == "p1_hypothesis"
-            else HYPOTHESIS_PLANS
-        )
+        if init_mode == "p1_hypothesis":
+            if dataset == "aiops2025":
+                active_plans = P1_HYPOTHESIS_PLANS_AIOPS2025
+            elif dataset == "aiops2021":
+                active_plans = P1_HYPOTHESIS_PLANS_AIOPS2021
+            elif dataset == "nezha":
+                active_plans = P1_HYPOTHESIS_PLANS_NEZHA
+            else:
+                active_plans = P1_HYPOTHESIS_PLANS
+        else:
+            active_plans = HYPOTHESIS_PLANS
         print(
             f"[lib] init-mode={init_mode}: {len(active_plans)} declared plans "
             f"({', '.join(str(plan['strategy_id']) for plan in active_plans)}), "
@@ -508,11 +604,14 @@ def build(
 
     if init_mode in ("hypothesis", "p1_hypothesis"):
         if init_mode == "p1_hypothesis":
-            plans = (
-                P1_HYPOTHESIS_PLANS_AIOPS2021
-                if dataset == "aiops2021"
-                else P1_HYPOTHESIS_PLANS
-            )
+            if dataset == "aiops2025":
+                plans = P1_HYPOTHESIS_PLANS_AIOPS2025
+            elif dataset == "aiops2021":
+                plans = P1_HYPOTHESIS_PLANS_AIOPS2021
+            elif dataset == "nezha":
+                plans = P1_HYPOTHESIS_PLANS_NEZHA
+            else:
+                plans = P1_HYPOTHESIS_PLANS
         else:
             plans = HYPOTHESIS_PLANS
         for strategy in build_hypothesis_library(max_steps, max_words, plans=plans):
@@ -528,6 +627,7 @@ def build(
                     "target_type": strategy.target_type,
                 }
             )
+        max_strategies = max(max_strategies, len(strategies))
         print(f"[lib] added {len(strategies) - 1} {init_mode} entries")
     elif dry_run:
         print("[lib] dry run: no mining call issued")
@@ -764,7 +864,7 @@ def main() -> int:
     parser.add_argument(
         "--dataset",
         default="aiops2022",
-        help="dataset tag (aiops2022 4-class default; aiops2021 adds H_JVM)",
+        help="dataset tag (aiops2022 4-class; aiops2021 5-class; aiops2025 7-class; nezha 3-class)",
     )
     args = parser.parse_args()
 

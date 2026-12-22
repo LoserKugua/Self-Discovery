@@ -6,6 +6,9 @@
 profile: 2gpu
 gpu_ids: [0, 1]              # fallback only; CUDA_VISIBLE_DEVICES / GPU_IDS win
 
+prompts:
+  strip_dates: false
+
 eg:
   signals_enabled: [node.M.cpu, node.M.mem, node.M.disk_io, node.M.latency,
                     node.T.err_span, node.T.self_time, node.L.severity,
@@ -55,6 +58,7 @@ route:
   hypothesis_max_iter: 800
   hypothesis_hgb_weight: 0.0
   temporal_normal_folds: false
+  drop_unanchored_trace_dur: false
   prior_calibration: false
   prior_alpha_grid: [0.0, 0.25, 0.40, 0.50, 0.60, 0.75, 1.0]
   prior_max_ati_drop_abs: 0.02
@@ -183,3 +187,25 @@ p2:
   max_candidates_per_round: 2
   h_norm_split_p: 0.90
   h_cpu_split_p: 0.80
+
+# P3 RLVR (2-GPU GRPO via ms-swift 4.5.0; see docs/analysis/grpo_framework_survey.md).
+rl:
+  framework: ms-swift
+  use_vllm: false
+  group_size: 4
+  beta: 0.02
+  learning_rate: 1.0e-5
+  lora_rank: 8
+  lora_alpha: 16
+  max_completion_length: 2048
+  max_steps: 200
+  save_steps: 50
+  r_fmt_weight: 0.1
+  r_faith_weight: 0.2
+  lambda_fp: 1.0
+  lambda_fp_grid: [0.5, 1.0, 2.0]
+  anchor_ratio: 0.2
+  pass_k_samples: 4
+  pass_k_temperature: 1.0
+  dry_run_prompts: 32
+  dry_run_steps: 10

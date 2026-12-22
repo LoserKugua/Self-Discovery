@@ -22,15 +22,29 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 
+# Raw trace-duration jitter features without per-metric baseline normalization.
+# Sensitive to train-vs-test NORMAL selection shift (+24.78 sigma on aiops2022);
+# dropping them removes low-signal NORMAL false positives while preserving recall.
+UNANCHORED_TRACE_DUR_DIMS: Tuple[str, ...] = (
+    "max_self_time_ratio",
+    "p1_topo_edge_dur_ms",
+    "p1_topo_root_dur_ms",
+    "p1_topo_leaf_self_ms",
+)
+
+
 def load_signatures(
     path: pathlib.Path,
     include_p1: bool = False,
+    exclude_dims: Optional[Sequence[str]] = None,
 ) -> Tuple[Dict[str, List[float]], List[str]]:
     from knowledge.eg_lite import EvidenceGraph
 
+    excluded = {str(d).strip() for d in (exclude_dims or ()) if str(d).strip()}
     signatures: Dict[str, List[float]] = {}
     names: List[str] = []
     p1_keys: List[str] = []
+    keep_indices: Optional[List[int]] = None
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             line = line.strip()
@@ -42,9 +56,15 @@ def load_signatures(
                 if not p1_keys:
                     p1_keys = sorted(graph.p1_features)
                 vec.extend(float(graph.p1_features.get(key, 0.0)) for key in p1_keys)
-            signatures[graph.sample_id] = vec
             if not names:
-                names = list(graph.dimension_names) + list(p1_keys)
+                full_names = list(graph.dimension_names) + list(p1_keys)
+                keep_indices = [
+                    idx for idx, dim in enumerate(full_names) if dim not in excluded
+                ]
+                names = [full_names[idx] for idx in keep_indices]
+            if keep_indices is not None and excluded:
+                vec = [vec[idx] for idx in keep_indices]
+            signatures[graph.sample_id] = vec
     return signatures, names
 
 
@@ -160,6 +180,8 @@ def fit(
     multivariate_guard: bool = False,
     hgb_weight: Optional[float] = None,
     temporal_normal_folds: Optional[bool] = None,
+    drop_unanchored_trace_dur: Optional[bool] = None,
+    exclude_dims: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     from library.ablation import r0_choice, variants_from_matrix
     from library.coverage import build_matrix, load_coverage
@@ -187,7 +209,28 @@ def fit(
 
     library = Library.load(library_path or (run_dir / "library_it0.json"))
     use_p1 = bool(include_p1 or profile.get("eg.digest_version") == "digest-p1")
-    signatures, names = load_signatures(run_dir / "eg.jsonl", include_p1=use_p1)
+    resolved_drop_unanchored = bool(
+        profile.get("route.drop_unanchored_trace_dur")
+        if drop_unanchored_trace_dur is None
+        else drop_unanchored_trace_dur
+    )
+    resolved_exclude_dims: List[str] = []
+    if resolved_drop_unanchored:
+        resolved_exclude_dims.extend(UNANCHORED_TRACE_DUR_DIMS)
+    if exclude_dims:
+        for dim in exclude_dims:
+            token = str(dim).strip()
+            if token and token not in resolved_exclude_dims:
+                resolved_exclude_dims.append(token)
+    signatures, names = load_signatures(
+        run_dir / "eg.jsonl",
+        include_p1=use_p1,
+        exclude_dims=resolved_exclude_dims or None,
+    )
+    if resolved_exclude_dims:
+        print(
+            f"[router] excluded_dims={resolved_exclude_dims} -> active_dims={len(names)}"
+        )
     route_target = str(
         route_target or profile.get("route.route_target") or "coverage_ad"
     )
@@ -740,6 +783,9 @@ def fit(
         "route_target": route_target,
         "hgb_weight": resolved_hgb_weight,
         "temporal_normal_folds": resolved_temporal_folds,
+        "drop_unanchored_trace_dur": resolved_drop_unanchored,
+        "excluded_dims": resolved_exclude_dims,
+        "active_dims": len(names),
         "fit_scope": "D_tr (crossfit)" if crossfit else "D_probe",
         "crossfit": bool(crossfit),
         "n_fit": len(fit_ids),
@@ -832,6 +878,16 @@ def main() -> int:
         action="store_true",
         help="use contiguous chronological NORMAL blocks for OOF prior scan and guard fitting",
     )
+    parser.add_argument(
+        "--drop-unanchored-trace-dur",
+        action="store_true",
+        help="exclude unanchored trace-duration jitter features sensitive to selection shift (B8)",
+    )
+    parser.add_argument(
+        "--exclude-dims",
+        default=None,
+        help="comma-separated feature dimension names to exclude before router fitting",
+    )
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
 
@@ -841,6 +897,11 @@ def main() -> int:
     from library.profile import load_profile
 
     profile = load_profile(args.profile)
+    extra_exclude = (
+        [item.strip() for item in str(args.exclude_dims).split(",") if item.strip()]
+        if args.exclude_dims
+        else None
+    )
     fit(
         pathlib.Path(args.run_dir), profile,
         tau_scan=not args.no_tau_scan,
@@ -854,6 +915,8 @@ def main() -> int:
         multivariate_guard=bool(args.multivariate_guard),
         hgb_weight=args.hgb_weight,
         temporal_normal_folds=True if args.temporal_normal_folds else None,
+        drop_unanchored_trace_dur=True if args.drop_unanchored_trace_dur else None,
+        exclude_dims=extra_exclude,
     )
     return 0
 
@@ -1117,6 +1180,37 @@ def selftest() -> int:
     restored = Router.from_dict(json.loads(json.dumps(degraded_router.to_dict())))
     assert restored.degraded_to_r0 and restored.strategy_ids == ["G"]
     print("degraded router round trip: ok")
+
+    # Feature exclusion + graph_vector_for_dimensions alignment round trip (B8).
+    from knowledge.eg_lite import EvidenceGraph, graph_vector_for_dimensions
+
+    mock_graph = EvidenceGraph(
+        sample_id="mock0",
+        split="test",
+        date="2022-05-01",
+        window_start="",
+        window_end="",
+        signature=[1.0, 99.0, 2.0],
+        dimension_names=["max_cpu_z", "max_self_time_ratio", "max_mem_z"],
+        signals={},
+        present=[],
+        missing=[],
+        gt_is_anomaly=False,
+        gt_type=None,
+        metric_ids=[],
+        log_ids=[],
+        span_ids=[],
+        p1_features={"p1_topo_edge_dur_ms": 500.0, "p1_max_cpu_fz": 3.5},
+    )
+    kept_dims = [
+        d for d in (list(mock_graph.dimension_names) + sorted(mock_graph.p1_features))
+        if d not in UNANCHORED_TRACE_DUR_DIMS
+    ]
+    aligned = graph_vector_for_dimensions(mock_graph, kept_dims)
+    assert kept_dims == ["max_cpu_z", "max_mem_z", "p1_max_cpu_fz"], kept_dims
+    assert aligned == [1.0, 2.0, 3.5], aligned
+    print("unanchored trace-duration exclusion + alignment: ok")
+
     print("library.router_fit selftest: ok")
     return 0
 

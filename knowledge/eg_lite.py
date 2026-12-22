@@ -736,9 +736,16 @@ def _render_digest_p1(
     known = set(graph.metric_ids) | set(graph.log_ids) | set(graph.span_ids)
     p1_ent = graph.p1_entities or {}
 
-    # 1. Entity-aligned positive-rise profile (prefer CPU/MEMORY/DISK/JVM with real citable ID)
+    # 1. Entity-aligned positive-rise profile (prefer CPU/MEMORY/DISK/JVM/CODE/PORT with real citable ID)
     ent_parts: List[str] = []
-    for label_key, tag in (("CPU", "cpu"), ("MEMORY", "mem"), ("DISK", "disk"), ("JVM", "jvm")):
+    for label_key, tag in (
+        ("CPU", "cpu"),
+        ("MEMORY", "mem"),
+        ("DISK", "disk"),
+        ("JVM", "jvm"),
+        ("CODE_ERROR", "code"),
+        ("PORT_MISCONFIG", "port"),
+    ):
         info = p1_ent.get(label_key) or {}
         entity = str(info.get("entity") or "")
         ev_id = str(info.get("evidence_id") or "")
@@ -1088,17 +1095,26 @@ def main() -> int:
     out_path = pathlib.Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    allowed_ids = (
+        {entry.sample_id for entry in manifest.entries}
+        if manifest is not None
+        else None
+    )
     digests_shown = 0
+    written = 0
     with out_path.open("w", encoding="utf-8") as handle:
         for record in records:
+            if allowed_ids is not None and sample_id_for(record) not in allowed_ids:
+                continue
             graph = build_eg(record, config, split=str(record.get("split") or "train"))
             handle.write(json.dumps(graph.to_dict(), ensure_ascii=False) + "\n")
+            written += 1
             if digests_shown < args.print_digest:
                 print(f"--- {graph.sample_id} gt={graph.gt_type} present={graph.present}")
                 print(render_digest(graph, config) or "(empty digest)")
                 digests_shown += 1
 
-    print(f"[eg] wrote {out_path} rows={len(records)} dims={len(sig_dimension_names(config.signals_enabled))}")
+    print(f"[eg] wrote {out_path} rows={written} dims={len(sig_dimension_names(config.signals_enabled))}")
     print(f"[eg] signals={list(config.signals_enabled)}")
     print(f"[eg] deviation_baseline={config.deviation_baseline}")
     return 0
