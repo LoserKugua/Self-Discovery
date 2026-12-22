@@ -1,6 +1,6 @@
 # 技术改进记录
 
-本文件记录各次方法/系统改进的**技术状态**。代码、docstring、`docs/method.md` 承载代码级细节；
+本文件记录各次方法/系统改进的**技术状态**。代码、docstring 与 `docs/verification_checklist.md` 承载代码级细节；
 本文件承载设计动机、公式、默认值、接口契约、验证证据与已知限制。
 
 ## 记录规范（写入前必须遵守）
@@ -276,7 +276,6 @@ posterior mean/LCB 在 `clusters[*]` 中。
 | `helper/prompt.py` | `COT_PATTERN_MINING_PROMPT_MULTI_CLUSTER_SELF_DISC` |
 | `scripts/checks/check_cluster_selection.py` | 纯 CPU 单元测试 |
 | `scripts/pipeline/aiops2022_4class_pipeline.sh` | `CLUSTER_SELECTION_MODE` / `CLUSTER_TOTAL_PATHS` / `CLUSTER_QUOTA_BETA` 透传 |
-| `docs/method.md` | Step 4/5 与常量表更新 |
 
 ### 6. 验证证据
 

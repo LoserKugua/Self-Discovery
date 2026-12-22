@@ -1,6 +1,6 @@
 # 系统设计
 
-本文给出代码与实验的整体设计：有哪些层、数据怎么流、两条训练流水线怎么共用证据层、哪些判定是预注册的。参数与命令见 [run.md](run.md)，数据格式见 [data.md](data.md)，self_disc 的方法细节见 [method.md](method.md)，库版的细节见 [library.md](library.md)。
+本文给出代码与实验的整体设计：有哪些层、数据怎么流、两条训练流水线怎么共用证据层、哪些判定是预注册的。参数与命令见 [run.md](run.md)，数据格式见 [data.md](data.md)，库版的细节见 [library.md](library.md)，逐条核验点见 [verification_checklist.md](verification_checklist.md)。
 
 ## 1. 问题与范围
 

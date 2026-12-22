@@ -12,7 +12,7 @@
 - [快速开始与索引](docs/README.md)
 - [环境与资源准备](docs/setup.md)
 - [运行流程](docs/run.md)
-- [方法原理与代码导览](docs/method.md)
+- [方法核验清单](docs/verification_checklist.md)
 - [库版 P0 lite](docs/library.md)
 - [数据层与文件格式](docs/data.md)
 - [运维、排错与收尾](docs/operations.md)

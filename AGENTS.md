@@ -39,7 +39,7 @@ dataset/ LLMs/ checkpoints/ results/ logs/   数据盘软链，git 不跟踪
 - 文档写在 `docs/`，入口 `docs/README.md`，设计总览在 `docs/design.md`。新增一篇要在入口表格加一行，写清内容和使用时机。
 - 根目录 `README.md` 只写环境准备、pipeline 与入口；`docs/` 下的设计、方法、实测报告都提交到 git。`docs/analysis/` 只保留实测报告，不放下一步计划或推导草稿。
 - `.gitignore` 忽略模型、数据、checkpoint、results、logs 与 per-run 产物；不要把大文件加回仓库。
-- 改代码同步改文档：阶段或参数变 → `docs/run.md`；数据路径或格式变 → `docs/data.md`；方法、默认常量、公式变 → `docs/method.md`；排错与收尾 → `docs/operations.md`。
+- 改代码同步改文档：阶段或参数变 → `docs/run.md`；数据路径或格式变 → `docs/data.md`；方法、默认常量、公式变 → `docs/verification_checklist.md`；排错与收尾 → `docs/operations.md`。
 - 方法改进写 `docs/improvements.md`，一个改进一个 `IMP-xxx` 条目，结构按该文件开头的记录规范。
 - 参数表的默认值必须与代码一致；文档里的命令要能在仓库根直接复制执行。
 - 不贴大段日志、JSON、模型输出。需要证据时给文件路径和生成命令。

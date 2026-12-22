@@ -533,7 +533,7 @@ bash scripts/pipeline/aiops2022_4class_pipeline.sh
 | `DISCOVERY_MAX_FAILED_RATIO` | `0.02` | `auto` 下失败样本占全数据集比例上限 |
 | `DISCOVERY_COT_MAX_WORDS` | `8` | CoT Path 每步词数；实体名长时设 `12` |
 
-调参影响和失败现象见 [method.md](method.md) 与 [operations.md](operations.md)。
+调参影响和失败现象见 [verification_checklist.md](verification_checklist.md) 与 [operations.md](operations.md)。
 
 ---
 

@@ -1,6 +1,6 @@
 # Meta-CoT 库（P0 lite）
 
-本文说明库版流水线的结构、参数和产物。运行命令见 [run.md](run.md)，数据布局见 [data.md](data.md)，方法推导见 [method.md](method.md)。
+本文说明库版流水线的结构、参数和产物。运行命令见 [run.md](run.md)，数据布局见 [data.md](data.md)，方法核验点见 [verification_checklist.md](verification_checklist.md)。
 
 P0 lite 的目标只有一个：在训练之前，用 `D_val` 上的四元组比较回答三个问题——库有没有信息增量（H1）、路由能不能学到（H2）、增益是否来自库而不是 digest（H3）。三个问题都在 `Gate A` 判定，`Gate A` 不过就不该花 20 小时做 SFT。
 
