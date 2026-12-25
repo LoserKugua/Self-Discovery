@@ -382,7 +382,9 @@ def build_p1_verify_line(
     gap_edge = str(net_info.get("callee_gap_edge") or "")
     rule_clause = ", ".join(fired[:3]) if fired else "none"
     router_clause = ""
-    if router_probs:
+    from knowledge.eg_lite import hide_router_info
+
+    if router_probs and not hide_router_info():
         ranked = sorted(
             ((str(k), float(v)) for k, v in router_probs.items()),
             key=lambda item: (-item[1], item[0]),
@@ -937,9 +939,16 @@ class RunContext:
         if p1_verify_enabled and rules_path.exists():
             p1_rules = list(RuleSet.load(rules_path).rules)
         digests: Dict[str, str] = {}
+        from knowledge.eg_lite import hide_router_info as _hide_router
+
         for sample_id, graph in graphs.items():
             router_probs = None
-            if p1_verify_enabled and p1_rules and eg_config.digest_version == "digest-p1":
+            if (
+                not _hide_router()
+                and p1_verify_enabled
+                and p1_rules
+                and eg_config.digest_version == "digest-p1"
+            ):
                 active_router = router
                 if crossfit:
                     fold = manifest.crossfit_fold_of(sample_id)
@@ -1036,6 +1045,9 @@ def generate_attempts(
     executor: Any = None,
 ) -> List[Attempt]:
     """One blind prompt per top-k entry, or ``n`` samples for the outer rollouts."""
+    from knowledge.eg_lite import hide_router_info as _hide_router
+
+    no_router = _hide_router()
     entries = context.entries(include_probe=include_probe)
     entries = limit_entries(entries, limit)
     planned: List[Tuple[Any, Any, str, str, str, Optional[str]]] = []
@@ -1044,13 +1056,21 @@ def generate_attempts(
         if record is None:
             continue
         route = context.route(entry)
-        if route.branch == "guard":
-            plans: List[Tuple[str, Optional[str]]] = [(None, None)]
+        if no_router:
+            plans: List[Tuple[Optional[str], Optional[str]]] = [(None, None)]
+            eff_select_mode = "self"
+            eff_guard = False
+        elif route.branch == "guard":
+            plans = [(None, None)]
+            eff_select_mode = "forced"
+            eff_guard = True
         else:
             plans = [
                 (strategy_id, route.fallback)
                 for strategy_id in rank_strategies(route, top_k)
             ]
+            eff_select_mode = "forced"
+            eff_guard = False
         for strategy_id, fallback_id in plans:
             prompt = render_target_prompt(
                 record,
@@ -1058,7 +1078,8 @@ def generate_attempts(
                 context.digests.get(entry.sample_id, ""),
                 strategy_id,
                 fallback_id,
-                guard_branch=route.branch == "guard",
+                guard_branch=eff_guard,
+                select_mode=eff_select_mode,
             )
             for _ in range(max(1, n_per_strategy)):
                 planned.append((entry, record, route, strategy_id, prompt, fallback_id))
@@ -1085,26 +1106,43 @@ def generate_attempts(
         )
         valid = False
         errors: List[str] = []
+        eff_strategy_id = strategy_id
         if parsed is None:
             errors = [f"unparseable output: {parse_error}"]
         else:
-            if strategy_id and parsed.select_primary and parsed.select_primary != strategy_id:
-                errors.append(
-                    f"forced strategy {strategy_id} but output selects "
-                    f"{parsed.select_primary}"
+            if no_router:
+                eff_strategy_id = parsed.select_primary or "G"
+                if not parsed.select_primary:
+                    parsed.select_primary = eff_strategy_id
+                    parsed.select_fallback = fallback_id or "G"
+                strategy = context.library.get(eff_strategy_id)
+                errors = validate_target(
+                    parsed,
+                    strategy,
+                    entry.label_has_anomaly,
+                    entry.anomaly_type,
+                    evidence_ids_for(record),
                 )
-            if strategy_id and not parsed.select_primary:
-                parsed.select_primary = strategy_id
-                parsed.select_fallback = fallback_id
-            strategy = context.library.get(strategy_id) if strategy_id else None
-            errors = validate_target(
-                parsed,
-                strategy,
-                entry.label_has_anomaly,
-                entry.anomaly_type,
-                evidence_ids_for(record),
-            )
+            else:
+                if strategy_id and parsed.select_primary and parsed.select_primary != strategy_id:
+                    errors.append(
+                        f"forced strategy {strategy_id} but output selects "
+                        f"{parsed.select_primary}"
+                    )
+                if strategy_id and not parsed.select_primary:
+                    parsed.select_primary = strategy_id
+                    parsed.select_fallback = fallback_id
+                strategy = context.library.get(strategy_id) if strategy_id else None
+                errors = validate_target(
+                    parsed,
+                    strategy,
+                    entry.label_has_anomaly,
+                    entry.anomaly_type,
+                    evidence_ids_for(record),
+                )
             valid = not errors
+        if no_router:
+            strategy_id = eff_strategy_id
         attempts.append(
             Attempt(
                 sample_id=entry.sample_id,
@@ -1557,8 +1595,41 @@ def select_targets(
         branch_key = (entry.anomaly_type or "NORMAL").upper() if entry.label_has_anomaly else "NORMAL"
         per_type.setdefault(branch_key, {"targets": 0, "rejected": 0, "total": 0})
         per_type[branch_key]["total"] += 1
-        route = context.route(entry)
+        from types import SimpleNamespace
+        from knowledge.eg_lite import hide_router_info as _hide_router
+
+        no_router = _hide_router()
         candidates = grouped.get(entry.sample_id, [])
+        if no_router:
+            _gt_smap = {
+                "NORMAL": "H_NORM",
+                "CPU": "H_CPU",
+                "MEMORY": "H_MEM",
+                "NETWORK": "H_NET",
+                "DISK": "H_DISK",
+                "JVM": "H_JVM",
+                "CODE_ERROR": "H_CODE",
+                "PORT_MISCONFIG": "H_PORT",
+            }
+            _gt_key = (
+                (entry.anomaly_type or "NORMAL").upper()
+                if entry.label_has_anomaly
+                else "NORMAL"
+            )
+            _gt_sid = _gt_smap.get(_gt_key, "G")
+            if context.library.get(_gt_sid) is None:
+                _gt_sid = "G"
+            route = SimpleNamespace(
+                branch="routed",
+                primary=(candidates[0].strategy_id if (candidates and candidates[0].ad_correct and candidates[0].valid) else _gt_sid),
+                fallback="G",
+                probabilities={},
+                p_primary=0.0,
+            )
+            for attempt in candidates:
+                attempt.branch = "routed"
+        else:
+            route = context.route(entry)
         for attempt in candidates:
             refresh_attempt(
                 attempt,
@@ -1578,12 +1649,17 @@ def select_targets(
             if attempt.pred_is_anomaly is True
             and normalize_type(attempt.pred_type) is None
         )
-        primary_attempts = [
-            attempt
-            for attempt in candidates
-            if attempt.strategy_id == route.primary
-            and attempt.branch == route.branch
-        ]
+        if no_router:
+            primary_attempts = [
+                attempt for attempt in candidates if attempt.ad_correct and attempt.valid
+            ] or list(candidates)
+        else:
+            primary_attempts = [
+                attempt
+                for attempt in candidates
+                if attempt.strategy_id == route.primary
+                and attempt.branch == route.branch
+            ]
         primary_attempt = primary_attempts[0] if primary_attempts else None
         primary_correct = bool(primary_attempt and primary_attempt.ad_correct)
         topk_correct = any(attempt.ad_correct for attempt in candidates)

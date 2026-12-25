@@ -42,7 +42,7 @@ if [ -z "${ATTN_IMPL:-}" ]; then
         echo "[lora] flash-attn not installed, using sdpa (same result, slightly slower)"
     fi
 fi
-NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-3}"
+NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-2}"
 PER_DEVICE_BS="${PER_DEVICE_BS:-4}"
 GRAD_ACCUM="${GRAD_ACCUM:-2}"
 MAX_LENGTH="${MAX_LENGTH:-32768}"
@@ -125,7 +125,7 @@ swift sft \
     --gradient_accumulation_steps "${GRAD_ACCUM}" \
     --output_dir "checkpoints/Qwen3.5-9B-swift/${SFT_NAME}" \
     --add_version false \
-    --save_steps 125 \
+    --save_steps "${SAVE_STEPS:-100}" \
     --save_total_limit 3 \
     --logging_steps 5 \
     --max_length "${MAX_LENGTH}" \

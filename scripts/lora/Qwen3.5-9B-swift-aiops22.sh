@@ -112,8 +112,8 @@ if [ -z "${ATTN_IMPL:-}" ]; then
         echo "[lora] flash-attn not installed, using sdpa (same result, slightly slower)"
     fi
 fi
-NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-3}"
-SAVE_STEPS="${SAVE_STEPS:-125}"
+NUM_TRAIN_EPOCHS="${NUM_TRAIN_EPOCHS:-2}"
+SAVE_STEPS="${SAVE_STEPS:-100}"
 PER_DEVICE_BS="${PER_DEVICE_BS:-4}"
 GRAD_ACCUM="${GRAD_ACCUM:-2}"
 MAX_LENGTH="${MAX_LENGTH:-32768}"

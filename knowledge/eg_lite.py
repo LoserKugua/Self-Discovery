@@ -823,6 +823,18 @@ def render_digest_block(
     return "\n\n".join(blocks)
 
 
+def hide_router_info() -> bool:
+    """Return True when LIB_HIDE_ROUTER_INFO requests stripping router posteriors from prompts."""
+    import os
+
+    return str(os.environ.get("LIB_HIDE_ROUTER_INFO", "")).strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
 def render_digest_with_p1(
     graph: EvidenceGraph,
     config: EgConfig,
@@ -834,7 +846,8 @@ def render_digest_with_p1(
     if p1_rules and getattr(config, "digest_version", "") == "digest-p1":
         from library.knowledge_rules import render_execution_card
 
-        card = render_execution_card(graph, p1_rules, router_probs=router_probs)
+        eff_probs = None if hide_router_info() else router_probs
+        card = render_execution_card(graph, p1_rules, router_probs=eff_probs)
         if card:
             return f"{body}\n\n{card}" if body else card
     return body

@@ -1,6 +1,6 @@
 # Self-Discovery 文档
 
-Self-Discovery 用同一个 LLM 从遥测证据中采样推理链，从成功轨迹里挖出可复用的推理路径，再用路径重写 LoRA SFT 的训练目标。当前主数据集是 aiops2022 4 分类（CPU / MEMORY / NETWORK / DISK + NORMAL），`train_pool` 1800、`D_test` 972。
+Self-Discovery 用 LLM 从 metrics / logs / traces 中完成微服务异常检测与根因类型归因，并通过**结构化 P1 证据与轻量混合分诊路由（`65% HGB + 35% LogReg`）+ 可溯源多步假设推理（LoRA SFT）**形成神经-符号协同流水线。已完成 `aiops2022`（4 类）、`aiops2021`（5 类）、`aiops2025`（7 类）与 `nezha`（3 类）四数据集端到端闭环验证。
 
 代码有两条流水线，共用证据层与评测层：
 
@@ -31,6 +31,8 @@ Self-Discovery 用同一个 LLM 从遥测证据中采样推理链，从成功轨
 | [analysis/dataset_audit_and_b8_fix.md](analysis/dataset_audit_and_b8_fix.md) | B8 特征选择性漂移修复（`--drop-unanchored-trace-dur`）、B9 `Tomcat_*` 物理归因、`aiops2025` 7 分类诊断与四数据集去日期审计 | 查跨数据集审计结论、B8 优化与 `LIB_STRIP_DATES=1` 用法 |
 | [analysis/lib_p2_aiops2025_transfer.md](analysis/lib_p2_aiops2025_transfer.md) | `aiops2025` 7 分类跨数据集迁移实测（去日期 + `p2_hybrid_clean` 同超参全链路 S0–S7 与混淆矩阵分析） | 查 `aiops2025` 7 分类终测结果与复现命令 |
 | [analysis/lib_p2_nezha_transfer.md](analysis/lib_p2_nezha_transfer.md) | `nezha` 3 分类跨数据集迁移实测（去日期 + `p2_hybrid_clean` 同超参全链路 S0–S7 与跨系统泛化分析） | 查 `nezha` 3 分类终测结果与复现命令 |
+| [analysis/sft_overfitting_analysis.md](analysis/sft_overfitting_analysis.md) | SFT 过拟合诊断：中间 checkpoint（`125/250`）`D_val`/`D_test` 轨迹与四数据集训练曲线 | 查 epoch 收敛甜点与 `epoch=2` 依据 |
+| [analysis/ablation_no_router_guard.md](analysis/ablation_no_router_guard.md) | 无路由信息注入消融（`LIB_HIDE_ROUTER_INFO=1`）：组 A（无 guard）vs 组 B1/B2（有 guard，含零测试先验 `α=0`） | 查路由器导航与 `normal_guard` 独立收益证据 |
 | [../handoff/](../handoff/) | 交接包：精选结果、逐样本 preds、运行日志、复现说明 | 交接 / 换机器 |
 | [improvements.md](improvements.md) | IMP-xxx 技术改进记录（设计动机、默认值、验证证据） | 改方法前查先例 |
 
