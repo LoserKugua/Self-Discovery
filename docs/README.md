@@ -34,6 +34,7 @@ Self-Discovery 用 LLM 从 metrics / logs / traces 中完成微服务异常检�
 | [analysis/lib_p2_nezha_transfer.md](analysis/lib_p2_nezha_transfer.md) | `nezha` 3 分类跨数据集迁移实测（去日期 + `p2_hybrid_clean` 同超参全链路 S0–S7 与跨系统泛化分析） | 查 `nezha` 3 分类终测结果与复现命令 |
 | [analysis/sft_overfitting_analysis.md](analysis/sft_overfitting_analysis.md) | SFT 过拟合诊断：中间 checkpoint（`125/250`）`D_val`/`D_test` 轨迹与四数据集训练曲线 | 查 epoch 收敛甜点与 `epoch=2` 依据 |
 | [analysis/ablation_no_router_guard.md](analysis/ablation_no_router_guard.md) | 无路由信息注入消融（`LIB_HIDE_ROUTER_INFO=1`）：组 A（无 guard）vs 组 B1/B2（有 guard，含零测试先验 `α=0`） | 查路由器导航与 `normal_guard` 独立收益证据 |
+| [analysis/emb_knn_strategy_selection.md](analysis/emb_knn_strategy_selection.md) | 冻结 `Qwen3-Embedding-8B` 非参数 kNN 选策略（`Top-2+NORM`，固定库序无分数）在 `aiops2022`/`aiops2021` 的全链路实测与归因拆解 | 查无训练路由器下 LLM 候选内纠错率与跨日召回瓶颈 |
 | [../handoff/](../handoff/) | 交接包：精选结果、逐样本 preds、运行日志、复现说明 | 交接 / 换机器 |
 | [improvements.md](improvements.md) | IMP-xxx 技术改进记录（设计动机、默认值、验证证据） | 改方法前查先例 |
 

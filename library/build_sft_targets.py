@@ -772,6 +772,7 @@ def render_target_prompt(
     guard_branch: bool = False,
     select_mode: str = "forced",
     dataset: Optional[str] = None,
+    candidate_ids: Optional[Sequence[str]] = None,
 ) -> str:
     """Render one library prompt; ``select_mode`` decides whether the entry is forced.
 
@@ -799,9 +800,13 @@ def render_target_prompt(
             resolved_dataset = "aiops2021"
         else:
             resolved_dataset = "aiops2022"
-    library_block, _ = library.render_budgeted()
     if guard_branch:
         library_block = LIB_EMPTY_LIBRARY
+    elif candidate_ids:
+        # Library.render(only=...) preserves fixed library.strategies order (no order leakage).
+        library_block = library.render(only=list(candidate_ids))
+    else:
+        library_block, _ = library.render_budgeted()
     _, prompt = render_deploy_prompt(
         record,
         library,
@@ -842,6 +847,7 @@ def _build_sft_input(
         strategy_id,
         fallback_id,
         select_mode=input_mode,
+        candidate_ids=context.emb_candidates(entry.sample_id),
     )
 
 
@@ -884,6 +890,24 @@ class RunContext:
     fold_routers: Dict[int, Any] = field(default_factory=dict)
     p1_rules: List[Any] = field(default_factory=list)
     p1_verify_enabled: bool = False
+    emb_routes: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    emb_routes_path: str = ""
+
+    def emb_candidates(self, sample_id: str) -> Optional[List[str]]:
+        if not self.emb_routes:
+            return None
+        info = self.emb_routes.get(sample_id)
+        if not info:
+            raise KeyError(f"sample_id {sample_id!r} missing from --emb-routes ({self.emb_routes_path})")
+        cands = [str(s) for s in (info.get("top2_plus_norm") or []) if s]
+        return cands or None
+
+    def emb_top1(self, sample_id: str) -> Optional[str]:
+        if not self.emb_routes:
+            return None
+        info = self.emb_routes.get(sample_id) or {}
+        top1 = str(info.get("top1") or "").strip()
+        return top1 or None
 
     @classmethod
     def load(
@@ -892,6 +916,7 @@ class RunContext:
         profile: Any,
         library_path: Optional[pathlib.Path] = None,
         crossfit: bool = False,
+        emb_routes_path: Optional[pathlib.Path] = None,
     ) -> "RunContext":
         from knowledge.eg_lite import (
             eg_config_from_profile,
@@ -961,6 +986,14 @@ class RunContext:
             digests[sample_id] = render_digest_with_p1(
                 graph, eg_config, p1_rules, router_probs=router_probs
             )
+        emb_routes: Dict[str, Dict[str, Any]] = {}
+        emb_routes_str = ""
+        if emb_routes_path is not None:
+            if not emb_routes_path.exists():
+                raise SystemExit(f"[sft] missing --emb-routes file: {emb_routes_path}")
+            emb_routes = json.loads(emb_routes_path.read_text(encoding="utf-8"))
+            emb_routes_str = str(emb_routes_path)
+            print(f"[sft] loaded --emb-routes {emb_routes_path} ({len(emb_routes)} rows)")
         return cls(
             run_dir=run_dir,
             profile=profile,
@@ -975,6 +1008,8 @@ class RunContext:
             fold_routers=fold_routers,
             p1_rules=p1_rules,
             p1_verify_enabled=p1_verify_enabled,
+            emb_routes=emb_routes,
+            emb_routes_path=emb_routes_str,
         )
 
     def entries(self, include_probe: bool = False) -> List[Any]:
@@ -1080,6 +1115,7 @@ def generate_attempts(
                 fallback_id,
                 guard_branch=eff_guard,
                 select_mode=eff_select_mode,
+                candidate_ids=context.emb_candidates(entry.sample_id),
             )
             for _ in range(max(1, n_per_strategy)):
                 planned.append((entry, record, route, strategy_id, prompt, fallback_id))
@@ -1107,14 +1143,24 @@ def generate_attempts(
         valid = False
         errors: List[str] = []
         eff_strategy_id = strategy_id
+        cand_ids = context.emb_candidates(entry.sample_id)
         if parsed is None:
             errors = [f"unparseable output: {parse_error}"]
         else:
             if no_router:
-                eff_strategy_id = parsed.select_primary or "G"
+                eff_strategy_id = parsed.select_primary or (cand_ids[0] if cand_ids else "G")
                 if not parsed.select_primary:
                     parsed.select_primary = eff_strategy_id
-                    parsed.select_fallback = fallback_id or "G"
+                    if cand_ids:
+                        parsed.select_fallback = next(
+                            (s for s in cand_ids if s != eff_strategy_id), eff_strategy_id
+                        )
+                    else:
+                        parsed.select_fallback = fallback_id or "G"
+                elif cand_ids and not parsed.select_fallback:
+                    parsed.select_fallback = next(
+                        (s for s in cand_ids if s != eff_strategy_id), eff_strategy_id
+                    )
                 strategy = context.library.get(eff_strategy_id)
                 errors = validate_target(
                     parsed,
@@ -1123,6 +1169,10 @@ def generate_attempts(
                     entry.anomaly_type,
                     evidence_ids_for(record),
                 )
+                if cand_ids and eff_strategy_id not in cand_ids:
+                    errors.append(
+                        f"selected strategy {eff_strategy_id!r} outside emb candidates {cand_ids}"
+                    )
             else:
                 if strategy_id and parsed.select_primary and parsed.select_primary != strategy_id:
                     errors.append(
@@ -1369,6 +1419,7 @@ def generate_gt_target(
         fallback_id,
         label_block=label_block_for(record),
         guard_branch=guard_branch,
+        candidate_ids=context.emb_candidates(entry.sample_id),
     )
     output = executor.generate([prompt])[0]
     try:
@@ -1570,6 +1621,8 @@ def select_targets(
         "fallback_rationalized": 0,
         "branch_guard_anomaly_dropped": 0,
         "h_norm_guard_anomaly_dropped": 0,
+        "emb_cand_miss_total": 0,
+        "emb_cand_miss_gt_rationalized": 0,
         "rejected": 0,
     }
     per_type: Dict[str, Dict[str, int]] = {
@@ -1599,6 +1652,8 @@ def select_targets(
         from knowledge.eg_lite import hide_router_info as _hide_router
 
         no_router = _hide_router()
+        cand_ids = context.emb_candidates(entry.sample_id)
+        is_emb_miss = False
         candidates = grouped.get(entry.sample_id, [])
         if no_router:
             _gt_smap = {
@@ -1619,10 +1674,38 @@ def select_targets(
             _gt_sid = _gt_smap.get(_gt_key, "G")
             if context.library.get(_gt_sid) is None:
                 _gt_sid = "G"
+            if cand_ids:
+                blind_ok_cand = next(
+                    (
+                        a
+                        for a in candidates
+                        if a.ad_correct and a.valid and a.strategy_id in cand_ids
+                    ),
+                    None,
+                )
+                if blind_ok_cand is not None:
+                    _prim = str(blind_ok_cand.strategy_id)
+                elif _gt_sid in cand_ids:
+                    _prim = _gt_sid
+                else:
+                    # Do NOT inject GT strategy into prompt on embedding miss: keep
+                    # training distribution faithful and let step 6 falsify/switch.
+                    is_emb_miss = True
+                    counters["emb_cand_miss_total"] += 1
+                    emb_t1 = context.emb_top1(entry.sample_id)
+                    _prim = emb_t1 if (emb_t1 and emb_t1 in cand_ids) else cand_ids[0]
+                _fb = next((s for s in cand_ids if s != _prim), _prim)
+            else:
+                _prim = (
+                    candidates[0].strategy_id
+                    if (candidates and candidates[0].ad_correct and candidates[0].valid)
+                    else _gt_sid
+                )
+                _fb = "G"
             route = SimpleNamespace(
                 branch="routed",
-                primary=(candidates[0].strategy_id if (candidates and candidates[0].ad_correct and candidates[0].valid) else _gt_sid),
-                fallback="G",
+                primary=_prim,
+                fallback=_fb,
                 probabilities={},
                 p_primary=0.0,
             )
@@ -1638,6 +1721,11 @@ def select_targets(
                 entry.label_has_anomaly,
                 entry.anomaly_type,
             )
+            if cand_ids and attempt.strategy_id not in cand_ids:
+                attempt.errors.append(
+                    f"selected strategy {attempt.strategy_id!r} outside emb candidates {cand_ids}"
+                )
+                attempt.valid = False
         counters["blind_invalid_attempts"] += sum(
             1 for attempt in candidates if not attempt.valid
         )
@@ -1874,6 +1962,8 @@ def select_targets(
             continue
         rows.append(target)
         source_counts["gt_rationalization"] += 1
+        if is_emb_miss:
+            counters["emb_cand_miss_gt_rationalized"] += 1
         branch_counts[route.branch] = branch_counts.get(route.branch, 0) + 1
         per_type[branch_key]["targets"] += 1
         decisions.append(
@@ -2084,6 +2174,9 @@ def _build_stats(
         "p1_verify_enabled": bool(context.p1_verify_enabled and context.p1_rules),
         "faithfulness_violations": faithfulness_violations,
         "h_norm_guard_anomaly_dropped": counters.get("h_norm_guard_anomaly_dropped", 0),
+        "emb_routes_path": context.emb_routes_path,
+        "emb_cand_miss_total": counters.get("emb_cand_miss_total", 0),
+        "emb_cand_miss_gt_rationalized": counters.get("emb_cand_miss_gt_rationalized", 0),
         "branch_counts": dict(branch_counts),
         "blind_pass_rate_at_1": round(
             sum(1 for decision in decisions if decision.primary_correct) / eligible, 4
@@ -2291,11 +2384,13 @@ def run_blind(args: argparse.Namespace) -> int:
     profile = load_profile(args.profile)
     if getattr(args, "model_path", None):
         profile.params["dataset_llm_path"] = args.model_path
+    emb_routes_path = pathlib.Path(args.emb_routes) if getattr(args, "emb_routes", None) else None
     context = RunContext.load(
         run_dir,
         profile,
         pathlib.Path(args.library) if args.library else None,
         crossfit=bool(getattr(args, "crossfit", False)),
+        emb_routes_path=emb_routes_path,
     )
     top_k = int(args.top_k or profile.get("sft_data.top_k_blind") or 2)
     entries = limit_entries(context.entries(include_probe=args.include_probe), args.limit)
@@ -2346,11 +2441,13 @@ def run_rollouts(args: argparse.Namespace) -> int:
     profile = load_profile(args.profile)
     if getattr(args, "model_path", None):
         profile.params["dataset_llm_path"] = args.model_path
+    emb_routes_path = pathlib.Path(args.emb_routes) if getattr(args, "emb_routes", None) else None
     context = RunContext.load(
         run_dir,
         profile,
         pathlib.Path(args.library) if args.library else None,
         crossfit=bool(getattr(args, "crossfit", False)),
+        emb_routes_path=emb_routes_path,
     )
     top_k = int(args.top_k or profile.get("sft_data.top_k_blind") or 2)
     n = int(profile.get("outer.rollout_n") or 2)
@@ -2397,11 +2494,13 @@ def run_targets(args: argparse.Namespace) -> int:
     profile = load_profile(args.profile)
     if getattr(args, "model_path", None):
         profile.params["dataset_llm_path"] = args.model_path
+    emb_routes_path = pathlib.Path(args.emb_routes) if getattr(args, "emb_routes", None) else None
     context = RunContext.load(
         run_dir,
         profile,
         pathlib.Path(args.library) if args.library else None,
         crossfit=bool(getattr(args, "crossfit", False)),
+        emb_routes_path=emb_routes_path,
     )
     blind_path = run_dir / "blind_rollouts.jsonl"
     if not blind_path.exists():
@@ -2787,6 +2886,11 @@ def main() -> int:
         type=float,
         default=0.0,
         help="drop GT-anomalous S4 targets when calibrated H_NORM p_primary >= thr and no P1 rule fires",
+    )
+    parser.add_argument(
+        "--emb-routes",
+        default=None,
+        help="JSON mapping sample_id -> {top1, top2_plus_norm} from library.emb_selector",
     )
     parser.add_argument("--allow-below-floor", action="store_true")
     args = parser.parse_args()

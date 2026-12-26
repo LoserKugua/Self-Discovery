@@ -286,10 +286,11 @@
 - [ ] `python -m library.coverage_runner --stage cover|null-cover|ablation|digest-ab --run-dir … [--split probe|val] [--library …] [--limit]`
 - [ ] `python -m library.router_fit --run-dir … [--profile] [--library] [--route-target coverage_ad|hypothesis] [--crossfit] [--include-p1] [--no-guard] [--prior-calibration] [--prior-alpha] [--multivariate-guard] [--hgb-weight] [--temporal-normal-folds] [--drop-unanchored-trace-dur] [--exclude-dims] [--no-tau-scan]`
 - [ ] `python -m library.gate_a --run-dir … [--library] [--require-null-control]`；`python -m library.gate_cascade --run-dir … --profile …`
-- [ ] `python -m library.build_sft_targets --stage blind|targets|rollouts|all --run-dir … [--model-path] [--max-tokens] [--top-k] [--input-mode self|forced] [--offline-cache] [--include-probe] [--crossfit] [--fallback-policy] [--h-norm-guard-p] [--allow-below-floor] [--limit] [--dry-run]`
+- [ ] `python -m library.emb_selector --datasets <ds>:<run_dir> ... [--model-path LLMs/Qwen3-Embedding-8B] [--out-dir results/lib/emb_phase0] [--export-test-routes] [--method E4-kNN-Raw-k5-bal] [--knn-ks 5 11 21] [--force-encode]`
+- [ ] `python -m library.build_sft_targets --stage blind|targets|rollouts|all --run-dir … [--model-path] [--max-tokens] [--top-k] [--input-mode self|forced] [--offline-cache] [--include-probe] [--crossfit] [--fallback-policy] [--h-norm-guard-p] [--emb-routes …] [--allow-below-floor] [--limit] [--dry-run]`
 - [ ] `python scripts/checks/lib_validation.py --stage all|v1|v2|v3|v4|v5|v6 --run-dir …`
 - [ ] `python -m library.baseline_1440 --stage data|eval [--with-digest] [--split val|test] [--model …]`
-- [ ] `python -m library.eval_final --split probe|val|test --mode forced|self|both [--model …] [--build-only] [--prompt-variant baseline|system|top2|top4] [--class-prob] [--seed] [--seeds] [--apply-guard-from …] [--router …] [--allow-no-gate] [--baseline-1440-preds] [--baseline-digest-preds]`
+- [ ] `python -m library.eval_final --split probe|val|test --mode forced|self|both [--model …] [--build-only] [--prompt-variant baseline|system|top2|top4] [--class-prob] [--seed] [--seeds] [--apply-guard-from …] [--router …] [--emb-routes …] [--allow-no-gate] [--baseline-1440-preds] [--baseline-digest-preds]`
 - [ ] `python -m library.calibrate --probe … --target <name>:<path> …`；`python -m library.stage1 --stage fit|apply`；`python -m library.eval_variants --stage two-call|summarize --split … --model …`
 - [ ] `python -m library.explore --stage explore|add --run-dir …`（两个进程）
 - [ ] `python -m library.evolve --stage audit|propose|evaluate|select|run [--rollouts] [--model-path] [--p2] [--prior-calibration] [--offline-cache] [--max-candidates] [--eval-command] [--allow-merge-llm] [--allow-failed-gate]`

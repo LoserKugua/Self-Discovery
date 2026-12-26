@@ -156,6 +156,7 @@ def build_rows(
     limit: int = 0,
     variant: str = "baseline",
     selections: Optional[Mapping[str, Tuple[str, Optional[str]]]] = None,
+    emb_routes_path: Optional[pathlib.Path] = None,
 ) -> Tuple[List[EvalRow], Dict[str, Any]]:
     """Render the deployment prompt for every row of ``split``.
 
@@ -184,6 +185,12 @@ def build_rows(
 
     manifest = SplitManifest.load(run_dir / "split_manifest.json")
     dataset = str(getattr(manifest, "dataset", None) or "aiops2022")
+    emb_routes: Dict[str, Dict[str, Any]] = {}
+    if emb_routes_path is not None:
+        if not emb_routes_path.exists():
+            raise SystemExit(f"[eval] missing --emb-routes file: {emb_routes_path}")
+        emb_routes = json.loads(emb_routes_path.read_text(encoding="utf-8"))
+        print(f"[eval] loaded --emb-routes {emb_routes_path} ({len(emb_routes)} rows)")
     library = Library.load(library_path or _latest_library(run_dir))
     router_path = run_dir / "final_router.json"
     if not router_path.exists():
@@ -221,6 +228,7 @@ def build_rows(
     branch_counts: Dict[str, int] = {"guard": 0, "abstain": 0, "routed": 0}
     truncated = {"top_k_applied": 0, "top_k_fallback_full": 0}
     selection_counts = {"override": 0, "router": 0}
+    emb_cand_counts: List[int] = []
     for entry in entries:
         record = records.get(entry.sample_id)
         graph = graphs.get(entry.sample_id)
@@ -249,14 +257,32 @@ def build_rows(
             select_mode = "forced"
         else:
             select_mode = "self"
-        library_block, _ = library.render_budgeted()
-        if top_k:
-            ids = _top_k_ids(route, top_k)
-            if ids:
-                library_block = library.render(only=ids)
-                truncated["top_k_applied"] += 1
-            else:
-                truncated["top_k_fallback_full"] += 1
+        if emb_routes:
+            info = emb_routes.get(entry.sample_id)
+            if not info:
+                raise SystemExit(
+                    f"[eval] sample_id {entry.sample_id!r} missing from --emb-routes {emb_routes_path}"
+                )
+            cand_ids = [str(s) for s in (info.get("top2_plus_norm") or []) if s]
+            if not cand_ids:
+                raise SystemExit(
+                    f"[eval] empty top2_plus_norm for {entry.sample_id!r} in {emb_routes_path}"
+                )
+            # Fixed library order (Library.render preserves library.strategies order); zero scores.
+            library_block = library.render(only=cand_ids)
+            emb_cand_counts.append(len(cand_ids))
+            primary = str(info.get("top1") or cand_ids[0])
+            fallback = next((s for s in cand_ids if s != primary), primary)
+            truncated["top_k_applied"] += 1
+        else:
+            library_block, _ = library.render_budgeted()
+            if top_k:
+                ids = _top_k_ids(route, top_k)
+                if ids:
+                    library_block = library.render(only=ids)
+                    truncated["top_k_applied"] += 1
+                else:
+                    truncated["top_k_fallback_full"] += 1
         system, prompt = render_deploy_prompt(
             record,
             library,
@@ -315,6 +341,10 @@ def build_rows(
             else 0,
             1,
         ),
+        "emb_routes_path": str(emb_routes_path) if emb_routes_path else "",
+        "emb_avg_cand_k": round(sum(emb_cand_counts) / max(len(emb_cand_counts), 1), 3)
+        if emb_cand_counts
+        else 0.0,
     }
     return rows, stats
 
@@ -653,6 +683,7 @@ def run_split(
     selections: Optional[Mapping[str, Tuple[str, Optional[str]]]] = None,
     artifact_suffix: Optional[str] = None,
     seeds: Optional[Sequence[int]] = None,
+    emb_routes_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
     from library.split import SplitManifest
 
@@ -665,6 +696,7 @@ def run_split(
         limit=limit,
         variant=variant,
         selections=selections,
+        emb_routes_path=emb_routes_path,
     )
     dataset = write_rows(run_dir, rows, stats)
     if build_only or dry_run:
@@ -767,6 +799,7 @@ def eval_val(
     variant: str = "baseline",
     class_prob: bool = False,
     seeds: Optional[Sequence[int]] = None,
+    emb_routes_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
     from library.strategy import Library
 
@@ -792,6 +825,7 @@ def eval_val(
             variant=variant,
             class_prob=class_prob,
             seeds=seeds,
+            emb_routes_path=emb_routes_path,
         )
     if split == "val" and variant == "baseline":
         _update_run_meta(
@@ -821,6 +855,7 @@ def eval_test(
     class_prob: bool = False,
     seeds: Optional[Sequence[int]] = None,
     allow_no_gate: bool = False,
+    emb_routes_path: Optional[pathlib.Path] = None,
 ) -> Dict[str, Any]:
     """The single final test evaluation. Refuses without FINAL_TEST=1."""
     from library.enforce import MAX_TEST_EVAL_CALLS, TestEvalGuard, final_test_flag
@@ -864,6 +899,7 @@ def eval_test(
         limit=limit,
         class_prob=class_prob,
         seeds=seeds,
+        emb_routes_path=emb_routes_path,
     )
     if isinstance(payload, dict) and payload.get("primary"):
         # Count only a completed test evaluation. A killed/partial run is recorded
@@ -1247,6 +1283,11 @@ def main() -> int:
     parser.add_argument("--baseline-1440-preds", default=None)
     parser.add_argument("--baseline-digest-preds", default=None)
     parser.add_argument(
+        "--emb-routes",
+        default=None,
+        help="JSON mapping sample_id -> {top1, top2_plus_norm} from library.emb_selector",
+    )
+    parser.add_argument(
         "--allow-no-gate",
         action="store_true",
         help="allow cross-dataset test eval without a local Gate A verdict (FINAL_TEST=1 still required)",
@@ -1285,6 +1326,7 @@ def main() -> int:
     elif args.seed is not None:
         seeds = [int(args.seed)]
     prefix = args.exp_prefix or f"lib_{run_dir.name}"
+    emb_routes_path = pathlib.Path(args.emb_routes) if args.emb_routes else None
     if args.build_only:
         modes = ("forced", "self") if args.mode == "both" else (args.mode,)
         for mode in modes:
@@ -1295,6 +1337,7 @@ def main() -> int:
                 mode,
                 limit=args.limit,
                 variant=args.prompt_variant,
+                emb_routes_path=emb_routes_path,
             )
             write_rows(run_dir, rows, stats)
         return 0
@@ -1309,6 +1352,7 @@ def main() -> int:
             class_prob=args.class_prob,
             seeds=seeds,
             allow_no_gate=bool(args.allow_no_gate),
+            emb_routes_path=emb_routes_path,
         )
     else:
         modes = ("forced", "self") if args.mode == "both" else (args.mode,)
@@ -1325,6 +1369,7 @@ def main() -> int:
             variant=args.prompt_variant,
             class_prob=args.class_prob,
             seeds=seeds,
+            emb_routes_path=emb_routes_path,
         )
     print(json.dumps(payload, ensure_ascii=False, indent=2)[:2000])
     return 0
