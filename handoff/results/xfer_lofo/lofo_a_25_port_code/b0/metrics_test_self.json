@@ -1,0 +1,89 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 104,
+  "fp": 1,
+  "fn": 21,
+  "tn": 856,
+  "ad_f1": 0.904348,
+  "ad_acc": 0.977597,
+  "ati_acc": 0.52,
+  "ati_macro_f1": 0.470774,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 89,
+  "seen_ati_acc": 0.730337,
+  "seen_ati_macro_f1": 0.659083,
+  "unseen_n": 36,
+  "unseen_ad_recall": 0.833333,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.833333,
+  "unseen_to_normal_fn_rate": 0.166667,
+  "per_type": {
+    "CPU": {
+      "precision": 0.46153846153846156,
+      "recall": 0.3333333333333333,
+      "f1": 0.3870967741935484,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.6071428571428571,
+      "recall": 0.9444444444444444,
+      "f1": 0.7391304347826088,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.5161290322580645,
+      "recall": 0.8888888888888888,
+      "f1": 0.6530612244897959,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 0.5714285714285714,
+      "recall": 0.47058823529411764,
+      "f1": 0.5161290322580646,
+      "support": 17.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "lofoa",
+  "system": "b0",
+  "router": "results/lib/lofo_a_25_port_code/router.json",
+  "router_dims": 70,
+  "router_dims_in_target": 70,
+  "router_dims_missing_in_target": []
+}

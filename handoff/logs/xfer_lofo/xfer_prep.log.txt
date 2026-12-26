@@ -1,0 +1,177 @@
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/xfer_targets/aiops2022 --profile 2gpu --init-mode p1_hypothesis --dataset aiops2022 --include-types CPU,MEMORY,NETWORK,DISK --out library_full.json
+[lib] init-mode=p1_hypothesis: 5 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK), no mining
+[lib] added 5 p1_hypothesis entries
+[lib] wrote results/lib/xfer_targets/aiops2022/library_full.json hash=db3fcb7a entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_DISK']
+[lib] rendered 627 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_DISK [M] verify DISK I/O surge and falsify competing types
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/xfer_targets/aiops2021 --profile 2gpu --init-mode p1_hypothesis --dataset aiops2021 --include-types CPU,MEMORY,NETWORK,DISK,JVM --out library_full.json
+[lib] init-mode=p1_hypothesis: 6 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK, H_JVM), no mining
+[lib] added 6 p1_hypothesis entries
+[lib] wrote results/lib/xfer_targets/aiops2021/library_full.json hash=1296a555 entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_DISK', 'H_JVM']
+[lib] rendered 738 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_DISK [M] verify DISK I/O surge and falsify competing types
+[lib]   H_JVM [M] verify JVM heap/GC/CPU pressure and falsify OS faults
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/xfer_targets/aiops2025 --profile 2gpu --init-mode p1_hypothesis --dataset aiops2025 --include-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --out library_full.json
+[lib] init-mode=p1_hypothesis: 8 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK, H_JVM, H_CODE, H_PORT), no mining
+[lib] added 8 p1_hypothesis entries
+[lib] wrote results/lib/xfer_targets/aiops2025/library_full.json hash=e65a23ce entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_DISK', 'H_JVM', 'H_CODE', 'H_PORT']
+[lib] rendered 978 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_DISK [M] verify DISK I/O surge and falsify competing types
+[lib]   H_JVM [M] verify JVM heap/GC/CPU pressure and falsify OS faults
+[lib]   H_CODE [L] verify application code error and falsify port/network
+[lib]   H_PORT [T] verify target port misconfig and falsify network/code
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/xfer_targets/nezha --profile 2gpu --init-mode p1_hypothesis --dataset nezha --include-types CPU,NETWORK,CODE_ERROR --out library_full.json
+[lib] init-mode=p1_hypothesis: 4 declared plans (H_NORM, H_CPU, H_NET, H_CODE), no mining
+[lib] added 4 p1_hypothesis entries
+[lib] wrote results/lib/xfer_targets/nezha/library_full.json hash=f1df8465 entries=['G', 'H_NORM', 'H_CPU', 'H_NET', 'H_CODE']
+[lib] rendered 523 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_CODE [L] verify application code error and falsify port/network
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/xfer_src_aiops2025 --profile 2gpu --init-mode p1_hypothesis --dataset aiops2025 --include-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --out library_it0.json
+[lib] init-mode=p1_hypothesis: 8 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK, H_JVM, H_CODE, H_PORT), no mining
+[lib] added 8 p1_hypothesis entries
+[lib] wrote results/lib/xfer_src_aiops2025/library_it0.json hash=e65a23ce entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_DISK', 'H_JVM', 'H_CODE', 'H_PORT']
+[lib] rendered 978 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_DISK [M] verify DISK I/O surge and falsify competing types
+[lib]   H_JVM [M] verify JVM heap/GC/CPU pressure and falsify OS faults
+[lib]   H_CODE [L] verify application code error and falsify port/network
+[lib]   H_PORT [T] verify target port misconfig and falsify network/code
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/xfer_src_nezha --profile 2gpu --init-mode p1_hypothesis --dataset nezha --include-types CPU,NETWORK,CODE_ERROR --out library_it0.json
+[lib] init-mode=p1_hypothesis: 4 declared plans (H_NORM, H_CPU, H_NET, H_CODE), no mining
+[lib] added 4 p1_hypothesis entries
+[lib] wrote results/lib/xfer_src_nezha/library_it0.json hash=f1df8465 entries=['G', 'H_NORM', 'H_CPU', 'H_NET', 'H_CODE']
+[lib] rendered 523 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_CODE [L] verify application code error and falsify port/network
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/xfer_src_aiops2022 --profile 2gpu --init-mode p1_hypothesis --dataset aiops2022 --include-types CPU,MEMORY,NETWORK,DISK --out library_it0.json
+[lib] init-mode=p1_hypothesis: 5 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK), no mining
+[lib] added 5 p1_hypothesis entries
+[lib] wrote results/lib/xfer_src_aiops2022/library_it0.json hash=db3fcb7a entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_DISK']
+[lib] rendered 627 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_DISK [M] verify DISK I/O surge and falsify competing types
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/lofo_a_25_port_code --profile 2gpu --init-mode p1_hypothesis --dataset aiops2025 --include-types CPU,MEMORY,NETWORK,DISK,JVM --out library_it0.json
+[lib] init-mode=p1_hypothesis: 8 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK, H_JVM, H_CODE, H_PORT), no mining
+[lib] added 6 p1_hypothesis entries
+[lib] wrote results/lib/lofo_a_25_port_code/library_it0.json hash=1296a555 entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_DISK', 'H_JVM']
+[lib] rendered 738 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_DISK [M] verify DISK I/O surge and falsify competing types
+[lib]   H_JVM [M] verify JVM heap/GC/CPU pressure and falsify OS faults
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/lofo_b_25_jvm_disk --profile 2gpu --init-mode p1_hypothesis --dataset aiops2025 --include-types CPU,MEMORY,NETWORK,CODE_ERROR,PORT_MISCONFIG --out library_it0.json
+[lib] init-mode=p1_hypothesis: 8 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK, H_JVM, H_CODE, H_PORT), no mining
+[lib] added 6 p1_hypothesis entries
+[lib] wrote results/lib/lofo_b_25_jvm_disk/library_it0.json hash=92723c8c entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_CODE', 'H_PORT']
+[lib] rendered 759 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_CODE [L] verify application code error and falsify port/network
+[lib]   H_PORT [T] verify target port misconfig and falsify network/code
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_initial_library --run-dir results/lib/lofo_c_21_jvm --profile 2gpu --init-mode p1_hypothesis --dataset aiops2021 --include-types CPU,MEMORY,NETWORK,DISK --out library_it0.json
+[lib] init-mode=p1_hypothesis: 6 declared plans (H_NORM, H_CPU, H_MEM, H_NET, H_DISK, H_JVM), no mining
+[lib] added 5 p1_hypothesis entries
+[lib] wrote results/lib/lofo_c_21_jvm/library_it0.json hash=db3fcb7a entries=['G', 'H_NORM', 'H_CPU', 'H_MEM', 'H_NET', 'H_DISK']
+[lib] rendered 627 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] confirm normal with cross-family checks
+[lib]   H_CPU [M] verify CPU entity and falsify competing types
+[lib]   H_MEM [M] verify MEMORY entity and falsify competing types
+[lib]   H_NET [T] verify NETWORK topology gap and falsify resources
+[lib]   H_DISK [M] verify DISK I/O surge and falsify competing types
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2022 --manifest results/lib/xfer_targets/aiops2022/split_manifest.json --library results/lib/xfer_targets/aiops2022/library_single.json --allowed-types CPU,MEMORY,NETWORK,DISK --seen-types CPU,MEMORY,NETWORK,DISK --unseen-types  --src-model base --system b1 --out-dir results/lib/xfer_base_to_22/b1 --profile 2gpu --exp xfer_base_to_22_b1 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_22/b1/eval_data/aiops2022_lib_test_self.jsonl (972 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2022 --manifest results/lib/xfer_targets/aiops2022/split_manifest.json --library results/lib/xfer_targets/aiops2022/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK --seen-types CPU,MEMORY,NETWORK,DISK --unseen-types  --src-model base --system b2 --out-dir results/lib/xfer_base_to_22/b2 --profile 2gpu --exp xfer_base_to_22_b2 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_22/b2/eval_data/aiops2022_lib_test_self.jsonl (972 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2021 --manifest results/lib/xfer_targets/aiops2021/split_manifest.json --library results/lib/xfer_targets/aiops2021/library_single.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --seen-types CPU,MEMORY,NETWORK,DISK,JVM --unseen-types  --src-model base --system b1 --out-dir results/lib/xfer_base_to_21/b1 --profile 2gpu --exp xfer_base_to_21_b1 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_21/b1/eval_data/aiops2021_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2021 --manifest results/lib/xfer_targets/aiops2021/split_manifest.json --library results/lib/xfer_targets/aiops2021/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --seen-types CPU,MEMORY,NETWORK,DISK,JVM --unseen-types  --src-model base --system b2 --out-dir results/lib/xfer_base_to_21/b2 --profile 2gpu --exp xfer_base_to_21_b2 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_21/b2/eval_data/aiops2021_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/xfer_targets/aiops2025/library_single.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --seen-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --unseen-types  --src-model base --system b1 --out-dir results/lib/xfer_base_to_25/b1 --profile 2gpu --exp xfer_base_to_25_b1 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_25/b1/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/xfer_targets/aiops2025/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --seen-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --unseen-types  --src-model base --system b2 --out-dir results/lib/xfer_base_to_25/b2 --profile 2gpu --exp xfer_base_to_25_b2 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_25/b2/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset nezha --manifest results/lib/xfer_targets/nezha/split_manifest.json --library results/lib/xfer_targets/nezha/library_single.json --allowed-types CPU,NETWORK,CODE_ERROR --seen-types CPU,NETWORK,CODE_ERROR --unseen-types  --src-model base --system b1 --out-dir results/lib/xfer_base_to_nezha/b1 --profile 2gpu --exp xfer_base_to_nezha_b1 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_nezha/b1/eval_data/nezha_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset nezha --manifest results/lib/xfer_targets/nezha/split_manifest.json --library results/lib/xfer_targets/nezha/library_full.json --allowed-types CPU,NETWORK,CODE_ERROR --seen-types CPU,NETWORK,CODE_ERROR --unseen-types  --src-model base --system b2 --out-dir results/lib/xfer_base_to_nezha/b2 --profile 2gpu --exp xfer_base_to_nezha_b2 --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/xfer_base_to_nezha/b2/eval_data/nezha_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/xfer_targets/aiops2025/library_single.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --seen-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --unseen-types  --src-model base --system b1 --out-dir results/lib/lofo_base_aiops2025/b1 --profile 2gpu --exp lofo_base_aiops2025_b1 --norm-stats results/lib/lofo_a_25_port_code/metric_norm_stats.json --build-only --model L
+[xfer] wrote results/lib/lofo_base_aiops2025/b1/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/xfer_targets/aiops2025/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --seen-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --unseen-types  --src-model base --system b2 --out-dir results/lib/lofo_base_aiops2025/b2 --profile 2gpu --exp lofo_base_aiops2025_b2 --norm-stats results/lib/lofo_a_25_port_code/metric_norm_stats.json --build-only --model LLM
+[xfer] wrote results/lib/lofo_base_aiops2025/b2/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2021 --manifest results/lib/xfer_targets/aiops2021/split_manifest.json --library results/lib/xfer_targets/aiops2021/library_single.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --seen-types CPU,MEMORY,NETWORK,DISK,JVM --unseen-types  --src-model base --system b1 --out-dir results/lib/lofo_base_aiops2021/b1 --profile 2gpu --exp lofo_base_aiops2021_b1 --norm-stats results/lib/lofo_c_21_jvm/metric_norm_stats.json --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/lofo_base_aiops2021/b1/eval_data/aiops2021_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2021 --manifest results/lib/xfer_targets/aiops2021/split_manifest.json --library results/lib/xfer_targets/aiops2021/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --seen-types CPU,MEMORY,NETWORK,DISK,JVM --unseen-types  --src-model base --system b2 --out-dir results/lib/lofo_base_aiops2021/b2 --profile 2gpu --exp lofo_base_aiops2021_b2 --norm-stats results/lib/lofo_c_21_jvm/metric_norm_stats.json --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/lofo_base_aiops2021/b2/eval_data/aiops2021_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/lofo_a_25_port_code/library_it0.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --seen-types CPU,MEMORY,NETWORK,DISK,JVM --unseen-types CODE_ERROR,PORT_MISCONFIG --src-model lofoa --system nocard_ep1 --out-dir results/lib/lofo_a_25_port_code/nocard_ep1 --profile 2gpu --exp lofo_a_25_port_code_nocard_ep1 --norm-stats results/lib/lofo_a_25_port_code/metric_norm_stats.json --build-only --model LLMs/Qwen
+[xfer] wrote results/lib/lofo_a_25_port_code/nocard_ep1/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/xfer_targets/aiops2025/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --seen-types CPU,MEMORY,NETWORK,DISK,JVM --unseen-types CODE_ERROR,PORT_MISCONFIG --src-model lofoa --system withcard_ep1 --out-dir results/lib/lofo_a_25_port_code/withcard_ep1 --profile 2gpu --exp lofo_a_25_port_code_withcard_ep1 --norm-stats results/lib/lofo_a_25_port_code/metric_norm_stats
+[xfer] wrote results/lib/lofo_a_25_port_code/withcard_ep1/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/lofo_b_25_jvm_disk/library_it0.json --allowed-types CPU,MEMORY,NETWORK,CODE_ERROR,PORT_MISCONFIG --seen-types CPU,MEMORY,NETWORK,CODE_ERROR,PORT_MISCONFIG --unseen-types DISK,JVM --src-model lofob --system nocard_ep1 --out-dir results/lib/lofo_b_25_jvm_disk/nocard_ep1 --profile 2gpu --exp lofo_b_25_jvm_disk_nocard_ep1 --norm-stats results/lib/lofo_a_25_port_code/metric_norm_stats.json --build-only --m
+[xfer] wrote results/lib/lofo_b_25_jvm_disk/nocard_ep1/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2025 --manifest results/lib/xfer_targets/aiops2025/split_manifest.json --library results/lib/xfer_targets/aiops2025/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --seen-types CPU,MEMORY,NETWORK,CODE_ERROR,PORT_MISCONFIG --unseen-types DISK,JVM --src-model lofob --system withcard_ep1 --out-dir results/lib/lofo_b_25_jvm_disk/withcard_ep1 --profile 2gpu --exp lofo_b_25_jvm_disk_withcard_ep1 --norm-stats results/lib/lofo_a_25_port_code/metric_norm_stats.j
+[xfer] wrote results/lib/lofo_b_25_jvm_disk/withcard_ep1/eval_data/aiops2025_lib_test_self.jsonl (982 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2021 --manifest results/lib/xfer_targets/aiops2021/split_manifest.json --library results/lib/lofo_c_21_jvm/library_it0.json --allowed-types CPU,MEMORY,NETWORK,DISK --seen-types CPU,MEMORY,NETWORK,DISK --unseen-types JVM --src-model lofoc --system nocard_ep1 --out-dir results/lib/lofo_c_21_jvm/nocard_ep1 --profile 2gpu --exp lofo_c_21_jvm_nocard_ep1 --norm-stats results/lib/lofo_c_21_jvm/metric_norm_stats.json --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/lofo_c_21_jvm/nocard_ep1/eval_data/aiops2021_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.eval_transfer --dataset aiops2021 --manifest results/lib/xfer_targets/aiops2021/split_manifest.json --library results/lib/xfer_targets/aiops2021/library_full.json --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --seen-types CPU,MEMORY,NETWORK,DISK --unseen-types JVM --src-model lofoc --system withcard_ep1 --out-dir results/lib/lofo_c_21_jvm/withcard_ep1 --profile 2gpu --exp lofo_c_21_jvm_withcard_ep1 --norm-stats results/lib/lofo_c_21_jvm/metric_norm_stats.json --build-only --model LLMs/Qwen3.5-9B
+[xfer] wrote results/lib/lofo_c_21_jvm/withcard_ep1/eval_data/aiops2021_lib_test_self.jsonl (1000 rows); prompt checks passed
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_aiops2025 --profile 2gpu --library results/lib/xfer_src_aiops2025/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --shuffle-library --stage blind --dry-run
+[sft] dry run: 1500 samples -> 3000 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_aiops2025/single --profile 2gpu --library results/lib/xfer_src_aiops2025/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --stage blind --dry-run
+[sft] dry run: 1500 samples -> 3000 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_nezha --profile 2gpu --library results/lib/xfer_src_nezha/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,NETWORK,CODE_ERROR --shuffle-library --stage blind --dry-run
+[sft] dry run: 1600 samples -> 3200 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_nezha/single --profile 2gpu --library results/lib/xfer_src_nezha/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,NETWORK,CODE_ERROR --stage blind --dry-run
+[sft] dry run: 1600 samples -> 3200 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_aiops2022 --profile 2gpu --library results/lib/xfer_src_aiops2022/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK --shuffle-library --stage blind --dry-run
+[sft] dry run: 1440 samples -> 2880 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_aiops2022/single --profile 2gpu --library results/lib/xfer_src_aiops2022/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK --stage blind --dry-run
+[sft] dry run: 1440 samples -> 2880 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_a_25_port_code --profile 2gpu --library results/lib/lofo_a_25_port_code/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --exclude-types PORT_MISCONFIG,CODE_ERROR --shuffle-library --stage blind --dry-run
+[sft] dry run: 1300 samples -> 2600 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_a_25_port_code/single --profile 2gpu --library results/lib/lofo_a_25_port_code/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --exclude-types PORT_MISCONFIG,CODE_ERROR --stage blind --dry-run
+[sft] dry run: 1300 samples -> 2600 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_b_25_jvm_disk --profile 2gpu --library results/lib/lofo_b_25_jvm_disk/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,CODE_ERROR,PORT_MISCONFIG --exclude-types JVM,DISK --shuffle-library --stage blind --dry-run
+[sft] dry run: 1300 samples -> 2600 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_b_25_jvm_disk/single --profile 2gpu --library results/lib/lofo_b_25_jvm_disk/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,CODE_ERROR,PORT_MISCONFIG --exclude-types JVM,DISK --stage blind --dry-run
+[sft] dry run: 1300 samples -> 2600 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_c_21_jvm --profile 2gpu --library results/lib/lofo_c_21_jvm/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK --exclude-types JVM --shuffle-library --stage blind --dry-run
+[sft] dry run: 1440 samples -> 2880 blind prompts
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_c_21_jvm/single --profile 2gpu --library results/lib/lofo_c_21_jvm/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK --exclude-types JVM --stage blind --dry-run
+[sft] dry run: 1440 samples -> 2880 blind prompts

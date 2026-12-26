@@ -1,0 +1,104 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 143,
+  "fp": 857,
+  "fn": 0,
+  "tn": 0,
+  "ad_f1": 0.250219,
+  "ad_acc": 0.143,
+  "ati_acc": 0.258741,
+  "ati_macro_f1": 0.214436,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [],
+  "seen_n": 143,
+  "seen_ati_acc": 0.258741,
+  "seen_ati_macro_f1": 0.214436,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.13513513513513514,
+      "recall": 0.1724137931034483,
+      "f1": 0.15151515151515152,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.75,
+      "recall": 0.10344827586206896,
+      "f1": 0.18181818181818182,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.2537313432835821,
+      "recall": 0.6071428571428571,
+      "f1": 0.3578947368421053,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.34285714285714286,
+      "recall": 0.42857142857142855,
+      "f1": 0.38095238095238093,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "base",
+  "system": "b2",
+  "model": "LLMs/Qwen3.5-9B",
+  "library": "results/lib/xfer_targets/aiops2021/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM"
+  ],
+  "library_hash": "1296a55520bdbf852b653299ec4b911302e42b31",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "off",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_DISK": 591,
+    "H_JVM": 258,
+    "H_CPU": 137,
+    "H_NET": 13,
+    "G": 1
+  },
+  "exp": "xfer_base_to_21_b2"
+}

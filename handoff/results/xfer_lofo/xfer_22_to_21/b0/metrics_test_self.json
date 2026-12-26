@@ -1,0 +1,85 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 120,
+  "fp": 703,
+  "fn": 23,
+  "tn": 154,
+  "ad_f1": 0.248447,
+  "ad_acc": 0.274,
+  "ati_acc": 0.258741,
+  "ati_macro_f1": 0.200794,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM"
+  ],
+  "seen_n": 115,
+  "seen_ati_acc": 0.321739,
+  "seen_ati_macro_f1": 0.250992,
+  "unseen_n": 28,
+  "unseen_ad_recall": 0.964286,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.964286,
+  "unseen_to_normal_fn_rate": 0.035714,
+  "per_type": {
+    "CPU": {
+      "precision": 0.18518518518518517,
+      "recall": 0.1724137931034483,
+      "f1": 0.17857142857142858,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.6153846153846154,
+      "recall": 0.27586206896551724,
+      "f1": 0.380952380952381,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.3,
+      "recall": 0.8571428571428571,
+      "f1": 0.4444444444444444,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "src22",
+  "system": "b0",
+  "router": "results/lib/xfer_src_aiops2022/router.json",
+  "router_dims": 43,
+  "router_dims_in_target": 34,
+  "router_dims_missing_in_target": [
+    "p1_cpu_on_lat_path_fz",
+    "p1_cpu_on_lat_path_rel",
+    "p1_mem_on_lat_path_fz",
+    "p1_mem_usage_fz",
+    "p1_net_edge_lat_fz",
+    "p1_net_edge_lat_rel",
+    "p1_net_err_rel",
+    "p1_net_retrans_fz",
+    "p1_total_err_spans"
+  ]
+}

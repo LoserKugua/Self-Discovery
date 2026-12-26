@@ -1,0 +1,40 @@
+### Candidate Analysis Strategies
+Each strategy is a typed reasoning path. Pick one by its id before instantiating it.
+- G (global meta-cot (incumbent))
+  applies when: always applicable; the incumbent chain
+  1. [X] Check traces
+  2. [X] Check logs
+  3. [X] Check metrics
+  4. [X] Conclude
+- H_NORM (falsify all anomaly classes on pod metrics and logs)
+  applies when: CPU, EdgeLatency gap, SuccessRate, and logs stay normal
+  1. [M] Check CpuUsageRate peak and window jump stay low
+  2. [MT] Check EdgeLatency source-destination gap stays near zero
+  3. [ML] Check SuccessRate stays 100% without error logs
+  4. [T] Verify span durations stay within normal baseline
+  5. [LTM] Reconcile quiet signals against P1 rule card
+  6. [LTM] Conclude NORMAL when no fault family triggers
+- H_CPU (verify pod CPU surge and falsify network/code)
+  applies when: pod CpuUsageRate peak or within-window jump elevated
+  1. [M] Read pod CpuUsageRate peak and window jump
+  2. [MT] Confirm EdgeLatency source-destination gap stays small
+  3. [TM] Check trace latency aligns with CPU pod
+  4. [ML] Verify SuccessRate stays 100% without code errors
+  5. [LTM] Reconcile CPU entity evidence with P1 card
+  6. [LTM] Conclude CPU, else switch to stronger family
+- H_NET (verify NETWORK edge delay and falsify CPU/code)
+  applies when: EdgeLatency source-destination gap or callee gap elevated
+  1. [MT] Read EdgeLatency source_50 minus destination_50 gap
+  2. [T] Check span duration and cross-pod callee gap
+  3. [M] Verify pod CpuUsageRate stays near normal baseline
+  4. [ML] Rule out SuccessRate drop and error logs
+  5. [LTM] Reconcile edge delay evidence with P1 card
+  6. [LTM] Conclude NETWORK, else switch to stronger family
+- H_CODE (verify application CODE_ERROR and falsify CPU/network)
+  applies when: SuccessRate drop, error/warn logs, or abnormal return
+  1. [L] Scan logs for error/warn severity and failures
+  2. [MT] Check frontend SuccessRate drop inside window
+  3. [T] Check short-circuited or failed spans in traces
+  4. [M] Rule out pod CPU surge and EdgeLatency gap
+  5. [LTM] Reconcile code error evidence with P1 card
+  6. [LTM] Conclude CODE_ERROR, else switch to stronger family

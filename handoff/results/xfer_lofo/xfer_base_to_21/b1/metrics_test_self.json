@@ -1,0 +1,94 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 129,
+  "fp": 574,
+  "fn": 14,
+  "tn": 283,
+  "ad_f1": 0.304965,
+  "ad_acc": 0.412,
+  "ati_acc": 0.34965,
+  "ati_macro_f1": 0.328324,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [],
+  "seen_n": 143,
+  "seen_ati_acc": 0.34965,
+  "seen_ati_macro_f1": 0.328324,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.2727272727272727,
+      "recall": 0.3103448275862069,
+      "f1": 0.2903225806451613,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 1.0,
+      "recall": 0.1724137931034483,
+      "f1": 0.29411764705882354,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 1.0,
+      "recall": 0.06896551724137931,
+      "f1": 0.12903225806451613,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.3382352941176471,
+      "recall": 0.8214285714285714,
+      "f1": 0.47916666666666674,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.5238095238095238,
+      "recall": 0.39285714285714285,
+      "f1": 0.4489795918367347,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "base",
+  "system": "b1",
+  "model": "LLMs/Qwen3.5-9B",
+  "library": "results/lib/xfer_targets/aiops2021/library_single.json",
+  "library_ids": [
+    "G"
+  ],
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "off",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "G": 1000
+  },
+  "exp": "xfer_base_to_21_b1"
+}

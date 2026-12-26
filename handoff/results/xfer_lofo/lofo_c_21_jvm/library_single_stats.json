@@ -1,0 +1,25 @@
+{
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "short_hash": "d84a86db",
+  "init_mode": "p1_hypothesis",
+  "strategies": [
+    "G"
+  ],
+  "groups": [],
+  "mining": [],
+  "warnings": [],
+  "budget": {
+    "budget": 1500,
+    "dropped": [],
+    "tokenizer": "chars/4",
+    "tokens": 72
+  },
+  "rendered_tokens": 72,
+  "global_entry_steps": [
+    "Check traces",
+    "Check logs",
+    "Check metrics",
+    "Conclude"
+  ],
+  "deviation_note": "L0.3 never truncates: the caps are reported, and L0.4 applies the exclusive-coverage / loo_quad order once the matrix exists"
+}

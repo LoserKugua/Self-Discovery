@@ -1,0 +1,2 @@
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_b_25_jvm_disk --profile 2gpu --library results/lib/lofo_b_25_jvm_disk/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,CODE_ERROR,PORT_MISCONFIG --exclude-types JVM,DISK --shuffle-library --stage all
+[sft] wrote results/lib/lofo_b_25_jvm_disk/blind_rollouts.jsonl: 1300 attempts, 175 valid

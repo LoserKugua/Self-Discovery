@@ -1,0 +1,6 @@
+[eval] wrote results/lib/nezha_p2_hybrid/eval_data/nezha_lib_val_self_2cecb274.jsonl (400 rows)
+[eval] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m evaluation.evaluate_qwen_models --dataset results/lib/nezha_p2_hybrid/eval_data/nezha_lib_val_self_2cecb274.jsonl --model checkpoints/Qwen3.5-9B-swift/nezha_ad_ati_lib_2gpu_p2_hybrid/checkpoint-291-merged --thinking-mode on --exp lib_nezha_p2_hybrid_val_self --temperature 0.0 --top-p 1.0 --max-tokens 16000 --max-model-len 65536 --batch-size 64 --seed 20261207
+[eval] val/self: ad_f1=97.96pp ad_acc=99.43pp ati_acc=95.50pp ati_macro_f1=97.35pp precision=1.000 fp=0 illegal_type=0 a_none=0
+[eval] wrote results/lib/nezha_p2_hybrid/eval_data/nezha_lib_test_self_2cecb274.jsonl (1000 rows)
+[eval] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m evaluation.evaluate_qwen_models --dataset results/lib/nezha_p2_hybrid/eval_data/nezha_lib_test_self_2cecb274.jsonl --model checkpoints/Qwen3.5-9B-swift/nezha_ad_ati_lib_2gpu_p2_hybrid/checkpoint-291-merged --thinking-mode on --exp lib_nezha_p2_hybrid_test_self --temperature 0.0 --top-p 1.0 --max-tokens 16000 --max-model-len 65536 --batch-size 64 --seed 20261207
+[eval] test/self: ad_f1=87.31pp ad_acc=96.60pp ati_acc=81.82pp ati_macro_f1=88.13pp precision=0.936 fp=8 illegal_type=0 a_none=0

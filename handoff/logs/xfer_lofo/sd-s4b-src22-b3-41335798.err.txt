@@ -1,0 +1,14 @@
+Generating:   0%|          | 0/62 [00:00<?, ?it/s]2026-12-26 20:43:38.751 | ERROR    | utils.llm_utils:worker_vllm:234 - [worker 0,1] EngineCore encountered an issue. See stack trace (above) for the root cause.
+Traceback (most recent call last):
+vllm.v1.engine.exceptions.EngineDeadError: EngineCore encountered an issue. See stack trace (above) for the root cause.
+Traceback (most recent call last):
+Traceback (most recent call last):
+RuntimeError: [LLMClient] worker process(es) [27487] died during generation (model=LLMs/Qwen3.5-9B). Scroll up for the worker traceback: the usual causes are KV-cache OOM (max_model_len too large), an unsupported attention backend, or a flash-attn/CUDA mismatch.
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x155553d7305d in /usr/local/lib/python3.12/dist-packages/torch/lib/libc10.so)
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x155553d7305d in /usr/local/lib/python3.12/dist-packages/torch/lib/libc10.so)
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x155553d7305d in /usr/local/lib/python3.12/dist-packages/torch/lib/libc10.so)
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x155553d7305d in /usr/local/lib/python3.12/dist-packages/torch/lib/libc10.so)
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x155553d7305d in /usr/local/lib/python3.12/dist-packages/torch/lib/libc10.so)
+frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x155553d7305d in /usr/local/lib/python3.12/dist-packages/torch/lib/libc10.so)
+Traceback (most recent call last):
+subprocess.CalledProcessError: Command '['/scratch3/<user>/envs/self_discovery/mindlog/bin/python', '-m', 'library.build_sft_targets', '--run-dir', 'results/lib/xfer_src_aiops2022/single', '--profile', '2gpu', '--library', 'results/lib/xfer_src_aiops2022/single/library_it0.json', '--crossfit', '--model-path', 'LLMs/Qwen3.5-9B', '--allow-below-floor', '--allowed-types', 'CPU,MEMORY,NETWORK,DISK', '--stage', 'targets']' returned non-zero exit status 1.

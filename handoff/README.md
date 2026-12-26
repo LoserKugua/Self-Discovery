@@ -46,6 +46,16 @@ python -m library.calibrate --probe "$RUN/preds/preds_probe_self.jsonl" \
 python -m library.eval_variants --stage summarize --run-dir "$RUN"
 ```
 
+## 跨数据集迁移与 LOFO
+
+`results/xfer_lofo/` 按运行目录存放指标、逐样本预测（只有样本号和标签）、划分清单、策略库、路由器、训练 loss 曲线和 Slurm 脚本。`logs/xfer_lofo/` 是作业日志，只保留进度、指标和报错行。
+
+本仓库是公开的。带遥测原文或模型输出的文件不入库：证据、rollouts、SFT 训练文本、评测中间集、生成结果和 LoRA 权重。重新导出：
+
+```bash
+python3 bq_workspace/export_results.py
+```
+
 ## 日志
 
 | 日志 | 内容 |

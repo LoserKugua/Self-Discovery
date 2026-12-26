@@ -1,0 +1,86 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 143,
+  "fp": 723,
+  "fn": 0,
+  "tn": 134,
+  "ad_f1": 0.283449,
+  "ad_acc": 0.277,
+  "ati_acc": 0.573427,
+  "ati_macro_f1": 0.480244,
+  "seen_types": [
+    "CPU",
+    "NETWORK"
+  ],
+  "unseen_types": [
+    "CODE_ERROR"
+  ],
+  "seen_n": 96,
+  "seen_ati_acc": 0.854167,
+  "seen_ati_macro_f1": 0.720367,
+  "unseen_n": 47,
+  "unseen_ad_recall": 1.0,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 1.0,
+  "unseen_to_normal_fn_rate": 0.0,
+  "per_type": {
+    "CPU": {
+      "precision": 0.44036697247706424,
+      "recall": 1.0,
+      "f1": 0.6114649681528662,
+      "support": 48.0
+    },
+    "NETWORK": {
+      "precision": 1.0,
+      "recall": 0.7083333333333334,
+      "f1": 0.8292682926829268,
+      "support": 48.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 47.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "nezha",
+  "src_model": "src22",
+  "system": "b0",
+  "router": "results/lib/xfer_src_aiops2022/router.json",
+  "router_dims": 43,
+  "router_dims_in_target": 19,
+  "router_dims_missing_in_target": [
+    "p1_cpu_on_lat_path_fz",
+    "p1_cpu_on_lat_path_rel",
+    "p1_cpu_over_disk",
+    "p1_cpu_over_mem",
+    "p1_cpu_pure_fz",
+    "p1_disk_over_cpu",
+    "p1_disk_over_mem",
+    "p1_disk_pos_fz",
+    "p1_disk_pos_rel",
+    "p1_disk_pure_fz",
+    "p1_disk_sub_hits",
+    "p1_mem_on_lat_path_fz",
+    "p1_mem_over_cpu",
+    "p1_mem_over_disk",
+    "p1_mem_pos_fz",
+    "p1_mem_pos_rel",
+    "p1_mem_pure_fz",
+    "p1_mem_usage_fz",
+    "p1_net_edge_lat_fz",
+    "p1_net_edge_lat_rel",
+    "p1_net_err_fz",
+    "p1_net_err_rel",
+    "p1_net_retrans_fz",
+    "p1_total_err_spans"
+  ]
+}

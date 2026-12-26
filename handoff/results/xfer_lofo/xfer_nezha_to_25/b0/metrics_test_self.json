@@ -1,0 +1,103 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 5,
+  "fp": 0,
+  "fn": 120,
+  "tn": 857,
+  "ad_f1": 0.076923,
+  "ad_acc": 0.8778,
+  "ati_acc": 0.024,
+  "ati_macro_f1": 0.037267,
+  "seen_types": [
+    "CPU",
+    "NETWORK",
+    "CODE_ERROR"
+  ],
+  "unseen_types": [
+    "MEMORY",
+    "DISK",
+    "JVM",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 54,
+  "seen_ati_acc": 0.055556,
+  "seen_ati_macro_f1": 0.086957,
+  "unseen_n": 71,
+  "unseen_ad_recall": 0.014085,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.014085,
+  "unseen_to_normal_fn_rate": 0.985915,
+  "per_type": {
+    "CPU": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.6,
+      "recall": 0.16666666666666666,
+      "f1": 0.2608695652173913,
+      "support": 18.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 17.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "srcnz",
+  "system": "b0",
+  "router": "results/lib/xfer_src_nezha/router.json",
+  "router_dims": 42,
+  "router_dims_in_target": 29,
+  "router_dims_missing_in_target": [
+    "p1_code_sr_deficit",
+    "p1_code_sr_drop",
+    "p1_code_sr_present",
+    "p1_code_sr_tail_drop",
+    "p1_cpu_over_edge",
+    "p1_cpu_rate_jump",
+    "p1_cpu_rate_max",
+    "p1_log_err_on_path",
+    "p1_net_cli_srv_gap",
+    "p1_net_edge_gap",
+    "p1_net_edge_gap_jump",
+    "p1_net_edge_src_jump",
+    "p1_net_edge_src_max"
+  ]
+}

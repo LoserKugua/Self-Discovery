@@ -1,0 +1,78 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 128,
+  "fp": 474,
+  "fn": 15,
+  "tn": 383,
+  "ad_f1": 0.343624,
+  "ad_acc": 0.511,
+  "ati_acc": 0.538462,
+  "ati_macro_f1": 0.533185,
+  "seen_types": [
+    "CPU",
+    "NETWORK",
+    "CODE_ERROR"
+  ],
+  "unseen_types": [],
+  "seen_n": 143,
+  "seen_ati_acc": 0.538462,
+  "seen_ati_macro_f1": 0.533185,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.5060240963855421,
+      "recall": 0.875,
+      "f1": 0.6412213740458014,
+      "support": 48.0
+    },
+    "NETWORK": {
+      "precision": 0.8333333333333334,
+      "recall": 0.20833333333333334,
+      "f1": 0.33333333333333337,
+      "support": 48.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.7575757575757576,
+      "recall": 0.5319148936170213,
+      "f1": 0.625,
+      "support": 47.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "nezha",
+  "src_model": "base",
+  "system": "b1",
+  "model": "LLMs/Qwen3.5-9B",
+  "library": "results/lib/xfer_targets/nezha/library_single.json",
+  "library_ids": [
+    "G"
+  ],
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "allowed_types": [
+    "CPU",
+    "NETWORK",
+    "CODE_ERROR"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "off",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "G": 1000
+  },
+  "exp": "xfer_base_to_nezha_b1"
+}

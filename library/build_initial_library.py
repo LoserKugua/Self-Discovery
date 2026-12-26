@@ -301,6 +301,46 @@ P1_HYPOTHESIS_PLANS_NEZHA: Tuple[Dict[str, Any], ...] = (
 INIT_MODES = ("hypothesis", "p1_hypothesis", "mined")
 
 
+# Generic cards are used without the P1 rule card, so they must not point at it.
+NO_CARD_WORDING = (
+    (" with cross-family P1 verification", " with cross-family checks"),
+    ("no P1 discriminative rule fired and all four resource families",
+     "no signal stands out and all resource families"),
+    ("Verify whether any P1 rule fired", "Verify whether any signal stands out"),
+    (" with P1 rule card", " with signal summary"),
+    (" with P1 card", " with signal summary"),
+)
+
+
+def _without_card_wording(text: str) -> str:
+    for old, new in NO_CARD_WORDING:
+        text = text.replace(old, new)
+    return text
+
+
+def generic_plans_for(types: Sequence[str]) -> Tuple[Dict[str, Any], ...]:
+    """Dataset-neutral cards for ``types`` plus the NORMAL exclusion card.
+
+    Cross-dataset and held-out runs use one card wording keyed by ``target_type``
+    (the AIOps2025 superset), so a card added at test time reads like the trained ones.
+    """
+    wanted = {str(item).strip().upper() for item in types}
+    known = {str(plan["target_type"]) for plan in P1_HYPOTHESIS_PLANS_AIOPS2025}
+    if wanted - known:
+        raise SystemExit(f"[lib] no generic strategy card for {sorted(wanted - known)}")
+    wanted.add("NORMAL")
+    return tuple(
+        dict(
+            plan,
+            name=_without_card_wording(plan["name"]),
+            applicability=_without_card_wording(plan["applicability"]),
+            steps=tuple((m, _without_card_wording(t)) for m, t in plan["steps"]),
+        )
+        for plan in P1_HYPOTHESIS_PLANS_AIOPS2025
+        if plan["target_type"] in wanted
+    )
+
+
 def build_hypothesis_library(
     max_steps: int,
     max_words: int,
@@ -512,6 +552,9 @@ def build(
     limit_groups: int = 0,
     init_mode: str = "hypothesis",
     dataset: str = "aiops2022",
+    include_types: Optional[Sequence[str]] = None,
+    global_only: bool = False,
+    out_name: str = "library_it0.json",
 ) -> Dict[str, Any]:
     """Write ``library_it0.json`` from either the hypothesis plans or mined groups.
 
@@ -614,6 +657,10 @@ def build(
                 plans = P1_HYPOTHESIS_PLANS
         else:
             plans = HYPOTHESIS_PLANS
+        if include_types is not None:
+            plans = generic_plans_for(include_types)
+        if global_only:
+            plans = ()
         for strategy in build_hypothesis_library(max_steps, max_words, plans=plans):
             strategies.append(strategy)
             mining_records.append(
@@ -754,7 +801,9 @@ def build(
     for warning in warnings:
         print(f"[lib] WARNING {warning}")
 
-    out = run_dir / "library_it0.json"
+    out = run_dir / out_name
+    stem = pathlib.Path(out_name).stem
+    stats_name = "library_stats.json" if stem == "library_it0" else f"{stem}_stats.json"
     if not dry_run:
         library.save(out)
     stats = {
@@ -774,10 +823,10 @@ def build(
         ),
     }
     if not dry_run:
-        (run_dir / "library_stats.json").write_text(
+        (run_dir / stats_name).write_text(
             json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-        rendered = run_dir / "library_it0_rendered.txt"
+        rendered = run_dir / f"{stem}_rendered.txt"
         rendered.write_text(text + "\n", encoding="utf-8")
     else:
         # A dry run must not leave a library behind: an existing library_it0.json makes
@@ -866,10 +915,39 @@ def main() -> int:
         default="aiops2022",
         help="dataset tag (aiops2022 4-class; aiops2021 5-class; aiops2025 7-class; nezha 3-class)",
     )
+    parser.add_argument(
+        "--include-types",
+        default=None,
+        help="comma-separated anomaly types: build generic cards for these plus NORMAL",
+    )
+    parser.add_argument(
+        "--exclude-types",
+        default=None,
+        help="comma-separated anomaly types held out from the dataset's own type set",
+    )
+    parser.add_argument(
+        "--global-only",
+        action="store_true",
+        help="keep only the global entry G (single-path baseline)",
+    )
+    parser.add_argument("--out", default="library_it0.json", help="file name in run dir")
     args = parser.parse_args()
 
     if args.selftest:
         return selftest()
+
+    include_types = None
+    if args.include_types is not None or args.exclude_types is not None:
+        from library.prompts import ALLOWED_ANOMALY_TYPES_BY_DATASET
+
+        def split_csv(value: Optional[str]) -> List[str]:
+            return [item.strip().upper() for item in (value or "").split(",") if item.strip()]
+
+        include_types = split_csv(args.include_types) or list(
+            ALLOWED_ANOMALY_TYPES_BY_DATASET[args.dataset]
+        )
+        excluded = set(split_csv(args.exclude_types))
+        include_types = [item for item in include_types if item not in excluded]
 
     from library.profile import load_profile
 
@@ -880,7 +958,8 @@ def main() -> int:
         profile.require_gpu("lib")
     build(pathlib.Path(args.run_dir), profile, dry_run=args.dry_run,
           limit_groups=args.limit_groups, init_mode=args.init_mode,
-          dataset=args.dataset)
+          dataset=args.dataset, include_types=include_types,
+          global_only=args.global_only, out_name=args.out)
     return 0
 
 

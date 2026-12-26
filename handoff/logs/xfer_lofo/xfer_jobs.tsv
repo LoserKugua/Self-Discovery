@@ -1,0 +1,48 @@
+41334219	train lofoc b3
+41335793	s4 src25 ours
+41335794	s4 src25 b3
+41335795	s4 srcnz ours
+41335796	s4 srcnz b3
+41335797	s4 src22 ours
+41335801	s4 lofoa ours
+41335802	s4 lofoa b3
+41335803	s4 lofob ours
+41335804	s4 lofob b3
+41335805	s4 lofoc ours
+41335806	s4 lofoc b3
+41335815	eval base_21
+41335816	eval base_22
+41335817	eval base_25
+41335818	eval base_nezha
+41335819	eval lofobase_25
+41335820	eval lofobase_21
+41335821	eval src25_ep1
+41335822	eval src25_ep2
+41335824	eval srcnz_ep1
+41335825	eval srcnz_ep2
+41335827	eval src22_ep1
+41335828	eval src22_ep2
+41335830	eval lofoa_ep1
+41335831	eval lofoa_ep2
+41335833	eval lofob_ep1
+41335834	eval lofob_ep2
+41335836	eval lofoc_ep1
+41335837	eval lofoc_ep2
+41335838	eval lofoc_b3
+41336256	s4 src22 b3
+41336257	train src22 b3
+41336258	eval src22_b3
+41336261	train lofob b3
+41336262	eval lofob_b3
+41336263	train src25 b3
+41336264	eval src25_b3
+41336265	train srcnz b3
+41336266	eval srcnz_b3
+41336267	train src25 ours
+41336268	train srcnz ours
+41336269	train src22 ours
+41336270	train lofoa ours
+41336271	train lofob ours
+41336272	train lofoc ours
+41336360	train lofoa b3
+41336361	eval lofoa_b3

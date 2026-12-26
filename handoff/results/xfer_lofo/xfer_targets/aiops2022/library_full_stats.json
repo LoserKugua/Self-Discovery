@@ -1,0 +1,111 @@
+{
+  "library_hash": "db3fcb7a04ef47d901c7b0373c9e6c4108a11f65",
+  "short_hash": "db3fcb7a",
+  "init_mode": "p1_hypothesis",
+  "strategies": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK"
+  ],
+  "groups": [],
+  "mining": [
+    {
+      "group": "H_NORM",
+      "mined": false,
+      "strategy_id": "H_NORM",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Check CPU, memory, and disk positive rises",
+        "Compare deviating metrics against baseline levels",
+        "Inspect critical path duration and callee gap",
+        "Check error spans and WARN/ERROR logs",
+        "Verify whether any signal stands out",
+        "Conclude NORMAL only if all families stay quiet"
+      ],
+      "applicability": "no signal stands out and all resource families at baseline",
+      "target_type": "NORMAL"
+    },
+    {
+      "group": "H_CPU",
+      "mined": false,
+      "strategy_id": "H_CPU",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read pod and node CPU utilization rises",
+        "Compare CPU rise against memory and disk",
+        "Check whether CPU entity sits on_lat_path",
+        "Scan logs and spans for resource contention",
+        "Reconcile entity evidence with signal summary",
+        "Conclude CPU, else switch to stronger family"
+      ],
+      "applicability": "node.M.cpu elevated on pod or node entity",
+      "target_type": "CPU"
+    },
+    {
+      "group": "H_MEM",
+      "mined": false,
+      "strategy_id": "H_MEM",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read pod working_set and node memory rises",
+        "Exclude page-cache disk spikes and CPU saturation",
+        "Check trace latency on the memory entity",
+        "Scan logs for oom, allocation, gc pressure",
+        "Reconcile entity evidence with signal summary",
+        "Conclude MEMORY, else switch to stronger family"
+      ],
+      "applicability": "node.M.mem working_set or system.mem rising on entity",
+      "target_type": "MEMORY"
+    },
+    {
+      "group": "H_NET",
+      "mined": false,
+      "strategy_id": "H_NET",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read callee_of transit gap and root latency",
+        "Check Istio edge latency and error rates",
+        "Verify callee CPU, memory, disk stay normal",
+        "Check timeout, refused, and retransmission logs",
+        "Reconcile topology gap with signal summary",
+        "Conclude NETWORK, else switch to resource fault"
+      ],
+      "applicability": "callee_of transit gap or edge.latency elevated",
+      "target_type": "NETWORK"
+    },
+    {
+      "group": "H_DISK",
+      "mined": false,
+      "strategy_id": "H_DISK",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read disk await, util, iowait, queue depth",
+        "Check multiple disk metrics rising together",
+        "Rule out primary CPU or memory spikes",
+        "Scan logs and traces for slow I/O",
+        "Reconcile disk metrics with signal summary",
+        "Conclude DISK, else switch to stronger family"
+      ],
+      "applicability": "node.M.disk_io await, util, queue rising together",
+      "target_type": "DISK"
+    }
+  ],
+  "warnings": [],
+  "budget": {
+    "budget": 1500,
+    "dropped": [],
+    "tokenizer": "chars/4",
+    "tokens": 627
+  },
+  "rendered_tokens": 627,
+  "global_entry_steps": [
+    "Check traces",
+    "Check logs",
+    "Check metrics",
+    "Conclude"
+  ],
+  "deviation_note": "L0.3 never truncates: the caps are reported, and L0.4 applies the exclusive-coverage / loo_quad order once the matrix exists"
+}

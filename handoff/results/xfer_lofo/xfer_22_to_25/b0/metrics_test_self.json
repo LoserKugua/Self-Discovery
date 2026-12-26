@@ -1,0 +1,99 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 100,
+  "fp": 664,
+  "fn": 25,
+  "tn": 193,
+  "ad_f1": 0.224972,
+  "ad_acc": 0.298371,
+  "ati_acc": 0.128,
+  "ati_macro_f1": 0.114663,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 72,
+  "seen_ati_acc": 0.222222,
+  "seen_ati_macro_f1": 0.20066,
+  "unseen_n": 53,
+  "unseen_ad_recall": 0.811321,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.811321,
+  "unseen_to_normal_fn_rate": 0.188679,
+  "per_type": {
+    "CPU": {
+      "precision": 0.75,
+      "recall": 0.16666666666666666,
+      "f1": 0.27272727272727276,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.058823529411764705,
+      "recall": 0.1111111111111111,
+      "f1": 0.07692307692307691,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.375,
+      "recall": 0.16666666666666666,
+      "f1": 0.23076923076923078,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.14814814814814814,
+      "recall": 0.4444444444444444,
+      "f1": 0.2222222222222222,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 17.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "src22",
+  "system": "b0",
+  "router": "results/lib/xfer_src_aiops2022/router.json",
+  "router_dims": 43,
+  "router_dims_in_target": 34,
+  "router_dims_missing_in_target": [
+    "p1_cpu_on_lat_path_fz",
+    "p1_cpu_on_lat_path_rel",
+    "p1_mem_on_lat_path_fz",
+    "p1_mem_usage_fz",
+    "p1_net_edge_lat_fz",
+    "p1_net_edge_lat_rel",
+    "p1_net_err_rel",
+    "p1_net_retrans_fz",
+    "p1_total_err_spans"
+  ]
+}

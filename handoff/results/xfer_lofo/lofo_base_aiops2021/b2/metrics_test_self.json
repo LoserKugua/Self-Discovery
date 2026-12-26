@@ -1,0 +1,105 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 143,
+  "fp": 857,
+  "fn": 0,
+  "tn": 0,
+  "ad_f1": 0.250219,
+  "ad_acc": 0.143,
+  "ati_acc": 0.391608,
+  "ati_macro_f1": 0.370586,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [],
+  "seen_n": 143,
+  "seen_ati_acc": 0.391608,
+  "seen_ati_macro_f1": 0.370586,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.32075471698113206,
+      "recall": 0.5862068965517241,
+      "f1": 0.41463414634146334,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.9166666666666666,
+      "recall": 0.3793103448275862,
+      "f1": 0.5365853658536586,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 1.0,
+      "recall": 0.06896551724137931,
+      "f1": 0.12903225806451613,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.2878787878787879,
+      "recall": 0.6785714285714286,
+      "f1": 0.40425531914893625,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.7,
+      "recall": 0.25,
+      "f1": 0.3684210526315789,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "base",
+  "system": "b2",
+  "model": "LLMs/Qwen3.5-9B",
+  "library": "results/lib/xfer_targets/aiops2021/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM"
+  ],
+  "library_hash": "1296a55520bdbf852b653299ec4b911302e42b31",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "results/lib/lofo_c_21_jvm/metric_norm_stats.json",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "off",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_DISK": 471,
+    "H_CPU": 363,
+    "H_JVM": 112,
+    "H_NET": 25,
+    "H_MEM": 25,
+    "G": 4
+  },
+  "exp": "lofo_base_aiops2021_b2"
+}

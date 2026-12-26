@@ -1,0 +1,66 @@
+{
+  "version": 0,
+  "round_index": 0,
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "digest_version": "digest-p1",
+  "max_strategies": 8,
+  "max_steps": 8,
+  "max_words": 8,
+  "prompt_token_budget": 1500,
+  "strategies": [
+    {
+      "strategy_id": "G",
+      "name": "global meta-cot (incumbent)",
+      "applicability": "always applicable; the incumbent chain",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Check traces",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check logs",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check metrics",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Conclude",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "G",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "G",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": null,
+      "strategy_hash": "31667eea165a8ed4f65f295822236ccac2096233"
+    }
+  ]
+}

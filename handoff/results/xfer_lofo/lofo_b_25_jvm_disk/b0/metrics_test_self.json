@@ -1,0 +1,89 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 93,
+  "fp": 17,
+  "fn": 32,
+  "tn": 840,
+  "ad_f1": 0.791489,
+  "ad_acc": 0.950102,
+  "ati_acc": 0.576,
+  "ati_macro_f1": 0.551368,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "unseen_types": [
+    "DISK",
+    "JVM"
+  ],
+  "seen_n": 90,
+  "seen_ati_acc": 0.8,
+  "seen_ati_macro_f1": 0.771916,
+  "unseen_n": 35,
+  "unseen_ad_recall": 0.314286,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.314286,
+  "unseen_to_normal_fn_rate": 0.685714,
+  "per_type": {
+    "CPU": {
+      "precision": 0.6,
+      "recall": 0.3333333333333333,
+      "f1": 0.42857142857142855,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.6,
+      "recall": 0.8333333333333334,
+      "f1": 0.6976744186046512,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.8333333333333334,
+      "recall": 0.8333333333333334,
+      "f1": 0.8333333333333334,
+      "support": 18.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.8181818181818182,
+      "recall": 1.0,
+      "f1": 0.9,
+      "support": 18.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 17.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "lofob",
+  "system": "b0",
+  "router": "results/lib/lofo_b_25_jvm_disk/router.json",
+  "router_dims": 70,
+  "router_dims_in_target": 70,
+  "router_dims_missing_in_target": []
+}

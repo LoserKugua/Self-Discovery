@@ -1,0 +1,5 @@
+  4. [L] Check error spans and WARN/ERROR logs
+[H_NORM.4] Check error spans and WARN/ERROR logs: All trace spans (T00-T24) have status_code=0 or OK; the only log entry (L00) shows successful 200 responses with no errors or warnings.
+[H_NORM.4] Check error spans and WARN/ERROR logs: All trace spans (T00-T24) have status_code=0 or OK; the only log entry (L00) shows successful 200 responses with no errors or warnings.
+Backend impl 'liger_kernel.ops.backends._ascend.rope' for op 'rope' could not be imported: ImportError: cannot import name 'tanh' from 'triton.language.math' (/usr/local/lib/python3.12/dist-packages/triton/language/math.py)
+Backend impl 'liger_kernel.ops.backends._ascend.rope' for op 'rope' could not be imported: ImportError: cannot import name 'tanh' from 'triton.language.math' (/usr/local/lib/python3.12/dist-packages/triton/language/math.py)

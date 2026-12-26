@@ -1,0 +1,103 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 29,
+  "fp": 271,
+  "fn": 114,
+  "tn": 586,
+  "ad_f1": 0.130926,
+  "ad_acc": 0.615,
+  "ati_acc": 0.06993,
+  "ati_macro_f1": 0.097285,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [],
+  "seen_n": 143,
+  "seen_ati_acc": 0.06993,
+  "seen_ati_macro_f1": 0.097285,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 1.0,
+      "recall": 0.1724137931034483,
+      "f1": 0.29411764705882354,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.20833333333333334,
+      "recall": 0.17857142857142858,
+      "f1": 0.1923076923076923,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "src25",
+  "system": "b0",
+  "router": "results/lib/xfer_src_aiops2025/router.json",
+  "router_dims": 70,
+  "router_dims_in_target": 42,
+  "router_dims_missing_in_target": [
+    "p1_code_sig",
+    "p1_cpu_jump_z",
+    "p1_disk_jump_z",
+    "p1_jvm_sig",
+    "p1_log_code_kw",
+    "p1_log_dns_kw",
+    "p1_log_err_file",
+    "p1_log_err_file_sev_err",
+    "p1_log_err_sev",
+    "p1_log_jvm_kw",
+    "p1_log_net_err",
+    "p1_log_net_warn",
+    "p1_log_port_kw",
+    "p1_log_slow_file",
+    "p1_log_warn_sev",
+    "p1_mem_jump_z",
+    "p1_net_timeout_fz",
+    "p1_port_sig",
+    "p1_proc_fz",
+    "p1_span_err_total",
+    "p1_span_st_1",
+    "p1_span_st_13",
+    "p1_span_st_14",
+    "p1_span_st_2",
+    "p1_span_st_4",
+    "p1_span_st_404",
+    "p1_span_st_500",
+    "p1_span_st_9"
+  ]
+}

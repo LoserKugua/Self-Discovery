@@ -1,0 +1,56 @@
+### Candidate Analysis Strategies
+Each strategy is a typed reasoning path. Pick one by its id before instantiating it.
+- G (global meta-cot (incumbent))
+  applies when: always applicable; the incumbent chain
+  1. [X] Check traces
+  2. [X] Check logs
+  3. [X] Check metrics
+  4. [X] Conclude
+- H_NORM (confirm normal with cross-family checks)
+  applies when: no signal stands out and all resource families at baseline
+  1. [M] Check CPU, memory, and disk positive rises
+  2. [M] Compare deviating metrics against baseline levels
+  3. [T] Inspect critical path duration and callee gap
+  4. [L] Check error spans and WARN/ERROR logs
+  5. [LTM] Verify whether any signal stands out
+  6. [LTM] Conclude NORMAL only if all families stay quiet
+- H_CPU (verify CPU entity and falsify competing types)
+  applies when: node.M.cpu elevated on pod or node entity
+  1. [M] Read pod and node CPU utilization rises
+  2. [M] Compare CPU rise against memory and disk
+  3. [TM] Check whether CPU entity sits on_lat_path
+  4. [L] Scan logs and spans for resource contention
+  5. [LTM] Reconcile entity evidence with signal summary
+  6. [LTM] Conclude CPU, else switch to stronger family
+- H_MEM (verify MEMORY entity and falsify competing types)
+  applies when: node.M.mem working_set or system.mem rising on entity
+  1. [M] Read pod working_set and node memory rises
+  2. [M] Exclude page-cache disk spikes and CPU saturation
+  3. [TM] Check trace latency on the memory entity
+  4. [L] Scan logs for oom, allocation, gc pressure
+  5. [LTM] Reconcile entity evidence with signal summary
+  6. [LTM] Conclude MEMORY, else switch to stronger family
+- H_NET (verify NETWORK topology gap and falsify resources)
+  applies when: callee_of transit gap or edge.latency elevated
+  1. [T] Read callee_of transit gap and root latency
+  2. [M] Check Istio edge latency and error rates
+  3. [M] Verify callee CPU, memory, disk stay normal
+  4. [L] Check timeout, refused, and retransmission logs
+  5. [LTM] Reconcile topology gap with signal summary
+  6. [LTM] Conclude NETWORK, else switch to resource fault
+- H_DISK (verify DISK I/O surge and falsify competing types)
+  applies when: node.M.disk_io await, util, queue rising together
+  1. [M] Read disk await, util, iowait, queue depth
+  2. [M] Check multiple disk metrics rising together
+  3. [M] Rule out primary CPU or memory spikes
+  4. [LT] Scan logs and traces for slow I/O
+  5. [LTM] Reconcile disk metrics with signal summary
+  6. [LTM] Conclude DISK, else switch to stronger family
+- H_JVM (verify JVM heap/GC/CPU pressure and falsify OS faults)
+  applies when: JVM heap usage, JVM CPU load, or gc log burst
+  1. [M] Read JVM heap usage and JVM CPU load
+  2. [L] Scan gc logs for pause or OOM spikes
+  3. [M] Exclude OS-level CPU, memory, and disk faults
+  4. [T] Check trace latency on affected JVM service
+  5. [LTM] Reconcile JVM entity evidence with signal summary
+  6. [LTM] Conclude JVM, else switch to stronger family

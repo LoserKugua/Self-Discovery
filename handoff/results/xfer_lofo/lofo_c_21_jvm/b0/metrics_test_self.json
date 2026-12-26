@@ -1,0 +1,75 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 122,
+  "fp": 6,
+  "fn": 21,
+  "tn": 851,
+  "ad_f1": 0.900369,
+  "ad_acc": 0.973,
+  "ati_acc": 0.636364,
+  "ati_macro_f1": 0.617692,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM"
+  ],
+  "seen_n": 115,
+  "seen_ati_acc": 0.791304,
+  "seen_ati_macro_f1": 0.772115,
+  "unseen_n": 28,
+  "unseen_ad_recall": 0.75,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.75,
+  "unseen_to_normal_fn_rate": 0.25,
+  "per_type": {
+    "CPU": {
+      "precision": 0.55,
+      "recall": 0.7586206896551724,
+      "f1": 0.6376811594202898,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.7878787878787878,
+      "recall": 0.896551724137931,
+      "f1": 0.8387096774193549,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.8620689655172413,
+      "recall": 0.8620689655172413,
+      "f1": 0.8620689655172413,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.9,
+      "recall": 0.6428571428571429,
+      "f1": 0.75,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "lofoc",
+  "system": "b0",
+  "router": "results/lib/lofo_c_21_jvm/router.json",
+  "router_dims": 59,
+  "router_dims_in_target": 59,
+  "router_dims_missing_in_target": []
+}

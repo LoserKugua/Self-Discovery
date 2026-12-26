@@ -1,0 +1,11 @@
+  ok   1522 targets / 1522 training texts
+  ok   one target per window
+  ok   0 targets outside D_tr
+  ok   0 held-out windows in the training data
+  ok   0 targets disagree with ground truth []
+  ok   prompt content: clean
+  ok   0/102 training prompts differ from the eval rendering []
+  ok   shortest training row has 2357 tokens (sane count)
+  FAIL 3 rows exceed max_length 32768 (longest 33101 tokens)
+  ok   classes losing over 40% of their windows: none
+[check_xfer] 1 failures

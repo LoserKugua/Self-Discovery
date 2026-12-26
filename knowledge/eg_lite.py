@@ -814,7 +814,7 @@ def render_digest_block(
             "### Signal Summary (computed deviations at the window minute)\n"
             f"{body}"
         )
-    if p1_rules and getattr(config, "digest_version", "") == "digest-p1":
+    if p1_rules and not no_p1_card() and getattr(config, "digest_version", "") == "digest-p1":
         from library.knowledge_rules import render_execution_card
 
         card = render_execution_card(graph, p1_rules, router_probs=router_probs)
@@ -835,6 +835,18 @@ def hide_router_info() -> bool:
     )
 
 
+def no_p1_card() -> bool:
+    """Return True when LIB_NO_P1_CARD requests dropping the supervised P1 rule card."""
+    import os
+
+    return str(os.environ.get("LIB_NO_P1_CARD", "")).strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
 def render_digest_with_p1(
     graph: EvidenceGraph,
     config: EgConfig,
@@ -843,6 +855,8 @@ def render_digest_with_p1(
 ) -> str:
     """Digest body, appending the factual P1 Verification Card in ``digest-p1`` mode."""
     body = render_digest(graph, config)
+    if no_p1_card():
+        return body
     if p1_rules and getattr(config, "digest_version", "") == "digest-p1":
         from library.knowledge_rules import render_execution_card
 

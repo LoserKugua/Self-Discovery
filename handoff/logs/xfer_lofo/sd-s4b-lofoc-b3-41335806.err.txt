@@ -1,0 +1,2 @@
+2026-12-26 20:51:28.279 | ERROR    | utils.llm_utils:worker_vllm:234 - [worker 0,1] 
+Traceback (most recent call last):

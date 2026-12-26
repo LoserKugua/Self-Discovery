@@ -1,0 +1,6 @@
+2026-12-26 14:21:35.740 | ERROR    | utils.llm_utils:worker_vllm:234 - [worker 0,1] [Errno 104] Connection reset by peer
+Traceback (most recent call last):
+ConnectionResetError: [Errno 104] Connection reset by peer
+2026-12-26 14:51:59.986 | ERROR    | utils.llm_utils:worker_vllm:234 - [worker 0,1] [Errno 32] Broken pipe
+Traceback (most recent call last):
+BrokenPipeError: [Errno 32] Broken pipe

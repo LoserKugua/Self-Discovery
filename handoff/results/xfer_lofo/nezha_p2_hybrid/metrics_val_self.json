@@ -1,0 +1,223 @@
+{
+  "split": "val",
+  "mode": "self",
+  "prompt_variant": "baseline",
+  "model": "checkpoints/Qwen3.5-9B-swift/nezha_ad_ati_lib_2gpu_p2_hybrid/checkpoint-291-merged",
+  "library_hash": "2cecb274fae21c80c4a42dd2caa2a2776dcff86d",
+  "n": 400,
+  "primary": {
+    "ad_f1": 0.9795918367346939,
+    "ad_acc": 0.99428000000572,
+    "ati_acc": 0.955,
+    "ati_macro_f1": 0.9735192221892843
+  },
+  "unweighted": {
+    "ad_f1": 0.9795918367346939,
+    "ad_acc": 0.98,
+    "ati_acc": 0.955,
+    "ati_macro_f1": 0.9735192221892843
+  },
+  "effective_normal_weight": 5.993007,
+  "test_neg_pos_ratio": 5.993007,
+  "normal_fpr": 0.0,
+  "support": {
+    "tp": 192,
+    "fp": 0,
+    "fn": 8,
+    "tn": 200,
+    "positives": 200,
+    "negatives": 200,
+    "test_neg_pos_ratio": 5.993007,
+    "effective_normal_weight": 5.993007
+  },
+  "per_type": {
+    "CPU": {
+      "precision": 0.9852941176470589,
+      "recall": 1.0,
+      "f1": 0.9925925925925926,
+      "support": 67.0
+    },
+    "NETWORK": {
+      "precision": 1.0,
+      "recall": 0.9850746268656716,
+      "f1": 0.9924812030075187,
+      "support": 67.0
+    },
+    "CODE_ERROR": {
+      "precision": 1.0,
+      "recall": 0.8787878787878788,
+      "f1": 0.9354838709677419,
+      "support": 66.0
+    }
+  },
+  "per_date": {
+    "2022-08-22": {
+      "n": 120,
+      "primary": {
+        "ad_f1": 0.9722222222222222,
+        "ad_acc": 0.9885609151373129,
+        "ati_acc": 0.9324324324324325,
+        "ati_macro_f1": 0.9606953892668177
+      },
+      "unweighted": {
+        "ad_f1": 0.9722222222222222,
+        "ad_acc": 0.9666666666666667,
+        "ati_acc": 0.9324324324324325,
+        "ati_macro_f1": 0.9606953892668177
+      }
+    },
+    "2022-08-23": {
+      "n": 154,
+      "primary": {
+        "ad_f1": 0.9782608695652174,
+        "ad_acc": 0.9911812771812328,
+        "ati_acc": 0.9574468085106383,
+        "ati_macro_f1": 0.9792592592592593
+      },
+      "unweighted": {
+        "ad_f1": 0.9782608695652174,
+        "ad_acc": 0.974025974025974,
+        "ati_acc": 0.9574468085106383,
+        "ati_macro_f1": 0.9792592592592593
+      }
+    },
+    "2023-01-29": {
+      "n": 67,
+      "primary": {
+        "ad_f1": 0.0,
+        "ad_acc": 1.0,
+        "ati_acc": 0.0,
+        "ati_macro_f1": 0.0
+      },
+      "unweighted": {
+        "ad_f1": 0.0,
+        "ad_acc": 1.0,
+        "ati_acc": 0.0,
+        "ati_macro_f1": 0.0
+      }
+    },
+    "2023-01-30": {
+      "n": 59,
+      "primary": {
+        "ad_f1": 1.0,
+        "ad_acc": 1.0,
+        "ati_acc": 1.0,
+        "ati_macro_f1": 0.6666666666666666
+      },
+      "unweighted": {
+        "ad_f1": 1.0,
+        "ad_acc": 1.0,
+        "ati_acc": 1.0,
+        "ati_macro_f1": 0.6666666666666666
+      }
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "class_a_type_none": {
+    "count": 0,
+    "rate": 0.0,
+    "on_normal_count": 0,
+    "on_anomaly_count": 0
+  },
+  "precision": 1.0,
+  "recall": 0.96,
+  "normal_false_positives": 0,
+  "normal_count": 200,
+  "select_agreement": {
+    "n": 208,
+    "agree": 208,
+    "rate": 1.0,
+    "missing_select": 0,
+    "note": "forced rows that continue from the prefill have no [Select] line; their agreement is measured on self rows only"
+  },
+  "evaluator_result": {
+    "task": "aiops_anomaly_detection_and_type_identification",
+    "total": 400,
+    "tp": 192,
+    "fp": 0,
+    "fn": 8,
+    "tn": 200,
+    "precision": 1.0,
+    "recall": 0.96,
+    "f1": 0.9796,
+    "accuracy": 0.98,
+    "format_retry_samples": 0,
+    "format_retry_attempts": 0,
+    "anomaly_type_total": 200,
+    "anomaly_type_accuracy": 0.955,
+    "anomaly_type_f1": {
+      "CPU": 0.9926,
+      "NETWORK": 0.9925,
+      "CODE_ERROR": 0.9355
+    },
+    "anomaly_type_macro_f1": 0.9735,
+    "illegal_type_count": 0,
+    "illegal_type_counts": {},
+    "run_started_at": "2026-12-26T16:33:38+11:00",
+    "run_finished_at": "2026-12-26T16:39:09+11:00",
+    "run_elapsed_seconds": 331.207,
+    "inference_elapsed_seconds": 187.332
+  },
+  "class_prob": {
+    "recorded": 0,
+    "n": 400
+  },
+  "dataset": "results/lib/nezha_p2_hybrid/eval_data/nezha_lib_val_self_2cecb274.jsonl",
+  "exp": "lib_nezha_p2_hybrid_val_self",
+  "seed": 20261207,
+  "prompt_tokens_mean_estimate": 7776.1,
+  "prompt_tokens_p99_estimate": 17388,
+  "top_k_counts": {
+    "top_k_applied": 0,
+    "top_k_fallback_full": 0
+  },
+  "selection_source": {
+    "override": 0,
+    "router": 400
+  },
+  "seed_deltas": {
+    "seeds": [
+      20261207
+    ],
+    "reference_seed": 20261207,
+    "per_metric": {
+      "ad_f1": {
+        "values": [
+          0.979592
+        ],
+        "range": 0.0,
+        "max_abs_delta_vs_first": 0.0
+      },
+      "ad_acc": {
+        "values": [
+          0.99428
+        ],
+        "range": 0.0,
+        "max_abs_delta_vs_first": 0.0
+      },
+      "ati_acc": {
+        "values": [
+          0.955
+        ],
+        "range": 0.0,
+        "max_abs_delta_vs_first": 0.0
+      },
+      "ati_macro_f1": {
+        "values": [
+          0.973519
+        ],
+        "range": 0.0,
+        "max_abs_delta_vs_first": 0.0
+      }
+    },
+    "n_rows": [
+      400
+    ],
+    "note": "same checkpoint, same prompts; a reported gain must exceed max_abs_delta_vs_first to be a result"
+  }
+}

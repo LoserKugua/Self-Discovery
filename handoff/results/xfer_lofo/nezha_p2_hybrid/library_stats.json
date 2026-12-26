@@ -1,0 +1,94 @@
+{
+  "library_hash": "2cecb274fae21c80c4a42dd2caa2a2776dcff86d",
+  "short_hash": "2cecb274",
+  "init_mode": "p1_hypothesis",
+  "strategies": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_NET",
+    "H_CODE"
+  ],
+  "groups": [],
+  "mining": [
+    {
+      "group": "H_NORM",
+      "mined": false,
+      "strategy_id": "H_NORM",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Check CpuUsageRate peak and window jump stay low",
+        "Check EdgeLatency source-destination gap stays near zero",
+        "Check SuccessRate stays 100% without error logs",
+        "Verify span durations stay within normal baseline",
+        "Reconcile quiet signals against P1 rule card",
+        "Conclude NORMAL when no fault family triggers"
+      ],
+      "applicability": "CPU, EdgeLatency gap, SuccessRate, and logs stay normal",
+      "target_type": "NORMAL"
+    },
+    {
+      "group": "H_CPU",
+      "mined": false,
+      "strategy_id": "H_CPU",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read pod CpuUsageRate peak and window jump",
+        "Confirm EdgeLatency source-destination gap stays small",
+        "Check trace latency aligns with CPU pod",
+        "Verify SuccessRate stays 100% without code errors",
+        "Reconcile CPU entity evidence with P1 card",
+        "Conclude CPU, else switch to stronger family"
+      ],
+      "applicability": "pod CpuUsageRate peak or within-window jump elevated",
+      "target_type": "CPU"
+    },
+    {
+      "group": "H_NET",
+      "mined": false,
+      "strategy_id": "H_NET",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read EdgeLatency source_50 minus destination_50 gap",
+        "Check span duration and cross-pod callee gap",
+        "Verify pod CpuUsageRate stays near normal baseline",
+        "Rule out SuccessRate drop and error logs",
+        "Reconcile edge delay evidence with P1 card",
+        "Conclude NETWORK, else switch to stronger family"
+      ],
+      "applicability": "EdgeLatency source-destination gap or callee gap elevated",
+      "target_type": "NETWORK"
+    },
+    {
+      "group": "H_CODE",
+      "mined": false,
+      "strategy_id": "H_CODE",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Scan logs for error/warn severity and failures",
+        "Check frontend SuccessRate drop inside window",
+        "Check short-circuited or failed spans in traces",
+        "Rule out pod CPU surge and EdgeLatency gap",
+        "Reconcile code error evidence with P1 card",
+        "Conclude CODE_ERROR, else switch to stronger family"
+      ],
+      "applicability": "SuccessRate drop, error/warn logs, or abnormal return",
+      "target_type": "CODE_ERROR"
+    }
+  ],
+  "warnings": [],
+  "budget": {
+    "budget": 1500,
+    "dropped": [],
+    "tokenizer": "chars/4",
+    "tokens": 546
+  },
+  "rendered_tokens": 546,
+  "global_entry_steps": [
+    "Check traces",
+    "Check logs",
+    "Check metrics",
+    "Conclude"
+  ],
+  "deviation_note": "L0.3 never truncates: the caps are reported, and L0.4 applies the exclusive-coverage / loo_quad order once the matrix exists"
+}

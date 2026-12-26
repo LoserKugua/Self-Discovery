@@ -601,6 +601,7 @@ def render_deploy_prompt(
     has_strategy_block: bool = True,
     dataset: str = "aiops2022",
     strip_dates: Optional[bool] = None,
+    allowed_types: Optional[Sequence[str]] = None,
 ) -> Tuple[str, str]:
     """The deployment prompt, rendered in exactly one place.
 
@@ -636,9 +637,14 @@ def render_deploy_prompt(
     allowed = ALLOWED_ANOMALY_TYPES_BY_DATASET.get(
         str(dataset or "aiops2022").lower(), ALLOWED_ANOMALY_TYPES
     )
+    if allowed_types is not None:
+        # Transfer / held-out runs: the prompt's own lists are the only valid label and
+        # strategy space. In-domain prompts pass None and stay byte-identical.
+        allowed = tuple(str(t).upper() for t in allowed_types)
+        block = f"{block}\n{type_space_rule(allowed)}"
     return build_chat_prompt(
         record,
-        assemble_guidance(dataset=dataset),
+        assemble_guidance(dataset=dataset, allowed_types=allowed_types),
         allowed,
         SITUATION,
         spec,
@@ -649,7 +655,41 @@ def render_deploy_prompt(
     )
 
 
-def assemble_guidance(dataset: str = "aiops2022") -> str:
+# Ids of the supervised P1 rules (``DIS_CPU_1``). The word boundary matters: raw
+# evidence contains names such as ``REDIS_ADDR``.
+P1_RULE_ID_PATTERN = re.compile(r"\bDIS_[A-Z]")
+# Instructions that point at the P1 card, which transfer prompts do not contain.
+P1_CARD_REFERENCE_PATTERN = re.compile(r"\bP1 (?:rule|card|discriminative|verification)")
+
+
+# Wording that refers to the reference label. A GT-conditioned rationalization reads
+# the label, and an answer that cites it teaches the model to cite something that does
+# not exist at test time.
+LABEL_MENTION_PATTERN = re.compile(
+    r"\blabel(?:s|l?ed|l?ing)?\b|\breferences?\b|\bground[- ]?truth\b|\btruth\b|\bGT\b"
+    r"|\bhas_anomaly\b|\banomaly_(?:start|end|type)\b|\bfailure_type\b"
+    r"|\baffected_(?:pod|service|entity)(?:_level)?\b",
+    re.IGNORECASE,
+)
+
+LABEL_PRIVACY_NOTE = (
+    "This block is for you only. The reader of your answer never sees it: argue from "
+    "the evidence IDs alone, and do not mention the reference, the label, the ground "
+    "truth or any of the field names above."
+)
+
+
+def type_space_rule(allowed: Sequence[str]) -> str:
+    """The closing constraint of the strategy block when the type space is explicit."""
+    return (
+        "Use only the strategy ids listed above, and report only one of these anomaly "
+        f"types: {'/'.join(allowed)}."
+    )
+
+
+def assemble_guidance(
+    dataset: str = "aiops2022", allowed_types: Optional[Sequence[str]] = None
+) -> str:
     """K1 anomaly-type guidance, matched to the active dataset's class specs."""
     from helper.prompt import (
         AIOPS2021_ANOMALY_TYPE_SPECS,
@@ -668,6 +708,20 @@ def assemble_guidance(dataset: str = "aiops2022") -> str:
         specs = NEZHA_ANOMALY_TYPE_SPECS
     else:
         specs = AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS
+    if allowed_types is not None:
+        # Keep the requested order and prefer the active dataset's wording; a type it
+        # does not define is borrowed from the first dataset spec that does.
+        registry: Dict[str, Any] = {}
+        for group in (
+            specs,
+            AIOPS2025_ANOMALY_TYPE_SPECS_7CLASS,
+            AIOPS2021_ANOMALY_TYPE_SPECS,
+            AIOPS2022_ANOMALY_TYPE_SPECS_4CLASS,
+            NEZHA_ANOMALY_TYPE_SPECS,
+        ):
+            for item in group:
+                registry.setdefault(str(item["name"]).upper(), item)
+        specs = tuple(registry[str(name).upper()] for name in allowed_types)
     return build_anomaly_type_guidance(specs)
 
 

@@ -1,0 +1,7 @@
+[rank0]: multiprocess.pool.RemoteTraceback: 
+[rank0]: Traceback (most recent call last):
+[rank0]: ImportError: cannot import name 'Json' from 'datasets.features' (/usr/local/lib/python3.12/dist-packages/datasets/features/__init__.py)
+[rank0]: Traceback (most recent call last):
+[rank0]: ImportError: cannot import name 'Json' from 'datasets.features' (/usr/local/lib/python3.12/dist-packages/datasets/features/__init__.py)
+Traceback (most recent call last):
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 

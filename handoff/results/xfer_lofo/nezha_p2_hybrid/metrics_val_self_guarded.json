@@ -1,0 +1,206 @@
+{
+  "split": "val",
+  "mode": "self",
+  "source_preds": "results/lib/nezha_p2_hybrid/preds_val_self.jsonl",
+  "router": "results/lib/nezha_p2_hybrid/router.json",
+  "guard": {
+    "dimension": -1,
+    "dimension_name": "p1_multivariate(p_NORM & no_p1_disc_rule)",
+    "threshold": 0.85,
+    "direction": "above",
+    "trigger_rate": 0.4387,
+    "normal_precision": 0.9943,
+    "admitted": true,
+    "reason": "D_tr OOF trigger_rate=0.439 >= 0.01 and P(NORMAL|trig)=0.9943 >= 0.95 (deploy_P=0.9990)",
+    "kind": "p1_multivariate",
+    "p_norm_threshold": 0.85,
+    "require_no_p1_disc_rule": true,
+    "prior_alpha": 0.75,
+    "deploy_normal_precision": 0.999
+  },
+  "primary": {
+    "ad_f1": 0.9795918367346939,
+    "ad_acc": 0.99428000000572,
+    "ati_acc": 0.955,
+    "ati_macro_f1": 0.9735192221892843
+  },
+  "primary_label": "normal rows scaled to the D_test class prior (gate convention)",
+  "unweighted": {
+    "ad_f1": 0.9795918367346939,
+    "ad_acc": 0.98,
+    "ati_acc": 0.955,
+    "ati_macro_f1": 0.9735192221892843
+  },
+  "unweighted_label": "reference only; ignores the deployment class prior",
+  "effective_normal_weight": 5.993007,
+  "test_neg_pos_ratio": 5.993007,
+  "support": {
+    "tp": 192,
+    "fp": 0,
+    "fn": 8,
+    "tn": 200,
+    "positives": 200,
+    "negatives": 200,
+    "test_neg_pos_ratio": 5.993007,
+    "effective_normal_weight": 5.993007
+  },
+  "per_type": {
+    "CPU": {
+      "precision": 0.9852941176470589,
+      "recall": 1.0,
+      "f1": 0.9925925925925926,
+      "support": 67.0
+    },
+    "NETWORK": {
+      "precision": 1.0,
+      "recall": 0.9850746268656716,
+      "f1": 0.9924812030075187,
+      "support": 67.0
+    },
+    "CODE_ERROR": {
+      "precision": 1.0,
+      "recall": 0.8787878787878788,
+      "f1": 0.9354838709677419,
+      "support": 66.0
+    }
+  },
+  "per_date": {
+    "2022-08-22": {
+      "n": 120,
+      "primary": {
+        "ad_f1": 0.9722222222222222,
+        "ad_acc": 0.9885609151373129,
+        "ati_acc": 0.9324324324324325,
+        "ati_macro_f1": 0.9606953892668177
+      },
+      "unweighted": {
+        "ad_f1": 0.9722222222222222,
+        "ad_acc": 0.9666666666666667,
+        "ati_acc": 0.9324324324324325,
+        "ati_macro_f1": 0.9606953892668177
+      }
+    },
+    "2022-08-23": {
+      "n": 154,
+      "primary": {
+        "ad_f1": 0.9782608695652174,
+        "ad_acc": 0.9911812771812328,
+        "ati_acc": 0.9574468085106383,
+        "ati_macro_f1": 0.9792592592592593
+      },
+      "unweighted": {
+        "ad_f1": 0.9782608695652174,
+        "ad_acc": 0.974025974025974,
+        "ati_acc": 0.9574468085106383,
+        "ati_macro_f1": 0.9792592592592593
+      }
+    },
+    "2023-01-29": {
+      "n": 67,
+      "primary": {
+        "ad_f1": 0.0,
+        "ad_acc": 1.0,
+        "ati_acc": 0.0,
+        "ati_macro_f1": 0.0
+      },
+      "unweighted": {
+        "ad_f1": 0.0,
+        "ad_acc": 1.0,
+        "ati_acc": 0.0,
+        "ati_macro_f1": 0.0
+      }
+    },
+    "2023-01-30": {
+      "n": 59,
+      "primary": {
+        "ad_f1": 1.0,
+        "ad_acc": 1.0,
+        "ati_acc": 1.0,
+        "ati_macro_f1": 0.6666666666666666
+      },
+      "unweighted": {
+        "ad_f1": 1.0,
+        "ad_acc": 1.0,
+        "ati_acc": 1.0,
+        "ati_macro_f1": 0.6666666666666666
+      }
+    }
+  },
+  "normal_false_positives": 0,
+  "normal_count": 200,
+  "normal_fpr": 0.0,
+  "precision": 1.0,
+  "unweighted_precision": 1.0,
+  "recall": 0.96,
+  "n": 400,
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "class_a_type_none": {
+    "count": 0,
+    "rate": 0.0,
+    "on_normal_count": 0,
+    "on_anomaly_count": 0
+  },
+  "guard_stats": {
+    "guard_triggered": 192,
+    "llm_calls_saved_rate": 0.48,
+    "overridden_to_normal": 0,
+    "saved_fp": 0,
+    "lost_tp": 0,
+    "saved_fp_by_type": {},
+    "lost_tp_by_type": {}
+  },
+  "comparisons": {
+    "vs_source_raw": {
+      "n_samples": 400,
+      "draws": 1000,
+      "strata_counts": {
+        "NORMAL": 200,
+        "CPU": 67,
+        "NETWORK": 67,
+        "CODE_ERROR": 66
+      },
+      "per_metric": {
+        "ad_f1": {
+          "p_delta_positive": 0.0,
+          "mean_delta": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0,
+          "observed_delta": 0.0
+        },
+        "ad_acc": {
+          "p_delta_positive": 0.0,
+          "mean_delta": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0,
+          "observed_delta": 0.0
+        },
+        "ati_acc": {
+          "p_delta_positive": 0.0,
+          "mean_delta": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0,
+          "observed_delta": 0.0
+        },
+        "ati_macro_f1": {
+          "p_delta_positive": 0.0,
+          "mean_delta": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0,
+          "observed_delta": 0.0
+        }
+      },
+      "test_neg_pos_ratio": 5.993007,
+      "effective_normal_weight": 5.993007,
+      "n_seeds": 1,
+      "seeds": [],
+      "seed_spread": {},
+      "convention": "primary (NORMAL rows scaled to the D_test class prior)",
+      "note": "stratified on NORMAL + the four anomaly types, per-layer count fixed; p_delta_positive is the quantity the acceptance predicate compares against the corrected threshold"
+    }
+  }
+}

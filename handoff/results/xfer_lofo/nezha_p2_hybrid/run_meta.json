@@ -1,0 +1,23 @@
+{
+  "val_evals": {
+    "self": {
+      "primary": {
+        "ad_f1": 0.9795918367346939,
+        "ad_acc": 0.99428000000572,
+        "ati_acc": 0.955,
+        "ati_macro_f1": 0.9735192221892843
+      },
+      "checkpoint": "checkpoints/Qwen3.5-9B-swift/nezha_ad_ati_lib_2gpu_p2_hybrid/checkpoint-291-merged"
+    }
+  },
+  "library_hash": "2cecb274fae21c80c4a42dd2caa2a2776dcff86d",
+  "run": {
+    "test_eval_calls": 1,
+    "test_eval_reasons": [
+      "final test evaluation with D_tr-fitted multivariate normal_guard"
+    ]
+  },
+  "final_checkpoint": "checkpoints/Qwen3.5-9B-swift/nezha_ad_ati_lib_2gpu_p2_hybrid/checkpoint-291-merged",
+  "test_metrics": "test_metrics.json",
+  "guarded_test_metrics": "results/lib/nezha_p2_hybrid/metrics_test_self_guarded.json"
+}

@@ -1,0 +1,48 @@
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_aiops2022/single --profile 2gpu --library results/lib/xfer_src_aiops2022/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK --stage targets
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [dump_input.py:72] Dumping input data for V1 LLM engine (v0.22.0) with config: model='LLMs/Qwen3.5-9B', speculative_config=None, tokenizer='LLMs/Qwen3.5-9B', skip_tokenizer_init=False, tokenizer_mode=auto, revision=None, tokenizer_revision=None, trust_remote_code=True, dtype=torch.bfloat16, max_seq_len=65536, download_dir=None, load_format=auto, tensor_parallel_size=2, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=True, quantization=None, quantization_config=None, enf
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [dump_input.py:79] Dumping scheduler output for model execution: SchedulerOutput(scheduled_new_reqs=[NewRequestData(req_id=758-bea462f5,prompt_token_ids_len=727,prefill_token_ids_len=None,mm_features=[],sampling_params=SamplingParams(n=1, presence_penalty=0.0, frequency_penalty=0.0, repetition_penalty=1.0, temperature=0.0, top_p=1.0, top_k=0, min_p=0.0, seed=None, stop=['<|endoftext|>', '<|im_end|>'], stop_token_ids=[151643, 248044, 151645], bad_words=[], thinking_token_budget=None, include_stop_str_in_output=False, ignore_eos=False, max_tokens=4096,
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] EngineCore encountered a fatal error.
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] Traceback (most recent call last):
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/executor/multiproc_executor.py", line 386, in get_response
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     status, result = mq.dequeue(timeout=dequeue_timeout)
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/distributed/device_communicators/shm_broadcast.py", line 772, in dequeue
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     with self.acquire_read(timeout, indefinite) as buf:
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/lib/python3.12/contextlib.py", line 137, in __enter__
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     return next(self.gen)
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]            ^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/distributed/device_communicators/shm_broadcast.py", line 691, in acquire_read
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     self._spin_condition.wait(timeout_ms=read_timeout.timeout_ms())
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]                                          ^^^^^^^^^^^^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/distributed/device_communicators/shm_broadcast.py", line 640, in timeout_ms
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     raise TimeoutError
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] TimeoutError
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] 
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] The above exception was the direct cause of the following exception:
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] 
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] Traceback (most recent call last):
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py", line 1158, in run_engine_core
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     engine_core.run_busy_loop()
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py", line 1199, in run_busy_loop
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     self._process_engine_step()
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py", line 1238, in _process_engine_step
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     outputs, model_executed = self.step_fn()
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]                               ^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/engine/core.py", line 547, in step_with_batch_queue
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     model_output = future.result()
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]                    ^^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/executor/multiproc_executor.py", line 90, in result
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     return super().result()
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]            ^^^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     return self.__get_result()
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]            ^^^^^^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     raise self._exception
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/executor/multiproc_executor.py", line 94, in _wait_for_response
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     response = self.aggregate(self.get_response())
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]                               ^^^^^^^^^^^^^^^^^^^
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]   File "/usr/local/lib/python3.12/dist-packages/vllm/v1/executor/multiproc_executor.py", line 388, in get_response
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167]     raise TimeoutError(f"RPC call to {method} timed out.") from e
+(EngineCore pid=27655) ERROR 12-26 20:43:38 [core.py:1167] TimeoutError: RPC call to sample_tokens timed out.

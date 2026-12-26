@@ -1,0 +1,6 @@
+2026-12-26 20:04:35.060 | ERROR    | utils.llm_utils:worker_vllm:234 - [worker 0,1] [Errno 104] Connection reset by peer
+Traceback (most recent call last):
+ConnectionResetError: [Errno 104] Connection reset by peer
+2026-12-26 20:18:33.744 | ERROR    | utils.llm_utils:worker_vllm:234 - [worker 0,1] [Errno 104] Connection reset by peer
+Traceback (most recent call last):
+ConnectionResetError: [Errno 104] Connection reset by peer

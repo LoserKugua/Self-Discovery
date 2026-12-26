@@ -1,0 +1,96 @@
+{
+  "w_split": 1.0,
+  "n": 972,
+  "tp": 111,
+  "fp": 719,
+  "fn": 4,
+  "tn": 138,
+  "ad_f1": 0.234921,
+  "ad_acc": 0.256173,
+  "ati_acc": 0.478261,
+  "ati_macro_f1": 0.480731,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [],
+  "seen_n": 115,
+  "seen_ati_acc": 0.478261,
+  "seen_ati_macro_f1": 0.480731,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.36507936507936506,
+      "recall": 0.7931034482758621,
+      "f1": 0.5,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.5333333333333333,
+      "recall": 0.27586206896551724,
+      "f1": 0.36363636363636365,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.9411764705882353,
+      "recall": 0.5517241379310345,
+      "f1": 0.6956521739130435,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.5,
+      "recall": 0.2857142857142857,
+      "f1": 0.36363636363636365,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2022",
+  "src_model": "base",
+  "system": "b2",
+  "model": "LLMs/Qwen3.5-9B",
+  "library": "results/lib/xfer_targets/aiops2022/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK"
+  ],
+  "library_hash": "db3fcb7a04ef47d901c7b0373c9e6c4108a11f65",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "off",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_CPU": 478,
+    "H_DISK": 167,
+    "H_NET": 134,
+    "H_NORM": 113,
+    "G": 50,
+    "H_MEM": 30
+  },
+  "exp": "xfer_base_to_22_b2"
+}

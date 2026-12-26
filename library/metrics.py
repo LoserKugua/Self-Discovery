@@ -661,6 +661,93 @@ def _cost(cand: Candidate) -> int:
 # --------------------------------------------------------------------------- #
 
 
+def evaluate_seen_unseen(
+    preds: Sequence[SamplePrediction],
+    seen_types: Sequence[str],
+    unseen_types: Sequence[str],
+    allowed_types: Optional[Sequence[str]] = None,
+) -> Dict[str, Any]:
+    """Unweighted (w=1) quadruple plus the seen / unseen breakdown of a transfer run.
+
+    ``seen_types`` and ``unseen_types`` partition the target's labels by whether the
+    model was trained on them. ``allowed_types`` is the list the prompt offered, which
+    is what ``illegal_types`` is measured against (default: seen plus unseen).
+    """
+    seen = [str(t).upper() for t in seen_types]
+    unseen = [str(t).upper() for t in unseen_types]
+    every = seen + unseen
+    offered = [str(t).upper() for t in (allowed_types or every)]
+
+    def rate(count: int, total: int) -> Optional[float]:
+        return round(count / total, 6) if total else None
+
+    # Per-type F1 over all anomaly rows: an unseen window predicted as a seen type
+    # lowers that seen type's precision instead of vanishing from the seen group.
+    per_label = compute_per_label_f1(
+        [str(normalize_type(p.gt_type)) for p in preds if p.gt_is_anomaly],
+        [normalize_type(p.pred_type) for p in preds if p.gt_is_anomaly],
+        labels=every,
+    )
+
+    def group(types: Sequence[str]) -> Dict[str, Any]:
+        rows = [p for p in preds if p.gt_is_anomaly and normalize_type(p.gt_type) in types]
+        present = [t for t in types if per_label.get(t, {}).get("support")]
+        return {
+            "rows": rows,
+            "n": len(rows),
+            "ati_acc": rate(sum(bool(p.ati_correct()) for p in rows), len(rows)),
+            "ati_macro_f1": (
+                round(sum(per_label[t]["f1"] for t in present) / len(present), 6)
+                if present
+                else None
+            ),
+        }
+
+    tp = sum(1 for p in preds if p.gt_is_anomaly and bool(p.pred_is_anomaly))
+    fp = sum(1 for p in preds if not p.gt_is_anomaly and bool(p.pred_is_anomaly))
+    fn = sum(1 for p in preds if p.gt_is_anomaly and not bool(p.pred_is_anomaly))
+    tn = len(preds) - tp - fp - fn
+    anomalies = group(every)
+    seen_group = group(seen)
+    unseen_group = group(unseen)
+    unseen_rows = unseen_group["rows"]
+    return {
+        "w_split": 1.0,
+        "n": len(preds),
+        "tp": tp, "fp": fp, "fn": fn, "tn": tn,
+        "ad_f1": rate(2 * tp, 2 * tp + fp + fn),
+        "ad_acc": rate(tp + tn, len(preds)),
+        "ati_acc": anomalies["ati_acc"],
+        "ati_macro_f1": anomalies["ati_macro_f1"],
+        "seen_types": seen,
+        "unseen_types": unseen,
+        "seen_n": seen_group["n"],
+        "seen_ati_acc": seen_group["ati_acc"],
+        "seen_ati_macro_f1": seen_group["ati_macro_f1"],
+        "unseen_n": unseen_group["n"],
+        "unseen_ad_recall": rate(
+            sum(bool(p.pred_is_anomaly) for p in unseen_rows), len(unseen_rows)
+        ),
+        "unseen_ati_acc": unseen_group["ati_acc"],
+        "unseen_ati_macro_f1": unseen_group["ati_macro_f1"],
+        "unseen_to_seen_confusion_rate": rate(
+            sum(
+                bool(p.pred_is_anomaly) and normalize_type(p.pred_type) in seen
+                for p in unseen_rows
+            ),
+            len(unseen_rows),
+        ),
+        "unseen_to_normal_fn_rate": rate(
+            sum(not p.pred_is_anomaly for p in unseen_rows), len(unseen_rows)
+        ),
+        "per_type": {
+            t: {k: per_label[t][k] for k in ("precision", "recall", "f1", "support")}
+            for t in every
+        },
+        "illegal_types": collect_illegal_types(preds, offered),
+    }
+
+
 def load_preds(path: pathlib.Path) -> List[SamplePrediction]:
     rows: List[SamplePrediction] = []
     with path.open("r", encoding="utf-8") as handle:

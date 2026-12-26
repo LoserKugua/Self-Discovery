@@ -1,0 +1,2 @@
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/lofo_a_25_port_code/single --profile 2gpu --library results/lib/lofo_a_25_port_code/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK,JVM --exclude-types PORT_MISCONFIG,CODE_ERROR --stage all
+[sft] wrote results/lib/lofo_a_25_port_code/single/blind_rollouts.jsonl: 1300 attempts, 310 valid

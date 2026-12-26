@@ -130,6 +130,11 @@ def parse_args() -> argparse.Namespace:
         help="Local model path or directory name under LLMs/.",
     )
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
+    parser.add_argument(
+        "--anomaly-types",
+        default=None,
+        help="comma-separated label set; overrides the types inferred from the file name",
+    )
     parser.add_argument("--exp", default=None)
     parser.add_argument(
         "--thinking-mode",
@@ -180,6 +185,15 @@ def parse_args() -> argparse.Namespace:
             "Maximum regeneration rounds per batch before giving up. The loop used to "
             "retry forever, which happens whenever max_tokens is too small for a "
             "thinking model and the <class>/<type> trailer gets truncated."
+        ),
+    )
+    parser.add_argument(
+        "--keep-invalid",
+        action="store_true",
+        help=(
+            "After --max-rounds, keep the last answer of a sample that still has no "
+            "parseable trailer instead of failing the run. A missing <class> is scored "
+            "as no anomaly."
         ),
     )
     parser.add_argument("--max-model-len", type=int, default=None)
@@ -771,6 +785,7 @@ def generate_answers(
         final_class_prob: List[Optional[float]] = [None] * len(batch_indices)
         final_temperature = [0.0] * len(batch_indices)
         final_seed = [0] * len(batch_indices)
+        last_invalid: Dict[int, Tuple[Any, ...]] = {}
         rerun_round = 0
 
         while pending:
@@ -815,6 +830,10 @@ def generate_answers(
                     evaluate_anomaly_type and predicted_type is None
                 ):
                     next_pending.append(position)
+                    last_invalid[position] = (
+                        raw_text, response, token_count, prob, temperature,
+                        args.seed + rerun_round,
+                    )
                 else:
                     final_raw[position] = raw_text
                     final_response[position] = response
@@ -842,6 +861,18 @@ def generate_answers(
             pending = next_pending
             rerun_round += 1
             if pending and rerun_round >= max(1, args.max_rounds):
+                if args.keep_invalid:
+                    for position in pending:
+                        (
+                            final_raw[position], final_response[position],
+                            final_token_counts[position], final_class_prob[position],
+                            final_temperature[position], final_seed[position],
+                        ) = last_invalid[position]
+                    logging.warning(
+                        "Keeping %s unparseable answer(s) after %s rounds.",
+                        len(pending), args.max_rounds,
+                    )
+                    break
                 raise RuntimeError(
                     f"Batch starting at index {start}: {len(pending)} sample(s) still "
                     f"produce an unparseable <class>/<type> trailer after "
@@ -997,6 +1028,7 @@ def evaluate_detection(
     generated_by_idx: Dict[int, Dict[str, Any]],
     evaluate_anomaly_type: bool,
     anomaly_types: Sequence[str],
+    keep_invalid: bool = False,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     missing = [idx for idx in range(len(dataset)) if idx not in generated_by_idx]
     if missing:
@@ -1010,7 +1042,7 @@ def evaluate_detection(
             generated.get("raw_response") or generated.get("response") or ""
         )
         prediction = extract_ad_prediction(raw_response)
-        if prediction is None:
+        if prediction is None and not keep_invalid:
             raise ValueError(
                 f"Generated answer {idx} is still invalid after format retries."
             )
@@ -1064,11 +1096,13 @@ def main() -> None:
     if any(full_task_flags) and not all(full_task_flags):
         raise ValueError("Dataset mixes AD and FULL prompt formats.")
     evaluate_anomaly_type = all(full_task_flags)
-    anomaly_types = (
-        resolve_anomaly_types(args.dataset)
-        if evaluate_anomaly_type
-        else ()
-    )
+    anomaly_types = ()
+    if evaluate_anomaly_type:
+        anomaly_types = (
+            tuple(t.strip().upper() for t in args.anomaly_types.split(",") if t.strip())
+            if args.anomaly_types
+            else resolve_anomaly_types(args.dataset)
+        )
     logging.info("Evaluation task: %s", "FULL" if evaluate_anomaly_type else "AD")
     if evaluate_anomaly_type:
         logging.info("Anomaly types: %s", ", ".join(anomaly_types))
@@ -1080,6 +1114,7 @@ def main() -> None:
 
     result, wrong_predictions = evaluate_detection(
         dataset, generated_by_idx, evaluate_anomaly_type, anomaly_types,
+        keep_invalid=args.keep_invalid,
     )
     add_timing_metadata(
         result,

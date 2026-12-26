@@ -251,6 +251,10 @@
 - [ ] **去日期** — `LIB_STRIP_DATES=1` 全程；产物里 `YYYY-MM-DD = 0`
 - [ ] **现役数字以产物为准** — `results/lib/*/metrics_{val,test}_self_guarded.json`
 
+- [ ] **迁移提示词** — `render_deploy_prompt(allowed_types=...)` 裁剪 K1 定义并在库块末尾写明类别空间；`allowed_types=None` 时同域提示词不变
+- [ ] **迁移训练数据** — `check_xfer.py s4` 通过：无留出类窗口、答案与真值一致、训练提示词与评测渲染逐字一致（卡片顺序除外）、无超过 `max_length=49152` 的样本，无提及参考标签的目标
+- [ ] **迁移指标** — `metrics.evaluate_seen_unseen`：`w_split=1.0`；分组 macro-F1 的 precision 按全部异常样本计算；预测取 `</think>` 之后的答案，`tp/fp/fn/tn` 与评测器 `result.json` 一致
+
 ---
 
 ## 16. self_disc 七阶段与常量

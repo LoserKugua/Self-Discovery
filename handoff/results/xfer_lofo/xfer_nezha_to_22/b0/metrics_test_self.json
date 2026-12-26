@@ -1,0 +1,92 @@
+{
+  "w_split": 1.0,
+  "n": 972,
+  "tp": 0,
+  "fp": 0,
+  "fn": 115,
+  "tn": 857,
+  "ad_f1": 0.0,
+  "ad_acc": 0.881687,
+  "ati_acc": 0.0,
+  "ati_macro_f1": 0.0,
+  "seen_types": [
+    "CPU",
+    "NETWORK"
+  ],
+  "unseen_types": [
+    "MEMORY",
+    "DISK"
+  ],
+  "seen_n": 58,
+  "seen_ati_acc": 0.0,
+  "seen_ati_macro_f1": 0.0,
+  "unseen_n": 57,
+  "unseen_ad_recall": 0.0,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.0,
+  "unseen_to_normal_fn_rate": 1.0,
+  "per_type": {
+    "CPU": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2022",
+  "src_model": "srcnz",
+  "system": "b0",
+  "router": "results/lib/xfer_src_nezha/router.json",
+  "router_dims": 42,
+  "router_dims_in_target": 19,
+  "router_dims_missing_in_target": [
+    "p1_code_sig",
+    "p1_code_sr_deficit",
+    "p1_code_sr_drop",
+    "p1_code_sr_present",
+    "p1_code_sr_tail_drop",
+    "p1_cpu_jump_z",
+    "p1_cpu_over_edge",
+    "p1_cpu_rate_jump",
+    "p1_cpu_rate_max",
+    "p1_cpu_wrel",
+    "p1_log_cnt",
+    "p1_log_code_kw",
+    "p1_log_err_on_path",
+    "p1_log_err_sev",
+    "p1_log_warn_sev",
+    "p1_net_cli_srv_gap",
+    "p1_net_edge_gap",
+    "p1_net_edge_gap_jump",
+    "p1_net_edge_src_jump",
+    "p1_net_edge_src_max",
+    "p1_trace_max_dur_ms",
+    "p1_trace_p95_dur_ms",
+    "p1_trace_span_cnt"
+  ]
+}

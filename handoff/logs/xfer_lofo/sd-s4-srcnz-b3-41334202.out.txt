@@ -1,0 +1,12 @@
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_nezha/single --profile 2gpu --library results/lib/xfer_src_nezha/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,NETWORK,CODE_ERROR --stage all
+[sft] wrote results/lib/xfer_src_nezha/single/blind_rollouts.jsonl: 1600 attempts, 780 valid
+[sft] batched generation: 1031 first-pass, 41 repair prompts
+[sft] inputs=self generated_prompts=1155 one_at_a_time=83
+[sft] transfer assertions: {'rows_with_p1_router': 0, 'rows_with_dis_rule': 0, 'rows_with_date': 0, 'rows_with_held_out_label': 0}
+[sft] targets=1561/1600 blind=869 fallback=0 gt=692 rejected=39
+[sft] target_ratio=0.9756 gt_fallback_rate=0.4569 lines=passed
+[sft] wrote results/lib/xfer_src_nezha/single/sft_train.jsonl
+[sft] wrote results/lib/xfer_src_nezha/single/sft_train_messages.jsonl
+[sft] wrote results/lib/xfer_src_nezha/single/sft_train_messages_text.jsonl
+[sft] wrote results/lib/xfer_src_nezha/single/sft_decisions.jsonl
+[sft] wrote results/lib/xfer_src_nezha/single/sft_stats.json

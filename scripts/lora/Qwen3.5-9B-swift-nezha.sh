@@ -14,6 +14,7 @@
 #   ATTN_IMPL=flash_attn|sdpa     auto-detected, falls back to sdpa
 #   MAX_STEPS=5                   smoke test
 #   NUM_TRAIN_EPOCHS=3
+#   SAVE_STRATEGY=steps|epoch      epoch keeps one checkpoint per epoch
 #   PER_DEVICE_BS=1 GRAD_ACCUM=8  recommended (removes padding)
 #   MAX_LENGTH=32768
 #   LIGER=false                   disable liger kernel
@@ -123,6 +124,7 @@ swift sft \
     --gradient_accumulation_steps "${GRAD_ACCUM}" \
     --output_dir "checkpoints/Qwen3.5-9B-swift/${SFT_NAME}" \
     --add_version false \
+    --save_strategy "${SAVE_STRATEGY:-steps}" \
     --save_steps 125 \
     --save_total_limit 3 \
     --logging_steps 5 \

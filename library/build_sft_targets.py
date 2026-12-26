@@ -38,6 +38,7 @@ conclusion; that is the B-class check P0 does not implement.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import pathlib
 import re
@@ -635,6 +636,9 @@ def validate_target(
     evidence_ids: Sequence[str],
 ) -> List[str]:
     """A-class checks. Returns the list of failures; empty means usable."""
+    from knowledge.eg_lite import no_p1_card
+    from library.prompts import LABEL_MENTION_PATTERN
+
     errors: List[str] = []
     class_value = parsed.class_value
     if class_value is None:
@@ -653,6 +657,29 @@ def validate_target(
                 errors.append(
                     f"type mismatch: output={type_value!r} gt={gt_type!r}"
                 )
+
+    if no_p1_card():
+        # Transfer and held-out runs, where most targets are written with the label in
+        # view. The [Verify] line is left out because it is dropped from the target.
+        written = "\n".join(
+            [parsed.select_reason, parsed.explanation, parsed.detection,
+             parsed.type_section, *(text for _, _, text in parsed.steps)]
+        )
+        if (
+            class_value == "B"
+            and type_value is not None
+            and type_value.strip().upper() != "NONE"
+        ):
+            errors.append(
+                f"class B (no anomaly) must be paired with <type>None</type>, "
+                f"not {type_value!r}"
+            )
+        mention = LABEL_MENTION_PATTERN.search(written)
+        if mention:
+            errors.append(
+                f"the answer says {mention.group(0)!r}: never mention a label, a "
+                "reference or the ground truth; argue from the evidence IDs alone"
+            )
 
     if not parsed.explanation.strip():
         errors.append("Explanation is empty")
@@ -773,6 +800,8 @@ def render_target_prompt(
     select_mode: str = "forced",
     dataset: Optional[str] = None,
     candidate_ids: Optional[Sequence[str]] = None,
+    allowed_types: Optional[Sequence[str]] = None,
+    library_block: Optional[str] = None,
 ) -> str:
     """Render one library prompt; ``select_mode`` decides whether the entry is forced.
 
@@ -785,23 +814,10 @@ def render_target_prompt(
     from helper.prompt import LIB_EMPTY_LIBRARY
     from library.prompts import render_deploy_prompt
 
-    resolved_dataset = dataset
-    if resolved_dataset is None:
-        lbl = record.get("label") or {}
-        has_h_port = hasattr(library, "get") and library.get("H_PORT") is not None
-        has_h_code = hasattr(library, "get") and library.get("H_CODE") is not None
-        has_h_mem = hasattr(library, "get") and library.get("H_MEM") is not None
-        has_h_jvm = hasattr(library, "get") and library.get("H_JVM") is not None
-        if has_h_port or (has_h_code and has_h_mem):
-            resolved_dataset = "aiops2025"
-        elif has_h_code or "affected_pod" in lbl:
-            resolved_dataset = "nezha"
-        elif has_h_jvm or ("affected_service" in lbl and "affected_entity" not in lbl):
-            resolved_dataset = "aiops2021"
-        else:
-            resolved_dataset = "aiops2022"
     if guard_branch:
         library_block = LIB_EMPTY_LIBRARY
+    elif library_block is not None:
+        pass
     elif candidate_ids:
         # Library.render(only=...) preserves fixed library.strategies order (no order leakage).
         library_block = library.render(only=list(candidate_ids))
@@ -817,9 +833,28 @@ def render_target_prompt(
         label_block=label_block,
         library_block=library_block,
         has_strategy_block=not guard_branch,
-        dataset=resolved_dataset,
+        dataset=dataset or "aiops2022",
+        allowed_types=allowed_types,
     )
     return prompt
+
+
+def shuffled_library_block(library: Any, sample_id: str) -> str:
+    """The library block with the non-G cards in a per-sample deterministic order."""
+    head = [s for s in library.strategies if s.strategy_id == "G"]
+    rest = sorted(
+        (s for s in library.strategies if s.strategy_id != "G"),
+        key=lambda s: hashlib.sha256(f"{sample_id}:{s.strategy_id}".encode()).hexdigest(),
+    )
+    return library._render_subset(head + rest)
+
+
+def context_render_kwargs(context: "RunContext") -> Dict[str, Any]:
+    """Dataset and type space shared by every prompt of one run."""
+    return {
+        "dataset": getattr(context.manifest, "dataset", None),
+        "allowed_types": context.allowed_types,
+    }
 
 
 def _build_sft_input(
@@ -848,6 +883,12 @@ def _build_sft_input(
         fallback_id,
         select_mode=input_mode,
         candidate_ids=context.emb_candidates(entry.sample_id),
+        library_block=(
+            shuffled_library_block(context.library, entry.sample_id)
+            if context.shuffle_library
+            else None
+        ),
+        **context_render_kwargs(context),
     )
 
 
@@ -892,6 +933,37 @@ class RunContext:
     p1_verify_enabled: bool = False
     emb_routes: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     emb_routes_path: str = ""
+    # Transfer / held-out runs. ``allowed_types`` is None for in-domain runs, which
+    # keeps their prompts unchanged.
+    allowed_types: Optional[Tuple[str, ...]] = None
+    excluded_types: Tuple[str, ...] = ()
+    shuffle_library: bool = False
+
+    def configure_types(
+        self,
+        allowed_types: Optional[str] = None,
+        exclude_types: Optional[str] = None,
+        shuffle_library: bool = False,
+    ) -> "RunContext":
+        def split_csv(value: Optional[str]) -> Tuple[str, ...]:
+            return tuple(t.strip().upper() for t in (value or "").split(",") if t.strip())
+
+        self.excluded_types = split_csv(exclude_types)
+        allowed = split_csv(allowed_types)
+        if not allowed and self.excluded_types:
+            from library.prompts import ALLOWED_ANOMALY_TYPES_BY_DATASET
+
+            allowed = ALLOWED_ANOMALY_TYPES_BY_DATASET[str(self.manifest.dataset)]
+        allowed = tuple(t for t in allowed if t not in self.excluded_types)
+        self.allowed_types = allowed or None
+        self.shuffle_library = bool(shuffle_library)
+        return self
+
+    def is_excluded(self, entry: Any) -> bool:
+        return bool(
+            entry.label_has_anomaly
+            and str(entry.anomaly_type or "").upper() in self.excluded_types
+        )
 
     def emb_candidates(self, sample_id: str) -> Optional[List[str]]:
         if not self.emb_routes:
@@ -961,6 +1033,10 @@ class RunContext:
             or profile.get("sft_data.faithfulness_checks")
         )
         rules_path = run_dir / "knowledge_rules.json"
+        from knowledge.eg_lite import no_p1_card
+
+        if no_p1_card():
+            p1_verify_enabled = False
         if p1_verify_enabled and rules_path.exists():
             p1_rules = list(RuleSet.load(rules_path).rules)
         digests: Dict[str, str] = {}
@@ -1013,7 +1089,11 @@ class RunContext:
         )
 
     def entries(self, include_probe: bool = False) -> List[Any]:
-        train = [entry for entry in self.manifest.by_split("train")]
+        train = [
+            entry
+            for entry in self.manifest.by_split("train")
+            if not self.is_excluded(entry)
+        ]
         if include_probe or self.crossfit:
             # Cross-fitting frees the 480 probe rows: each one is routed by the router
             # fitted on the other fold, so it is out-of-sample like every other row.
@@ -1116,6 +1196,7 @@ def generate_attempts(
                 guard_branch=eff_guard,
                 select_mode=eff_select_mode,
                 candidate_ids=context.emb_candidates(entry.sample_id),
+                **context_render_kwargs(context),
             )
             for _ in range(max(1, n_per_strategy)):
                 planned.append((entry, record, route, strategy_id, prompt, fallback_id))
@@ -1126,6 +1207,10 @@ def generate_attempts(
         )
     prompts = [item[4] for item in planned]
     outputs = executor.generate(prompts)
+    if len(outputs) != len(prompts):
+        raise RuntimeError(
+            f"[sft] {len(prompts)} blind prompts returned {len(outputs)} outputs"
+        )
     attempts: List[Attempt] = []
     for (entry, record, route, strategy_id, prompt, fallback_id), output in zip(
         planned, outputs
@@ -1258,6 +1343,10 @@ text outside the sections.
 """
 
 
+def _repair_prompt(errors: Sequence[str], output: str) -> str:
+    return REPAIR_PROMPT.format(errors="\n".join(f"- {e}" for e in errors), output=output)
+
+
 def repair_target(
     attempt: Attempt,
     strategy: Any,
@@ -1270,7 +1359,7 @@ def repair_target(
     errors = list(attempt.errors)
     output = attempt.output
     for _ in range(max(0, max_repairs)):
-        prompt = REPAIR_PROMPT.format(errors="\n".join(f"- {e}" for e in errors), output=output)
+        prompt = _repair_prompt(errors, output)
         output = executor.generate([prompt])[0]
         try:
             parsed = parse_target(output)
@@ -1285,6 +1374,130 @@ def repair_target(
         if not errors:
             return parsed, []
     return None, errors
+
+
+def _gt_prompt(
+    context: RunContext,
+    entry: Any,
+    record: Mapping[str, Any],
+    strategy_id: Optional[str],
+    fallback_id: Optional[str],
+    guard_branch: bool,
+) -> str:
+    from knowledge.eg_lite import no_p1_card
+    from library.prompts import (
+        LABEL_PRIVACY_NOTE,
+        default_strip_dates,
+        strip_calendar_dates,
+    )
+
+    label_block = label_block_for(record)
+    if no_p1_card():
+        if default_strip_dates():
+            label_block = strip_calendar_dates(label_block)
+        label_block = f"{label_block}\n{LABEL_PRIVACY_NOTE}"
+    return render_target_prompt(
+        record,
+        context.library,
+        context.digests.get(entry.sample_id, ""),
+        strategy_id,
+        fallback_id,
+        label_block=label_block,
+        guard_branch=guard_branch,
+        candidate_ids=context.emb_candidates(entry.sample_id),
+        **context_render_kwargs(context),
+    )
+
+
+def _check_gt_output(
+    context: RunContext,
+    entry: Any,
+    strategy_id: Optional[str],
+    fallback_id: Optional[str],
+    evidence: Sequence[str],
+    output: str,
+) -> Tuple[Optional[ParsedTarget], List[str]]:
+    try:
+        parsed = parse_target(output)
+    except ValueError as exc:
+        return None, [f"unparseable GT target: {exc}"]
+    if strategy_id and not parsed.select_primary:
+        parsed.select_primary = strategy_id
+        parsed.select_fallback = fallback_id
+    strategy = context.library.get(strategy_id) if strategy_id else None
+    coerce_step_schema(parsed, strategy)
+    errors = validate_target(
+        parsed, strategy, entry.label_has_anomaly, entry.anomaly_type, evidence
+    )
+    return parsed, errors
+
+
+def _gt_strategy_id(context: RunContext, entry: Any) -> str:
+    """The library entry a label-conditioned target is written under (no-router mode)."""
+    key = (entry.anomaly_type or "NORMAL").upper() if entry.label_has_anomaly else "NORMAL"
+    strategy_id = {
+        "NORMAL": "H_NORM",
+        "CPU": "H_CPU",
+        "MEMORY": "H_MEM",
+        "NETWORK": "H_NET",
+        "DISK": "H_DISK",
+        "JVM": "H_JVM",
+        "CODE_ERROR": "H_CODE",
+        "PORT_MISCONFIG": "H_PORT",
+    }.get(key, "G")
+    return strategy_id if context.library.get(strategy_id) is not None else "G"
+
+
+def prefetch_target_generations(
+    context: RunContext,
+    entries: Sequence[Any],
+    grouped: Mapping[str, List[Attempt]],
+    executor: Any,
+    gt_cache: Mapping[str, Any],
+    repair_cache: Mapping[str, Any],
+    repair_max: int,
+) -> None:
+    """Generate the repair and GT prompts of the target stage in batches.
+
+    The assembly loop asks for one prompt at a time, which costs a few seconds each and
+    takes hours when most blind solves fail. This pass only fills the executor's
+    prompt-keyed memo; the loop still builds every prompt and runs every check itself,
+    so a prompt that was not predicted here is generated serially as before.
+    """
+    first: List[str] = []
+    pending: List[Tuple[Any, str, List[str], str]] = []
+    for entry in entries:
+        record = context.index.get(entry.sample_id)
+        if record is None or context.emb_candidates(entry.sample_id):
+            continue
+        candidates = grouped.get(entry.sample_id, [])
+        for attempt in candidates:
+            refresh_attempt(
+                attempt, context, record, entry.label_has_anomaly, entry.anomaly_type
+            )
+        if any(attempt.ad_correct and attempt.valid for attempt in candidates):
+            continue
+        cached_repair = repair_cache.get(entry.sample_id)
+        if candidates and candidates[0].ad_correct and cached_repair is None:
+            first.append(_repair_prompt(candidates[0].errors, candidates[0].output))
+        if entry.sample_id in gt_cache or (cached_repair or {}).get("valid"):
+            continue
+        strategy_id = _gt_strategy_id(context, entry)
+        prompt = _gt_prompt(context, entry, record, strategy_id, "G", False)
+        first.append(prompt)
+        pending.append((entry, strategy_id, evidence_ids_for(record), prompt))
+    executor.prefetch(first)
+    second: List[str] = []
+    if repair_max > 0:
+        for entry, strategy_id, evidence, prompt in pending:
+            output = executor.generate([prompt])[0]
+            parsed, errors = _check_gt_output(
+                context, entry, strategy_id, "G", evidence, output
+            )
+            if parsed is None or errors:
+                second.append(_repair_prompt(errors or ["validation failed"], output))
+    executor.prefetch(second)
+    print(f"[sft] batched generation: {len(first)} first-pass, {len(second)} repair prompts")
 
 
 def _load_gt_cache(path: pathlib.Path) -> Dict[str, Dict[str, Any]]:
@@ -1306,6 +1519,13 @@ def _append_gt_cache(path: pathlib.Path, payload: Mapping[str, Any]) -> None:
         handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
 
+def drop_verify_line_without_card(parsed: Any) -> None:
+    from knowledge.eg_lite import no_p1_card
+
+    if no_p1_card():
+        parsed.verify_line = ""
+
+
 def _target_row_from_parsed(
     context: RunContext,
     entry: Any,
@@ -1319,6 +1539,7 @@ def _target_row_from_parsed(
     guard_branch = route.branch == "guard"
     fallback_id = None if guard_branch else route.fallback
     parsed.select_reason = resolve_select_reason(context, entry, parsed)
+    drop_verify_line_without_card(parsed)
     if context.p1_verify_enabled and context.p1_rules and not parsed.verify_line:
         graph = context.graphs.get(entry.sample_id)
         if graph is not None:
@@ -1411,31 +1632,11 @@ def generate_gt_target(
         # The route primary changed (e.g. tau or the library changed): the cached output
         # is written under another entry, so it is a cache miss, not a rejection. Fall
         # through and regenerate with the current strategy.
-    prompt = render_target_prompt(
-        record,
-        context.library,
-        context.digests.get(entry.sample_id, ""),
-        strategy_id,
-        fallback_id,
-        label_block=label_block_for(record),
-        guard_branch=guard_branch,
-        candidate_ids=context.emb_candidates(entry.sample_id),
-    )
+    prompt = _gt_prompt(context, entry, record, strategy_id, fallback_id, guard_branch)
     output = executor.generate([prompt])[0]
-    try:
-        parsed = parse_target(output)
-    except ValueError as exc:
-        parsed = None
-        errors = [f"unparseable GT target: {exc}"]
-    else:
-        if strategy_id and not parsed.select_primary:
-            parsed.select_primary = strategy_id
-            parsed.select_fallback = fallback_id
-        strategy = context.library.get(strategy_id) if strategy_id else None
-        coerce_step_schema(parsed, strategy)
-        errors = validate_target(
-            parsed, strategy, entry.label_has_anomaly, entry.anomaly_type, evidence
-        )
+    parsed, errors = _check_gt_output(
+        context, entry, strategy_id, fallback_id, evidence, output
+    )
     if parsed is None or errors:
         attempt = Attempt(
             sample_id=entry.sample_id,
@@ -1640,6 +1841,17 @@ def select_targets(
     }
     branch_counts = {"guard": 0, "abstain": 0, "routed": 0}
 
+    from knowledge.eg_lite import hide_router_info
+
+    if (
+        hide_router_info()
+        and hasattr(executor, "prefetch")
+        and not getattr(executor, "offline", False)
+    ):
+        prefetch_target_generations(
+            context, entries, grouped, executor, gt_cache, repair_cache, repair_max
+        )
+
     for entry in entries:
         record = context.index.get(entry.sample_id)
         if record is None:
@@ -1656,24 +1868,7 @@ def select_targets(
         is_emb_miss = False
         candidates = grouped.get(entry.sample_id, [])
         if no_router:
-            _gt_smap = {
-                "NORMAL": "H_NORM",
-                "CPU": "H_CPU",
-                "MEMORY": "H_MEM",
-                "NETWORK": "H_NET",
-                "DISK": "H_DISK",
-                "JVM": "H_JVM",
-                "CODE_ERROR": "H_CODE",
-                "PORT_MISCONFIG": "H_PORT",
-            }
-            _gt_key = (
-                (entry.anomaly_type or "NORMAL").upper()
-                if entry.label_has_anomaly
-                else "NORMAL"
-            )
-            _gt_sid = _gt_smap.get(_gt_key, "G")
-            if context.library.get(_gt_sid) is None:
-                _gt_sid = "G"
+            _gt_sid = _gt_strategy_id(context, entry)
             if cand_ids:
                 blind_ok_cand = next(
                     (
@@ -1995,6 +2190,7 @@ def _row_from_attempt(
     attempt.parsed.select_reason = resolve_select_reason(
         context, entry, attempt.parsed
     )
+    drop_verify_line_without_card(attempt.parsed)
     if context.p1_verify_enabled and context.p1_rules and not attempt.parsed.verify_line:
         graph = context.graphs.get(entry.sample_id)
         if graph is not None:
@@ -2320,6 +2516,63 @@ def write_targets(
 # --------------------------------------------------------------------------- #
 
 
+HYPOTHESIS_ID_BY_TYPE = {
+    "CPU": "H_CPU",
+    "MEMORY": "H_MEM",
+    "NETWORK": "H_NET",
+    "DISK": "H_DISK",
+    "JVM": "H_JVM",
+    "CODE_ERROR": "H_CODE",
+    "PORT_MISCONFIG": "H_PORT",
+}
+
+
+def transfer_violations(context: RunContext, path: pathlib.Path) -> Optional[Dict[str, int]]:
+    """Count forbidden content in the S5 training text of a transfer / held-out run.
+
+    Returns None for in-domain runs. Held-out labels are checked where they would act as
+    labels: the K1 entries, the allowed list, strategy ids and ``<type>`` tags. Metric
+    family words such as ``disk`` are evidence vocabulary and stay.
+    """
+    from knowledge.eg_lite import no_p1_card
+    from library.prompts import (
+        LABEL_MENTION_PATTERN,
+        P1_RULE_ID_PATTERN,
+        default_strip_dates,
+    )
+
+    if not (no_p1_card() or context.allowed_types):
+        return None
+    counts = {"rows_with_p1_router": 0, "rows_with_dis_rule": 0,
+              "rows_with_date": 0, "rows_with_held_out_label": 0,
+              "rows_with_label_mention": 0}
+    date_pattern = re.compile(r"\b20\d\d-\d\d-\d\d")
+    held = context.excluded_types
+    allowed_line = "/".join(context.allowed_types or ())
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            messages = json.loads(line)["messages"]
+            text = "\n".join(str(m.get("content") or "") for m in messages)
+            if no_p1_card():
+                counts["rows_with_label_mention"] += bool(
+                    LABEL_MENTION_PATTERN.search(str(messages[-1].get("content") or ""))
+                )
+                counts["rows_with_p1_router"] += "p1-router" in text
+                counts["rows_with_dis_rule"] += bool(P1_RULE_ID_PATTERN.search(text))
+            if default_strip_dates():
+                counts["rows_with_date"] += bool(date_pattern.search(text))
+            leaked = any(
+                f"<type>{name}</type>" in text
+                or f"\n- {name}:" in text
+                or f"\n- {HYPOTHESIS_ID_BY_TYPE[name]} (" in text
+                for name in held
+            )
+            if allowed_line and f"allowed categories {allowed_line}." not in text:
+                leaked = True
+            counts["rows_with_held_out_label"] += leaked
+    return counts
+
+
 def _make_executor(profile: Any, temperature: float, max_tokens: int) -> Any:
     from library.cli import make_executor
 
@@ -2348,7 +2601,9 @@ class _LazyExecutor:
         self.max_tokens = max_tokens
         self.offline = offline
         self._executor: Any = None
+        self._memo: Dict[str, str] = {}
         self.generated = 0
+        self.serial = 0
 
     def _ensure(self) -> Any:
         if self._executor is not None:
@@ -2367,9 +2622,27 @@ class _LazyExecutor:
         )
         return self._executor
 
-    def generate(self, prompts: Sequence[str]) -> List[str]:
+    def _run(self, prompts: Sequence[str]) -> List[str]:
+        outputs = self._ensure().generate(prompts)
+        if len(outputs) != len(prompts):
+            raise RuntimeError(
+                f"[sft] {len(prompts)} prompts returned {len(outputs)} outputs; "
+                "they can no longer be matched to samples"
+            )
         self.generated += len(prompts)
-        return self._ensure().generate(prompts)
+        return outputs
+
+    def prefetch(self, prompts: Sequence[str]) -> None:
+        """Generate ``prompts`` as one batch and keep each output under its prompt."""
+        missing = list(dict.fromkeys(p for p in prompts if p not in self._memo))
+        if missing:
+            self._memo.update(zip(missing, self._run(missing)))
+
+    def generate(self, prompts: Sequence[str]) -> List[str]:
+        missing = [p for p in prompts if p not in self._memo]
+        fresh = dict(zip(missing, self._run(missing))) if missing else {}
+        self.serial += len(missing)
+        return [self._memo[p] if p in self._memo else fresh[p] for p in prompts]
 
     def close(self) -> None:
         if self._executor is not None:
@@ -2391,6 +2664,10 @@ def run_blind(args: argparse.Namespace) -> int:
         pathlib.Path(args.library) if args.library else None,
         crossfit=bool(getattr(args, "crossfit", False)),
         emb_routes_path=emb_routes_path,
+    ).configure_types(
+        allowed_types=getattr(args, "allowed_types", None),
+        exclude_types=getattr(args, "exclude_types", None),
+        shuffle_library=getattr(args, "shuffle_library", False),
     )
     top_k = int(args.top_k or profile.get("sft_data.top_k_blind") or 2)
     entries = limit_entries(context.entries(include_probe=args.include_probe), args.limit)
@@ -2448,6 +2725,10 @@ def run_rollouts(args: argparse.Namespace) -> int:
         pathlib.Path(args.library) if args.library else None,
         crossfit=bool(getattr(args, "crossfit", False)),
         emb_routes_path=emb_routes_path,
+    ).configure_types(
+        allowed_types=getattr(args, "allowed_types", None),
+        exclude_types=getattr(args, "exclude_types", None),
+        shuffle_library=getattr(args, "shuffle_library", False),
     )
     top_k = int(args.top_k or profile.get("sft_data.top_k_blind") or 2)
     n = int(profile.get("outer.rollout_n") or 2)
@@ -2501,6 +2782,10 @@ def run_targets(args: argparse.Namespace) -> int:
         pathlib.Path(args.library) if args.library else None,
         crossfit=bool(getattr(args, "crossfit", False)),
         emb_routes_path=emb_routes_path,
+    ).configure_types(
+        allowed_types=getattr(args, "allowed_types", None),
+        exclude_types=getattr(args, "exclude_types", None),
+        shuffle_library=getattr(args, "shuffle_library", False),
     )
     blind_path = run_dir / "blind_rollouts.jsonl"
     if not blind_path.exists():
@@ -2552,9 +2837,24 @@ def run_targets(args: argparse.Namespace) -> int:
     finally:
         executor.close()
     print(
-        f"[sft] inputs={input_mode} generated_prompts={executor.generated}"
+        f"[sft] inputs={input_mode} generated_prompts={executor.generated} "
+        f"one_at_a_time={executor.serial}"
     )
+    excluded = [
+        entry for entry in context.manifest.by_split("train") if context.is_excluded(entry)
+    ]
+    stats["allowed_types"] = list(context.allowed_types or ())
+    stats["excluded_types"] = list(context.excluded_types)
+    stats["excluded_count"] = len(excluded)
+    stats["shuffle_library"] = context.shuffle_library
+    stats["norm_stats"] = (run_dir / "metric_norm_stats.json").exists()
     paths = write_targets(run_dir, rows, decisions, stats)
+    violations = transfer_violations(context, paths["messages_text"])
+    if violations is not None:
+        print(f"[sft] transfer assertions: {violations}")
+        if any(violations.values()):
+            print("[sft] STOP: the training text leaks forbidden content", file=sys.stderr)
+            return 3
     production = stats["production_lines"]
     print(
         f"[sft] targets={len(rows)}/{stats['eligible']} "
@@ -2893,6 +3193,21 @@ def main() -> int:
         help="JSON mapping sample_id -> {top1, top2_plus_norm} from library.emb_selector",
     )
     parser.add_argument("--allow-below-floor", action="store_true")
+    parser.add_argument(
+        "--allowed-types",
+        default=None,
+        help="comma-separated type space written into every prompt (transfer runs)",
+    )
+    parser.add_argument(
+        "--exclude-types",
+        default=None,
+        help="comma-separated held-out types: their windows never enter S4/S5",
+    )
+    parser.add_argument(
+        "--shuffle-library",
+        action="store_true",
+        help="shuffle non-G card order per sample in the SFT input",
+    )
     args = parser.parse_args()
     if args.selftest:
         return selftest()

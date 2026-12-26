@@ -1,0 +1,3 @@
+[xfer] /scratch3/<user>/envs/self_discovery/mindlog/bin/python -m library.build_sft_targets --run-dir results/lib/xfer_src_aiops2025/single --profile 2gpu --library results/lib/xfer_src_aiops2025/single/library_it0.json --crossfit --model-path LLMs/Qwen3.5-9B --allow-below-floor --allowed-types CPU,MEMORY,NETWORK,DISK,JVM,CODE_ERROR,PORT_MISCONFIG --stage all
+[sft] wrote results/lib/xfer_src_aiops2025/single/blind_rollouts.jsonl: 1500 attempts, 534 valid
+[sft] batched generation: 1298 first-pass, 37 repair prompts

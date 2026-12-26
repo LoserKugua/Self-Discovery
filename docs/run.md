@@ -227,7 +227,47 @@ python -m models.rationalization_assemble \
 
 `SFT_DRY_RUN=1` 只解析数据路径与参数，不启动 swift。
 
-### 1.1 七个阶段
+### 1.1 跨数据集迁移与未见故障（LOFO）
+
+`scripts/pipeline/xfer_plan.py` 定义 6 个源模型（3 个跨系统源域、3 组 LOFO）和全部评测。提示词不含路由后验、不含 P1 规则卡、不含日历日期。
+
+```bash
+python scripts/pipeline/xfer_plan.py prep            # CPU：run dir、策略库、路由器、B0、评测提示词
+python scripts/checks/check_xfer.py prep             # CPU：划分、库、路由器、配对提示词核查
+python scripts/pipeline/xfer_plan.py s4 src25 ours   # GPU：S4 目标（ours | b3）
+python scripts/checks/check_xfer.py s4 src25 ours    # 训练文本核查，不通过就不要训练
+python scripts/pipeline/xfer_plan.py groups          # 评测分组
+python scripts/pipeline/xfer_plan.py eval src25_ep2  # GPU：一组评测
+python scripts/pipeline/xfer_plan.py report          # seen / unseen 汇总
+```
+
+训练沿用 `scripts/lora/Qwen3.5-9B-swift-nezha.sh`：`MODE=lib`、`LIB_TRAIN_DATA=<run>/sft_train_messages_text.jsonl`、`SFT_NAME=xfer_<源>_<ours|b3>`、`NUM_TRAIN_EPOCHS=2`、`SAVE_STRATEGY=epoch`、`MAX_LENGTH=49152`。评测组按该名字下的 `MERGED_ep1` / `MERGED_ep2` 找合并权重。
+
+| 参数 / 变量 | 作用 |
+|---|---|
+| `LIB_NO_P1_CARD=1` | digest 只保留无监督信号摘要，S4 不写 `[Verify]` 行 |
+| `build_initial_library --include-types / --exclude-types / --global-only / --out` | 按 `target_type` 取通用策略卡，或只留 `G` |
+| `build_sft_targets --allowed-types` | 写进每条提示词的类别与策略空间 |
+| `build_sft_targets --exclude-types` | 留出类样本不进 S4 / S5 |
+| `build_sft_targets --shuffle-library` | 训练输入里非 `G` 卡片按样本打乱 |
+| `library.eval_transfer` | 目标域 `D_test` 单次评测，输出 `metrics_test_self.json`（`w_split=1.0`） |
+| `evaluate_qwen_models --anomaly-types` | 覆盖按文件名推断的标签集 |
+
+路由器基线 B0 只在目标域类别与 `NORMAL` 之间取最高分，与大模型各组看到的类别清单一致。
+
+迁移评测的固定设置，改动会让各组不可比：
+
+| 设置 | 值 |
+|---|---|
+| thinking | 微调模型 `on`；基座模型 `off`，开启时它写满长度也不给答案 |
+| `max_tokens` | 4096 |
+| 重试 | `--max-rounds 12 --keep-invalid`；仍无法解析的样本计为无异常，数量记在指标的 `unparseable` |
+
+`no_p1_card` 模式下，S4 的训练目标不允许提到参考标签，正常窗口的目标不允许带类型；违反的目标被丢弃。
+
+跨系统的训练与评测都不使用 `metric_norm_stats.json`；LOFO 是同域实验，两端都用源域 `D_tr` 正常窗口拟合的统计量。`s4` / `eval` 的 `--limit` 试跑写到 `results/lib/_smoke/`。
+
+### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |
 |---|---|---|---|
@@ -241,7 +281,7 @@ python -m models.rationalization_assemble \
 
 自动跳过只看产物在不在，不需要手动加 `SKIP_*`。产物路径与格式见 [data.md](data.md)。
 
-### 1.2 常用开关
+### 1.3 常用开关
 
 ```bash
 # 跳过某个 GPU 阶段

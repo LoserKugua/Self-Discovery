@@ -1,0 +1,8 @@
+### Candidate Analysis Strategies
+Each strategy is a typed reasoning path. Pick one by its id before instantiating it.
+- G (global meta-cot (incumbent))
+  applies when: always applicable; the incumbent chain
+  1. [X] Check traces
+  2. [X] Check logs
+  3. [X] Check metrics
+  4. [X] Conclude

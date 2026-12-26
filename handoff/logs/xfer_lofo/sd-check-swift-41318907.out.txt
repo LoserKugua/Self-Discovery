@@ -1,0 +1,5 @@
+Backend impl 'liger_kernel.ops.backends._ascend.rope' for op 'rope' could not be imported: ImportError: cannot import name 'tanh' from 'triton.language.math' (/usr/local/lib/python3.12/dist-packages/triton/language/math.py)
+Backend impl 'liger_kernel.ops.backends._ascend.rope' for op 'rope' could not be imported: ImportError: cannot import name 'tanh' from 'triton.language.math' (/usr/local/lib/python3.12/dist-packages/triton/language/math.py)
+{'loss': '1.703', 'grad_norm': '0.4479', 'learning_rate': '5e-05', 'epoch': '0.125', 'global_step/max_steps': '1/8', 'elapsed_time': '2m 6s', 'remaining_time': '14m 45s', 'memory(GiB)': '26.1', 'train_speed(s/it)': '126.4'}
+{'loss': '1.436', 'grad_norm': '0.4315', 'learning_rate': '5e-05', 'epoch': '0.625', 'global_step/max_steps': '5/8', 'elapsed_time': '2m 41s', 'remaining_time': '1m 36s', 'memory(GiB)': '26.95', 'train_speed(s/it)': '32.13'}
+{'train_runtime': '189', 'train_samples_per_second': '0.677', 'train_steps_per_second': '0.042', 'train_loss': '1.422', 'epoch': '1', 'global_step/max_steps': '8/8', 'elapsed_time': '3m 9s', 'remaining_time': '0s', 'memory(GiB)': '26.95', 'train_speed(s/it)': '23.6'}

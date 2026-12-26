@@ -1,0 +1,184 @@
+{
+  "eligible": 1600,
+  "n_targets": 1542,
+  "input_mode": "self",
+  "source_counts": {
+    "blind_success": 1499,
+    "fallback_success": 0,
+    "gt_rationalization": 43,
+    "rejected": 58
+  },
+  "label_x_source": {
+    "NORMAL": {
+      "blind_success": 768,
+      "gt_rationalization": 20,
+      "rejected": 12
+    },
+    "CPU": {
+      "blind_success": 264,
+      "gt_rationalization": 2,
+      "rejected": 1
+    },
+    "MEMORY": {
+      "blind_success": 0,
+      "gt_rationalization": 0,
+      "rejected": 0
+    },
+    "NETWORK": {
+      "blind_success": 255,
+      "gt_rationalization": 5,
+      "rejected": 6
+    },
+    "DISK": {
+      "blind_success": 0,
+      "gt_rationalization": 0,
+      "rejected": 0
+    },
+    "JVM": {
+      "blind_success": 0,
+      "gt_rationalization": 0,
+      "rejected": 0
+    },
+    "CODE_ERROR": {
+      "blind_success": 212,
+      "gt_rationalization": 16,
+      "rejected": 39
+    },
+    "PORT_MISCONFIG": {
+      "blind_success": 0,
+      "gt_rationalization": 0,
+      "rejected": 0
+    }
+  },
+  "source_imbalance_gap": 0.0051,
+  "fallback_rationalized": 30,
+  "pure_gt_fallback_count": 71,
+  "pure_gt_fallback_rate": 0.0444,
+  "fallback_rationalized_rate": 0.0187,
+  "think_normalized": true,
+  "p1_verify_enabled": true,
+  "faithfulness_violations": 2,
+  "h_norm_guard_anomaly_dropped": 0,
+  "branch_counts": {
+    "guard": 0,
+    "abstain": 0,
+    "routed": 1542
+  },
+  "blind_pass_rate_at_1": 0.9675,
+  "blind_repaired": 7,
+  "topk_pass_rate": 0.9806,
+  "primary_blind_success_rate": 0.9369,
+  "fallback_success_rate": 0.0187,
+  "gt_fallback_rate": 0.0631,
+  "validation_rejection_rate": {
+    "blind": 0.375,
+    "gt": 0.5743
+  },
+  "blind_class_a_type_none": {
+    "count": 3,
+    "rate": 0.0009
+  },
+  "per_type_target_coverage": {
+    "CPU": {
+      "targets": 266,
+      "rejected": 1,
+      "total": 267
+    },
+    "MEMORY": {
+      "targets": 0,
+      "rejected": 0,
+      "total": 0
+    },
+    "NETWORK": {
+      "targets": 260,
+      "rejected": 6,
+      "total": 266
+    },
+    "DISK": {
+      "targets": 0,
+      "rejected": 0,
+      "total": 0
+    },
+    "NORMAL": {
+      "targets": 788,
+      "rejected": 12,
+      "total": 800
+    },
+    "CODE_ERROR": {
+      "targets": 228,
+      "rejected": 39,
+      "total": 267
+    }
+  },
+  "select_distribution": {
+    "probe": {
+      "n": 480,
+      "branch_counts": {
+        "guard": 0,
+        "abstain": 0,
+        "routed": 480
+      },
+      "branch_share": {
+        "guard": 0.0,
+        "abstain": 0.0,
+        "routed": 1.0
+      },
+      "primary_counts": {
+        "H_CPU": 80,
+        "H_CODE": 64,
+        "H_NORM": 259,
+        "H_NET": 77
+      }
+    },
+    "train_minus_probe": {
+      "n": 1600,
+      "branch_counts": {
+        "guard": 0,
+        "abstain": 0,
+        "routed": 1600
+      },
+      "branch_share": {
+        "guard": 0.0,
+        "abstain": 0.0,
+        "routed": 1.0
+      },
+      "primary_counts": {
+        "H_CPU": 267,
+        "H_CODE": 227,
+        "H_NORM": 843,
+        "H_NET": 263
+      }
+    },
+    "branch_share_delta": {
+      "guard": 0.0,
+      "abstain": 0.0,
+      "routed": 0.0
+    },
+    "warning": false,
+    "rule": "any branch share difference above 10 pp is flagged"
+  },
+  "production_lines": {
+    "min_target_ratio_abs": 0.6,
+    "max_gt_fallback_rate_abs": 0.6,
+    "denominator": "D_tr (crossfit: every row is out-of-sample for the router that routes it)",
+    "eligible": 1600,
+    "n_d_tr": 1600,
+    "crossfit": true,
+    "target_ratio": 0.9637,
+    "target_ratio_d_tr": 0.9637,
+    "gt_fallback_rate": 0.0631,
+    "pure_gt_fallback_rate": 0.0444,
+    "fallback_rationalized_rate": 0.0187,
+    "target_ratio_ok": true,
+    "gt_fallback_rate_ok": true,
+    "passed": true,
+    "note": "target_ratio uses D_tr \\ D_probe, the only S4-eligible set; target_ratio_d_tr is the same count over the full D_tr and is not the line"
+  },
+  "library_hash": "2cecb274fae21c80c4a42dd2caa2a2776dcff86d",
+  "library_version": 0,
+  "round_index": 0,
+  "n_d_tr": 1600,
+  "crossfit": true,
+  "split_policy": "crossfit: every D_tr row is routed by the router_fold fitted on the other fold, so [Select] stays out-of-sample on all 1440 rows",
+  "h_norm_guard_p": 0.0
+}

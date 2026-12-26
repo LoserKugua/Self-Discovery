@@ -1,0 +1,95 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 136,
+  "fp": 730,
+  "fn": 7,
+  "tn": 127,
+  "ad_f1": 0.269574,
+  "ad_acc": 0.263,
+  "ati_acc": 0.300699,
+  "ati_macro_f1": 0.274169,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM"
+  ],
+  "seen_n": 115,
+  "seen_ati_acc": 0.33913,
+  "seen_ati_macro_f1": 0.301044,
+  "unseen_n": 28,
+  "unseen_ad_recall": 0.928571,
+  "unseen_ati_acc": 0.142857,
+  "unseen_ati_macro_f1": 0.166667,
+  "unseen_to_seen_confusion_rate": 0.785714,
+  "unseen_to_normal_fn_rate": 0.071429,
+  "per_type": {
+    "CPU": {
+      "precision": 0.2619047619047619,
+      "recall": 0.3793103448275862,
+      "f1": 0.30985915492957744,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.3333333333333333,
+      "recall": 0.034482758620689655,
+      "f1": 0.0625,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.7272727272727273,
+      "recall": 0.27586206896551724,
+      "f1": 0.4,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.31666666666666665,
+      "recall": 0.6785714285714286,
+      "f1": 0.4318181818181818,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.2,
+      "recall": 0.14285714285714285,
+      "f1": 0.16666666666666666,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "src22",
+  "system": "b3",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src22_b3/checkpoint-178-merged",
+  "library": "results/lib/xfer_targets/aiops2021/library_single.json",
+  "library_ids": [
+    "G"
+  ],
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "G": 1000
+  },
+  "exp": "xfer_22_to_21_b3"
+}

@@ -1,0 +1,5 @@
+  4. [L] Check error spans and WARN/ERROR logs
+[G.2] Check logs: All 55 logs (L00–L54) are DEBUG/INFO with successful endpoint executions and 200 responses; no ERROR/WARN, OOM, allocation failures, or port refusal.
+[G.2] Check logs: All 55 logs (L00–L54) are DEBUG/INFO with successful endpoint executions and 200 responses; no ERROR/WARN, OOM, allocation failures, or port refusal.
+Backend impl 'liger_kernel.ops.backends._ascend.rope' for op 'rope' could not be imported: ImportError: cannot import name 'tanh' from 'triton.language.math' (/usr/local/lib/python3.12/dist-packages/triton/language/math.py)
+Backend impl 'liger_kernel.ops.backends._ascend.rope' for op 'rope' could not be imported: ImportError: cannot import name 'tanh' from 'triton.language.math' (/usr/local/lib/python3.12/dist-packages/triton/language/math.py)

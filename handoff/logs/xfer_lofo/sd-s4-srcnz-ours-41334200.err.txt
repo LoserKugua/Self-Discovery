@@ -1,0 +1,4 @@
+2026-12-26 20:04:23.765 | ERROR    | utils.llm_utils:worker_vllm:234 - [worker 0,1] [Errno 104] Connection reset by peer
+Traceback (most recent call last):
+ConnectionResetError: [Errno 104] Connection reset by peer
+Generating:   0%|          | 0/1 [00:00<?, ?it/s][2026-12-26T20:22:35.073] error: *** JOB 41334200 ON g005 CANCELLED AT 2026-12-26T20:22:35 DUE to SIGNAL Terminated ***

@@ -1,0 +1,34 @@
+[lib] init-mode=p1_hypothesis: 4 declared plans (H_NORM, H_CPU, H_NET, H_CODE), no mining
+[lib] added 4 p1_hypothesis entries
+[lib] wrote results/lib/nezha_p2_hybrid/library_it0.json hash=2cecb274 entries=['G', 'H_NORM', 'H_CPU', 'H_NET', 'H_CODE']
+[lib] rendered 546 tokens (budget 1500)
+[lib]   G [G] global meta-cot (incumbent)
+[lib]   H_NORM [M] falsify all anomaly classes on pod metrics and logs
+[lib]   H_CPU [M] verify pod CPU surge and falsify network/code
+[lib]   H_NET [MT] verify NETWORK edge delay and falsify CPU/code
+[lib]   H_CODE [L] verify application CODE_ERROR and falsify CPU/network
+[router] excluded_dims=['max_self_time_ratio', 'p1_topo_edge_dur_ms', 'p1_topo_root_dur_ms', 'p1_topo_leaf_self_ms'] -> active_dims=42
+[router] w_test=5.993007 (D_test neg:pos; the split ratio is divided out)
+[router] probe samples=480 strategies=['G', 'H_NORM', 'H_CPU', 'H_NET', 'H_CODE']
+[router] prior calibration (D_tr OOF): alpha=0.75 shift=1.3429 delta_ad_f1=+0.0322 delta_ati=-0.0159 fpr_red=29.5% stop_loss_pass=True
+[router] hypothesis oof auc: {'H_NORM': 0.997, 'H_CPU': 1.0, 'H_NET': 0.998, 'H_CODE': 0.999}
+[router] class auc: {'NORMAL': 0.997, 'CPU': 1.0, 'NETWORK': 0.998, 'CODE_ERROR': 0.999}
+[router] gate min_oof_auc=0.65 admitted=['H_NORM', 'H_CPU', 'H_NET', 'H_CODE'] degraded_to_r0=False
+[router] top1 agreement=None (comparable 0)
+[router] ECE not reported: the hypothesis head predicts the layer, not ad_correct
+[router] guard admitted=True kind=p1_multivariate dim=p1_multivariate(p_NORM & no_p1_disc_rule) thr=0.85 rate=0.4387 P(NORM|trig)=0.9943 deploy_P=0.999 scope=1600
+[router] R0 default=G (CPU hypothesis fit without coverage_probe)
+[router] tau_route skipped: no coverage_probe.jsonl in CPU mode
+[router] wrote results/lib/nezha_p2_hybrid/router.json (global_batch=16)
+[router] wrote results/lib/nezha_p2_hybrid/router_fold0.json (fit fold 1, routes fold 0)
+[router] wrote results/lib/nezha_p2_hybrid/router_fold1.json (fit fold 0, routes fold 1)
+[router] wrote results/lib/nezha_p2_hybrid/rules.json (5 rules: 1 guard + 4 applicability)
+[sft] wrote results/lib/nezha_p2_hybrid/blind_rollouts.jsonl: 3200 attempts, 1979 valid
+[sft] inputs=self generated_prompts=340
+[sft] targets=1542/1600 blind=1499 fallback=0 gt=43 rejected=58
+[sft] target_ratio=0.9637 gt_fallback_rate=0.0631 lines=passed
+[sft] wrote results/lib/nezha_p2_hybrid/sft_train.jsonl
+[sft] wrote results/lib/nezha_p2_hybrid/sft_train_messages.jsonl
+[sft] wrote results/lib/nezha_p2_hybrid/sft_train_messages_text.jsonl
+[sft] wrote results/lib/nezha_p2_hybrid/sft_decisions.jsonl
+[sft] wrote results/lib/nezha_p2_hybrid/sft_stats.json

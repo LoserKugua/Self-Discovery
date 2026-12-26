@@ -1,0 +1,128 @@
+{
+  "library_hash": "92723c8ce8831b006f43baa0dd6ec3e03cb9c0cb",
+  "short_hash": "92723c8c",
+  "init_mode": "p1_hypothesis",
+  "strategies": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_CODE",
+    "H_PORT"
+  ],
+  "groups": [],
+  "mining": [
+    {
+      "group": "H_NORM",
+      "mined": false,
+      "strategy_id": "H_NORM",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Check CPU, memory, and disk positive rises",
+        "Compare deviating metrics against baseline levels",
+        "Inspect critical path duration and callee gap",
+        "Check error spans and WARN/ERROR logs",
+        "Verify whether any signal stands out",
+        "Conclude NORMAL only if all families stay quiet"
+      ],
+      "applicability": "no signal stands out and all resource families at baseline",
+      "target_type": "NORMAL"
+    },
+    {
+      "group": "H_CPU",
+      "mined": false,
+      "strategy_id": "H_CPU",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read pod and node CPU utilization rises",
+        "Compare CPU rise against memory and disk",
+        "Check whether CPU entity sits on_lat_path",
+        "Scan logs and spans for resource contention",
+        "Reconcile entity evidence with signal summary",
+        "Conclude CPU, else switch to stronger family"
+      ],
+      "applicability": "node.M.cpu elevated on pod or node entity",
+      "target_type": "CPU"
+    },
+    {
+      "group": "H_MEM",
+      "mined": false,
+      "strategy_id": "H_MEM",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read pod working_set and node memory rises",
+        "Exclude page-cache disk spikes and CPU saturation",
+        "Check trace latency on the memory entity",
+        "Scan logs for oom, allocation, gc pressure",
+        "Reconcile entity evidence with signal summary",
+        "Conclude MEMORY, else switch to stronger family"
+      ],
+      "applicability": "node.M.mem working_set or system.mem rising on entity",
+      "target_type": "MEMORY"
+    },
+    {
+      "group": "H_NET",
+      "mined": false,
+      "strategy_id": "H_NET",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Read callee_of transit gap and root latency",
+        "Check Istio edge latency and error rates",
+        "Verify callee CPU, memory, disk stay normal",
+        "Check timeout, refused, and retransmission logs",
+        "Reconcile topology gap with signal summary",
+        "Conclude NETWORK, else switch to resource fault"
+      ],
+      "applicability": "callee_of transit gap or edge.latency elevated",
+      "target_type": "NETWORK"
+    },
+    {
+      "group": "H_CODE",
+      "mined": false,
+      "strategy_id": "H_CODE",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Scan error_log and network_log for request errors",
+        "Check spans for HTTP 500 or status=1",
+        "Check service error ratio and pod process count",
+        "Rule out port refusal, DNS, and JVM logs",
+        "Reconcile application error evidence with signal summary",
+        "Conclude CODE_ERROR, else switch to stronger family"
+      ],
+      "applicability": "error_log/request error, HTTP 500 or gRPC status=1",
+      "target_type": "CODE_ERROR"
+    },
+    {
+      "group": "H_PORT",
+      "mined": false,
+      "strategy_id": "H_PORT",
+      "source": "p1_hypothesis",
+      "steps": [
+        "Check spans for gRPC status=14 or status=13",
+        "Scan network_log for failed retrieval or refusal",
+        "Check target service error and traffic metrics",
+        "Rule out DNS failure, packet loss, code error",
+        "Reconcile port-refusal evidence with signal summary",
+        "Conclude PORT_MISCONFIG, else switch to stronger family"
+      ],
+      "applicability": "gRPC status=14/13 unavailable or port refusal logs",
+      "target_type": "PORT_MISCONFIG"
+    }
+  ],
+  "warnings": [],
+  "budget": {
+    "budget": 1500,
+    "dropped": [],
+    "tokenizer": "chars/4",
+    "tokens": 759
+  },
+  "rendered_tokens": 759,
+  "global_entry_steps": [
+    "Check traces",
+    "Check logs",
+    "Check metrics",
+    "Conclude"
+  ],
+  "deviation_note": "L0.3 never truncates: the caps are reported, and L0.4 applies the exclusive-coverage / loo_quad order once the matrix exists"
+}

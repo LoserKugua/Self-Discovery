@@ -1,0 +1,338 @@
+{
+  "version": 0,
+  "round_index": 0,
+  "library_hash": "2cecb274fae21c80c4a42dd2caa2a2776dcff86d",
+  "digest_version": "digest-p1",
+  "max_strategies": 8,
+  "max_steps": 8,
+  "max_words": 8,
+  "prompt_token_budget": 1500,
+  "strategies": [
+    {
+      "strategy_id": "G",
+      "name": "global meta-cot (incumbent)",
+      "applicability": "always applicable; the incumbent chain",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Check traces",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check logs",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check metrics",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Conclude",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "G",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "G",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": null,
+      "strategy_hash": "31667eea165a8ed4f65f295822236ccac2096233"
+    },
+    {
+      "strategy_id": "H_NORM",
+      "name": "falsify all anomaly classes on pod metrics and logs",
+      "applicability": "CPU, EdgeLatency gap, SuccessRate, and logs stay normal",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Check CpuUsageRate peak and window jump stay low",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check EdgeLatency source-destination gap stays near zero",
+          "modality": "MT",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check SuccessRate stays 100% without error logs",
+          "modality": "ML",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Verify span durations stay within normal baseline",
+          "modality": "T",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile quiet signals against P1 rule card",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude NORMAL when no fault family triggers",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "max_edge_lat_dev <= 8.039683 AND p1_trace_max_dur_ms <= 1068.851013 AND p1_code_sig <= 5.0678",
+      "signature_d1": "M",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_NORM",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "NORMAL",
+      "strategy_hash": "900962c1896c68a9b1bbf2919f1fbe187e903f1a"
+    },
+    {
+      "strategy_id": "H_CPU",
+      "name": "verify pod CPU surge and falsify network/code",
+      "applicability": "pod CpuUsageRate peak or within-window jump elevated",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Read pod CpuUsageRate peak and window jump",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Confirm EdgeLatency source-destination gap stays small",
+          "modality": "MT",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check trace latency aligns with CPU pod",
+          "modality": "TM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Verify SuccessRate stays 100% without code errors",
+          "modality": "ML",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile CPU entity evidence with P1 card",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude CPU, else switch to stronger family",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "p1_cpu_rate_jump > 38.933401",
+      "signature_d1": "M",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_CPU",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "CPU",
+      "strategy_hash": "beaba3b33be21610acadac3bf0db8916971ad8bb"
+    },
+    {
+      "strategy_id": "H_NET",
+      "name": "verify NETWORK edge delay and falsify CPU/code",
+      "applicability": "EdgeLatency source-destination gap or callee gap elevated",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Read EdgeLatency source_50 minus destination_50 gap",
+          "modality": "MT",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check span duration and cross-pod callee gap",
+          "modality": "T",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Verify pod CpuUsageRate stays near normal baseline",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Rule out SuccessRate drop and error logs",
+          "modality": "ML",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile edge delay evidence with P1 card",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude NETWORK, else switch to stronger family",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "p1_topo_callee_gap_quiet > 211.334755 AND p1_net_cli_srv_gap > 0.91235 AND p1_topo_callee_gap_quiet > 631.039337",
+      "signature_d1": "MT",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_NET",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "NETWORK",
+      "strategy_hash": "dce9aa764d601a76e5bde9833cce9489d83f7e6f"
+    },
+    {
+      "strategy_id": "H_CODE",
+      "name": "verify application CODE_ERROR and falsify CPU/network",
+      "applicability": "SuccessRate drop, error/warn logs, or abnormal return",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Scan logs for error/warn severity and failures",
+          "modality": "L",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check frontend SuccessRate drop inside window",
+          "modality": "MT",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check short-circuited or failed spans in traces",
+          "modality": "T",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Rule out pod CPU surge and EdgeLatency gap",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile code error evidence with P1 card",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude CODE_ERROR, else switch to stronger family",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "p1_code_sig > 4.7319 AND robust_z_edge_lat > 4.357938",
+      "signature_d1": "L",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_CODE",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "CODE_ERROR",
+      "strategy_hash": "32d3c5c2715f59451dd726a378267a40b28c0d3b"
+    }
+  ]
+}
