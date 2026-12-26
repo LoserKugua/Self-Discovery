@@ -1418,9 +1418,17 @@ def _signed_positive_rise(
         delta = val - med
         if delta <= 0.0:
             continue
-        denom = abs(med) if abs(med) > 1e-6 else max(floor, 1e-6)
+        if floor > 0.0:
+            denom = abs(med) if abs(med) > 1e-6 else max(floor, 1e-6)
+            divisor = max(stdev, floor)
+        else:
+            # Unfloored fallback (cross-domain / cold start without norm_stats): avoid
+            # 1e-6 explosion on flat percentage or low-variance baseline series.
+            is_pct = bool(re.search(r"pct|perc|percent|util|usage|busy", metric_name, re.I))
+            fallback_floor = max(abs(med) * 0.05, 0.5 if is_pct else 0.05)
+            denom = abs(med) if abs(med) > fallback_floor else fallback_floor
+            divisor = max(stdev, fallback_floor)
         rel = delta / denom
-        divisor = max(stdev, floor) if floor > 0 else max(stdev, 1e-6)
         fz = delta / divisor
         if med_norm is not None and val < float(med_norm) * 0.5:
             fz *= 0.25

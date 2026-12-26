@@ -215,10 +215,10 @@ P1_HYPOTHESIS_PLANS_AIOPS2025: Tuple[Dict[str, Any], ...] = P1_HYPOTHESIS_PLANS_
         "target_type": "CODE_ERROR",
         "applicability": "error_log/request error, HTTP 500 or gRPC status=1",
         "steps": (
-            ("L", "Scan error_log and network_log for request errors"),
+            ("LT", "Scan error_log, network_log, and error spans for failures"),
             ("T", "Check spans for HTTP 500 or status=1"),
             ("M", "Check service error ratio and pod process count"),
-            ("L", "Rule out port refusal, DNS, and JVM logs"),
+            ("LT", "Rule out port refusal, DNS, and JVM logs"),
             ("LTM", "Reconcile application error evidence with P1 card"),
             ("LTM", "Conclude CODE_ERROR, else switch to stronger family"),
         ),
@@ -288,7 +288,7 @@ P1_HYPOTHESIS_PLANS_NEZHA: Tuple[Dict[str, Any], ...] = (
         "target_type": "CODE_ERROR",
         "applicability": "SuccessRate drop, error/warn logs, or abnormal return",
         "steps": (
-            ("L", "Scan logs for error/warn severity and failures"),
+            ("LM", "Scan logs and SuccessRate for application failures"),
             ("MT", "Check frontend SuccessRate drop inside window"),
             ("T", "Check short-circuited or failed spans in traces"),
             ("M", "Rule out pod CPU surge and EdgeLatency gap"),

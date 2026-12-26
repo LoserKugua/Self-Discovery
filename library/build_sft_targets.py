@@ -938,6 +938,103 @@ class RunContext:
     allowed_types: Optional[Tuple[str, ...]] = None
     excluded_types: Tuple[str, ...] = ()
     shuffle_library: bool = False
+    # Slow-path / hard-normal filtering (Route 1). Empty means keep all D_tr NORMALs.
+    dropped_normal_ids: set = field(default_factory=set)
+    normal_filter_stats: Dict[str, Any] = field(default_factory=dict)
+
+    def configure_normal_filter(
+        self,
+        skip_guard_normals: bool = False,
+        guard_p_thr: float = 0.85,
+        max_normal_ratio: float = 0.0,
+        open_world_gate_path: Optional[pathlib.Path] = None,
+        include_probe: bool = False,
+    ) -> "RunContext":
+        """Optionally drop easy guard NORMAL rows and cap remaining NORMALs by hardness.
+
+        Leaves existing runs unchanged when ``skip_guard_normals`` is False and
+        ``max_normal_ratio <= 0``. Uses OOF ``router_fold{0,1}.json`` when ``crossfit``
+        is enabled so hardness ranking stays out-of-sample.
+        """
+        if not skip_guard_normals and float(max_normal_ratio or 0.0) <= 0.0:
+            self.dropped_normal_ids = set()
+            self.normal_filter_stats = {}
+            return self
+
+        gate = None
+        if open_world_gate_path is not None:
+            from library.open_world_gate import OpenWorldGate
+
+            if not open_world_gate_path.exists():
+                raise SystemExit(
+                    f"[sft] missing --open-world-gate file: {open_world_gate_path}"
+                )
+            gate = OpenWorldGate.load(open_world_gate_path)
+
+        base_entries = self.entries(include_probe=include_probe)
+        normals = [e for e in base_entries if not e.label_has_anomaly]
+        anomalies = [e for e in base_entries if e.label_has_anomaly]
+
+        dropped_guard: set = set()
+        remaining_normals: List[Tuple[float, str]] = []
+        for entry in normals:
+            graph = self.graphs.get(entry.sample_id)
+            p_norm: Optional[float] = None
+            if self.crossfit and self.fold_routers and graph is not None:
+                dec = self.route(entry)
+                probs = dict(dec.probabilities or {})
+                h_probs = {k: float(v) for k, v in probs.items() if k != "G"}
+                total_p = sum(h_probs.values()) or 1.0
+                p_norm = h_probs.get("H_NORM", 0.0) / total_p
+            elif self.router is not None and not self.crossfit and graph is not None:
+                dec = self.route(entry)
+                probs = dict(dec.probabilities or {})
+                h_probs = {k: float(v) for k, v in probs.items() if k != "G"}
+                total_p = sum(h_probs.values()) or 1.0
+                p_norm = h_probs.get("H_NORM", 0.0) / total_p
+
+            ood_excess = 0.0
+            if gate is not None and graph is not None:
+                ood_excess, _, _ = gate.envelope.evaluate_graph(graph)
+            elif graph is not None and (getattr(graph, "p1_features", None) or {}):
+                # Fallback unsupervised hardness signal when no gate file is supplied.
+                ood_excess = max(
+                    (float(v) for v in graph.p1_features.values() if float(v) > 0.0),
+                    default=0.0,
+                )
+
+            if skip_guard_normals and p_norm is not None and p_norm >= float(guard_p_thr):
+                if gate is None or ood_excess < float(gate.tau_ood):
+                    dropped_guard.add(entry.sample_id)
+                    continue
+
+            # Hardness: prefer lowest p_NORM (closest to anomaly), break ties by highest OOD excess.
+            hardness = (1.0 - p_norm) if p_norm is not None else ood_excess
+            remaining_normals.append((hardness, entry.sample_id))
+
+        dropped_cap: set = set()
+        if float(max_normal_ratio or 0.0) > 0.0 and anomalies:
+            cap = max(1, int(round(float(max_normal_ratio) * len(anomalies))))
+            if len(remaining_normals) > cap:
+                # Sort hardest first (highest hardness, then deterministic sample_id).
+                remaining_normals.sort(key=lambda item: (-item[0], item[1]))
+                for _, sid in remaining_normals[cap:]:
+                    dropped_cap.add(sid)
+
+        self.dropped_normal_ids = dropped_guard | dropped_cap
+        self.normal_filter_stats = {
+            "skip_guard_normals": bool(skip_guard_normals),
+            "guard_p_thr": float(guard_p_thr),
+            "max_normal_ratio": float(max_normal_ratio or 0.0),
+            "open_world_gate": str(open_world_gate_path) if open_world_gate_path else "",
+            "raw_normals": len(normals),
+            "dropped_guard_normals": len(dropped_guard),
+            "capped_normals": len(dropped_cap),
+            "kept_normals": len(normals) - len(self.dropped_normal_ids),
+            "kept_anomalies": len(anomalies),
+        }
+        print(f"[sft] normal filter: {self.normal_filter_stats}")
+        return self
 
     def configure_types(
         self,
@@ -1093,6 +1190,7 @@ class RunContext:
             entry
             for entry in self.manifest.by_split("train")
             if not self.is_excluded(entry)
+            and entry.sample_id not in self.dropped_normal_ids
         ]
         if include_probe or self.crossfit:
             # Cross-fitting frees the 480 probe rows: each one is routed by the router
@@ -2668,6 +2766,16 @@ def run_blind(args: argparse.Namespace) -> int:
         allowed_types=getattr(args, "allowed_types", None),
         exclude_types=getattr(args, "exclude_types", None),
         shuffle_library=getattr(args, "shuffle_library", False),
+    ).configure_normal_filter(
+        skip_guard_normals=bool(getattr(args, "skip_guard_normals", False)),
+        guard_p_thr=float(getattr(args, "guard_p_thr", 0.85) or 0.85),
+        max_normal_ratio=float(getattr(args, "max_normal_ratio", 0.0) or 0.0),
+        open_world_gate_path=(
+            pathlib.Path(args.open_world_gate)
+            if getattr(args, "open_world_gate", None)
+            else None
+        ),
+        include_probe=bool(getattr(args, "include_probe", False)),
     )
     top_k = int(args.top_k or profile.get("sft_data.top_k_blind") or 2)
     entries = limit_entries(context.entries(include_probe=args.include_probe), args.limit)
@@ -2786,6 +2894,16 @@ def run_targets(args: argparse.Namespace) -> int:
         allowed_types=getattr(args, "allowed_types", None),
         exclude_types=getattr(args, "exclude_types", None),
         shuffle_library=getattr(args, "shuffle_library", False),
+    ).configure_normal_filter(
+        skip_guard_normals=bool(getattr(args, "skip_guard_normals", False)),
+        guard_p_thr=float(getattr(args, "guard_p_thr", 0.85) or 0.85),
+        max_normal_ratio=float(getattr(args, "max_normal_ratio", 0.0) or 0.0),
+        open_world_gate_path=(
+            pathlib.Path(args.open_world_gate)
+            if getattr(args, "open_world_gate", None)
+            else None
+        ),
+        include_probe=bool(getattr(args, "include_probe", False)),
     )
     blind_path = run_dir / "blind_rollouts.jsonl"
     if not blind_path.exists():
@@ -2848,6 +2966,8 @@ def run_targets(args: argparse.Namespace) -> int:
     stats["excluded_count"] = len(excluded)
     stats["shuffle_library"] = context.shuffle_library
     stats["norm_stats"] = (run_dir / "metric_norm_stats.json").exists()
+    if context.normal_filter_stats:
+        stats["s4_normal_filter"] = dict(context.normal_filter_stats)
     paths = write_targets(run_dir, rows, decisions, stats)
     violations = transfer_violations(context, paths["messages_text"])
     if violations is not None:
@@ -3207,6 +3327,28 @@ def main() -> int:
         "--shuffle-library",
         action="store_true",
         help="shuffle non-G card order per sample in the SFT input",
+    )
+    parser.add_argument(
+        "--skip-guard-normals",
+        action="store_true",
+        help="drop D_tr NORMAL windows cleanly handled by Stage-1 guard (Route 1 slow-path SFT)",
+    )
+    parser.add_argument(
+        "--guard-p-thr",
+        type=float,
+        default=0.85,
+        help="p_NORM threshold for --skip-guard-normals",
+    )
+    parser.add_argument(
+        "--open-world-gate",
+        default=None,
+        help="optional open_world_gate.json path for OOD-aware --skip-guard-normals / ranking",
+    )
+    parser.add_argument(
+        "--max-normal-ratio",
+        type=float,
+        default=0.0,
+        help="cap remaining D_tr NORMAL windows to ratio * n_anomalies (hardest first; 0 disables)",
     )
     args = parser.parse_args()
     if args.selftest:
