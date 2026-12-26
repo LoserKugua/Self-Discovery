@@ -127,6 +127,7 @@ def export_scripts():
         "bq_workspace/watch_jobs.sh", "bq_workspace/env_virga.sh", "bq_workspace/lib_env.sh",
         "bq_workspace/download_public_data.sh", "bq_workspace/run_sampled_parallel.py",
         "bq_workspace/smoke_validator.py", "bq_workspace/export_results.py",
+        "bq_workspace/drive_upload.sh", "bq_workspace/finalize.sh",
     )
     count = 0
     for pattern in patterns:

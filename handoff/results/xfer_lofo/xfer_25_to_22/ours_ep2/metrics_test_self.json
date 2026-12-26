@@ -1,0 +1,95 @@
+{
+  "w_split": 1.0,
+  "n": 972,
+  "tp": 58,
+  "fp": 28,
+  "fn": 57,
+  "tn": 829,
+  "ad_f1": 0.577114,
+  "ad_acc": 0.912551,
+  "ati_acc": 0.391304,
+  "ati_macro_f1": 0.477136,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [],
+  "seen_n": 115,
+  "seen_ati_acc": 0.391304,
+  "seen_ati_macro_f1": 0.477136,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.72,
+      "recall": 0.6206896551724138,
+      "f1": 0.6666666666666666,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.3333333333333333,
+      "recall": 0.034482758620689655,
+      "f1": 0.0625,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.8,
+      "recall": 0.5517241379310345,
+      "f1": 0.6530612244897959,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 1.0,
+      "recall": 0.35714285714285715,
+      "f1": 0.5263157894736842,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2022",
+  "src_model": "src25",
+  "system": "ours_ep2",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src25_ours/checkpoint-180-merged",
+  "library": "results/lib/xfer_targets/aiops2022/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK"
+  ],
+  "library_hash": "db3fcb7a04ef47d901c7b0373c9e6c4108a11f65",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_NORM": 890,
+    "H_NET": 37,
+    "H_CPU": 27,
+    "H_DISK": 16,
+    "H_MEM": 2
+  },
+  "exp": "xfer_25_to_22_ours_ep2"
+}

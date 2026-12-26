@@ -27,6 +27,7 @@ Self-Discovery 用 LLM 从 metrics / logs / traces 中完成微服务异常检�
 | [analysis/lib_p1_knowledge_and_sft.md](analysis/lib_p1_knowledge_and_sft.md) | P1 实测：实体归因与拓扑特征、30/30 CPU 规则门、47 维路由、S4/B4 与 SFT 三方对照 | 查 P1 知识层与 SFT 实测结果 |
 | [analysis/lib_p2_r1_evolution.md](analysis/lib_p2_r1_evolution.md) | P2 演化与收尾实测：第 1 轮回滚、零重训校准卡、`p2_hybrid` 混合 PoE 路由与时间块 OOF | 查 `aiops2022` P2 最终结果与误差定位 |
 | [analysis/lib_p2_aiops2021_transfer.md](analysis/lib_p2_aiops2021_transfer.md) | `aiops2021` 5 分类跨数据集迁移实测：同超参 `p2_hybrid` 全链路（S1–S7）与混淆矩阵分析 | 查 `aiops2021` 5 分类终测结果与复现命令 |
+| [analysis/cross_domain_and_lofo.md](analysis/cross_domain_and_lofo.md) | 跨数据集迁移与 LOFO 未见故障实测：结果表、设置、数据下载链接 | 查迁移和未见类结果、取实验数据 |
 | [analysis/grpo_framework_survey.md](analysis/grpo_framework_survey.md) | P3.0 RLVR 框架调研与 2 卡 dry-run 基准：`ms-swift 4.5.0 GRPO` 选型、非守卫采样池与 ORM 奖励规格 | 查 P3 RLVR 框架与工程规格 |
 | [analysis/lib_p3_rlvr_grpo.md](analysis/lib_p3_rlvr_grpo.md) | P3 RLVR 两轮 2 卡 GRPO 实测（`lam1` / `lam2_v2`）、6 个 checkpoint `D_val` 判决、诊断 `D_test` 与回滚归因 | 查 P3 RLVR 完整实验结论与收官口径 |
 | [analysis/dataset_audit_and_b8_fix.md](analysis/dataset_audit_and_b8_fix.md) | B8 特征选择性漂移修复（`--drop-unanchored-trace-dur`）、B9 `Tomcat_*` 物理归因、`aiops2025` 7 分类诊断与四数据集去日期审计 | 查跨数据集审计结论、B8 优化与 `LIB_STRIP_DATES=1` 用法 |

@@ -1,0 +1,86 @@
+{
+  "w_split": 1.0,
+  "n": 972,
+  "tp": 94,
+  "fp": 306,
+  "fn": 21,
+  "tn": 551,
+  "ad_f1": 0.365049,
+  "ad_acc": 0.66358,
+  "ati_acc": 0.373913,
+  "ati_macro_f1": 0.369182,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [],
+  "seen_n": 115,
+  "seen_ati_acc": 0.373913,
+  "seen_ati_macro_f1": 0.369182,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.34375,
+      "recall": 0.7586206896551724,
+      "f1": 0.4731182795698925,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.5,
+      "recall": 0.034482758620689655,
+      "f1": 0.06451612903225806,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.8571428571428571,
+      "recall": 0.41379310344827586,
+      "f1": 0.5581395348837208,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.5714285714285714,
+      "recall": 0.2857142857142857,
+      "f1": 0.38095238095238093,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2022",
+  "src_model": "src25",
+  "system": "b3",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src25_b3/checkpoint-184-merged",
+  "library": "results/lib/xfer_targets/aiops2022/library_single.json",
+  "library_ids": [
+    "G"
+  ],
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "G": 972
+  },
+  "exp": "xfer_25_to_22_b3"
+}

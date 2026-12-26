@@ -1,0 +1,95 @@
+{
+  "w_split": 1.0,
+  "n": 972,
+  "tp": 64,
+  "fp": 28,
+  "fn": 51,
+  "tn": 829,
+  "ad_f1": 0.618357,
+  "ad_acc": 0.918724,
+  "ati_acc": 0.365217,
+  "ati_macro_f1": 0.414842,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [],
+  "seen_n": 115,
+  "seen_ati_acc": 0.365217,
+  "seen_ati_macro_f1": 0.414842,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.5384615384615384,
+      "recall": 0.7241379310344828,
+      "f1": 0.6176470588235294,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.3333333333333333,
+      "recall": 0.034482758620689655,
+      "f1": 0.0625,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.9333333333333333,
+      "recall": 0.4827586206896552,
+      "f1": 0.6363636363636364,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.8571428571428571,
+      "recall": 0.21428571428571427,
+      "f1": 0.34285714285714286,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2022",
+  "src_model": "src25",
+  "system": "ours_ep1",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src25_ours/checkpoint-90-merged",
+  "library": "results/lib/xfer_targets/aiops2022/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK"
+  ],
+  "library_hash": "db3fcb7a04ef47d901c7b0373c9e6c4108a11f65",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_NORM": 886,
+    "H_CPU": 41,
+    "H_NET": 25,
+    "H_DISK": 19,
+    "H_MEM": 1
+  },
+  "exp": "xfer_25_to_22_ours_ep1"
+}

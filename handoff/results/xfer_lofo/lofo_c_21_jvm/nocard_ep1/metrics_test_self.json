@@ -1,0 +1,103 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 71,
+  "fp": 99,
+  "fn": 72,
+  "tn": 758,
+  "ad_f1": 0.453674,
+  "ad_acc": 0.829,
+  "ati_acc": 0.230769,
+  "ati_macro_f1": 0.286535,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM"
+  ],
+  "seen_n": 115,
+  "seen_ati_acc": 0.286957,
+  "seen_ati_macro_f1": 0.358169,
+  "unseen_n": 28,
+  "unseen_ad_recall": 0.785714,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.785714,
+  "unseen_to_normal_fn_rate": 0.214286,
+  "per_type": {
+    "CPU": {
+      "precision": 0.14285714285714285,
+      "recall": 0.13793103448275862,
+      "f1": 0.14035087719298248,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.8095238095238095,
+      "recall": 0.5862068965517241,
+      "f1": 0.68,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.7777777777777778,
+      "recall": 0.2413793103448276,
+      "f1": 0.368421052631579,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.38461538461538464,
+      "recall": 0.17857142857142858,
+      "f1": 0.24390243902439027,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "lofoc",
+  "system": "nocard_ep1",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_lofoc_ours/checkpoint-85-merged",
+  "library": "results/lib/lofo_c_21_jvm/library_it0.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK"
+  ],
+  "library_hash": "db3fcb7a04ef47d901c7b0373c9e6c4108a11f65",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "results/lib/lofo_c_21_jvm/metric_norm_stats.json",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_NORM": 830,
+    "H_NET": 69,
+    "H_CPU": 56,
+    "H_MEM": 24,
+    "H_DISK": 21
+  },
+  "exp": "lofo_c_21_jvm_nocard_ep1"
+}

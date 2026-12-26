@@ -1,0 +1,111 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 70,
+  "fp": 378,
+  "fn": 55,
+  "tn": 479,
+  "ad_f1": 0.244328,
+  "ad_acc": 0.559063,
+  "ati_acc": 0.136,
+  "ati_macro_f1": 0.133205,
+  "seen_types": [
+    "CPU",
+    "NETWORK",
+    "CODE_ERROR"
+  ],
+  "unseen_types": [
+    "MEMORY",
+    "DISK",
+    "JVM",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 54,
+  "seen_ati_acc": 0.185185,
+  "seen_ati_macro_f1": 0.20475,
+  "unseen_n": 71,
+  "unseen_ad_recall": 0.56338,
+  "unseen_ati_acc": 0.098592,
+  "unseen_ati_macro_f1": 0.079545,
+  "unseen_to_seen_confusion_rate": 0.323944,
+  "unseen_to_normal_fn_rate": 0.43662,
+  "per_type": {
+    "CPU": {
+      "precision": 0.3684210526315789,
+      "recall": 0.3888888888888889,
+      "f1": 0.37837837837837834,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.5,
+      "recall": 0.1111111111111111,
+      "f1": 0.1818181818181818,
+      "support": 18.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.05263157894736842,
+      "recall": 0.05555555555555555,
+      "f1": 0.05405405405405406,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.2692307692307692,
+      "recall": 0.3888888888888889,
+      "f1": 0.3181818181818182,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 17.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "srcnz",
+  "system": "b3",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_srcnz_b3/checkpoint-192-merged",
+  "library": "results/lib/xfer_targets/aiops2025/library_single.json",
+  "library_ids": [
+    "G"
+  ],
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "G": 982
+  },
+  "exp": "xfer_nezha_to_25_b3"
+}

@@ -1,0 +1,106 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 136,
+  "fp": 716,
+  "fn": 7,
+  "tn": 141,
+  "ad_f1": 0.273367,
+  "ad_acc": 0.277,
+  "ati_acc": 0.321678,
+  "ati_macro_f1": 0.30047,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM"
+  ],
+  "seen_n": 115,
+  "seen_ati_acc": 0.313043,
+  "seen_ati_macro_f1": 0.297463,
+  "unseen_n": 28,
+  "unseen_ad_recall": 1.0,
+  "unseen_ati_acc": 0.357143,
+  "unseen_ati_macro_f1": 0.3125,
+  "unseen_to_seen_confusion_rate": 0.642857,
+  "unseen_to_normal_fn_rate": 0.0,
+  "per_type": {
+    "CPU": {
+      "precision": 0.25,
+      "recall": 0.20689655172413793,
+      "f1": 0.22641509433962265,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 1.0,
+      "recall": 0.10344827586206896,
+      "f1": 0.1875,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.75,
+      "recall": 0.20689655172413793,
+      "f1": 0.32432432432432434,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.3230769230769231,
+      "recall": 0.75,
+      "f1": 0.4516129032258065,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.2777777777777778,
+      "recall": 0.35714285714285715,
+      "f1": 0.31250000000000006,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "src22",
+  "system": "ours_ep2",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src22_ours/checkpoint-178-merged",
+  "library": "results/lib/xfer_targets/aiops2021/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM"
+  ],
+  "library_hash": "1296a55520bdbf852b653299ec4b911302e42b31",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_DISK": 437,
+    "H_JVM": 324,
+    "H_NORM": 148,
+    "H_CPU": 66,
+    "H_NET": 22,
+    "H_MEM": 3
+  },
+  "exp": "xfer_22_to_21_ours_ep2"
+}

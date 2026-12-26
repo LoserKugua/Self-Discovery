@@ -1,0 +1,106 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 108,
+  "fp": 619,
+  "fn": 35,
+  "tn": 238,
+  "ad_f1": 0.248276,
+  "ad_acc": 0.346,
+  "ati_acc": 0.195804,
+  "ati_macro_f1": 0.153152,
+  "seen_types": [
+    "CPU",
+    "NETWORK"
+  ],
+  "unseen_types": [
+    "MEMORY",
+    "DISK",
+    "JVM"
+  ],
+  "seen_n": 58,
+  "seen_ati_acc": 0.017241,
+  "seen_ati_macro_f1": 0.03125,
+  "unseen_n": 85,
+  "unseen_ad_recall": 0.811765,
+  "unseen_ati_acc": 0.317647,
+  "unseen_ati_macro_f1": 0.23442,
+  "unseen_to_seen_confusion_rate": 0.129412,
+  "unseen_to_normal_fn_rate": 0.188235,
+  "per_type": {
+    "CPU": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.3333333333333333,
+      "recall": 0.034482758620689655,
+      "f1": 0.0625,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.2535211267605634,
+      "recall": 0.6428571428571429,
+      "f1": 0.36363636363636365,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.36,
+      "recall": 0.32142857142857145,
+      "f1": 0.33962264150943394,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "srcnz",
+  "system": "ours_ep1",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_srcnz_ours/checkpoint-92-merged",
+  "library": "results/lib/xfer_targets/aiops2021/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM"
+  ],
+  "library_hash": "1296a55520bdbf852b653299ec4b911302e42b31",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_DISK": 478,
+    "H_NORM": 273,
+    "H_JVM": 221,
+    "H_CPU": 20,
+    "H_NET": 6,
+    "G": 2
+  },
+  "exp": "xfer_nezha_to_21_ours_ep1"
+}

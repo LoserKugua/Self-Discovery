@@ -1,0 +1,111 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 113,
+  "fp": 677,
+  "fn": 12,
+  "tn": 180,
+  "ad_f1": 0.246995,
+  "ad_acc": 0.298371,
+  "ati_acc": 0.192,
+  "ati_macro_f1": 0.129522,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 72,
+  "seen_ati_acc": 0.333333,
+  "seen_ati_macro_f1": 0.226664,
+  "unseen_n": 53,
+  "unseen_ad_recall": 0.90566,
+  "unseen_ati_acc": 0.0,
+  "unseen_ati_macro_f1": 0.0,
+  "unseen_to_seen_confusion_rate": 0.660377,
+  "unseen_to_normal_fn_rate": 0.09434,
+  "per_type": {
+    "CPU": {
+      "precision": 0.3333333333333333,
+      "recall": 0.6111111111111112,
+      "f1": 0.43137254901960786,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.2,
+      "recall": 0.6111111111111112,
+      "f1": 0.30136986301369867,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.2,
+      "recall": 0.05555555555555555,
+      "f1": 0.08695652173913045,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.2,
+      "recall": 0.05555555555555555,
+      "f1": 0.08695652173913045,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 17.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "src22",
+  "system": "b3",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src22_b3/checkpoint-178-merged",
+  "library": "results/lib/xfer_targets/aiops2025/library_single.json",
+  "library_ids": [
+    "G"
+  ],
+  "library_hash": "d84a86db6cb36881320eff9ec59cde1c9d91af01",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "G": 982
+  },
+  "exp": "xfer_22_to_25_b3"
+}

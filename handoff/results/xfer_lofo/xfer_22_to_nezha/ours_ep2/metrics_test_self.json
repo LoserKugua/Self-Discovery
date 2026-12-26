@@ -1,0 +1,86 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 128,
+  "fp": 263,
+  "fn": 15,
+  "tn": 594,
+  "ad_f1": 0.479401,
+  "ad_acc": 0.722,
+  "ati_acc": 0.685315,
+  "ati_macro_f1": 0.717409,
+  "seen_types": [
+    "CPU",
+    "NETWORK"
+  ],
+  "unseen_types": [
+    "CODE_ERROR"
+  ],
+  "seen_n": 96,
+  "seen_ati_acc": 0.770833,
+  "seen_ati_macro_f1": 0.747347,
+  "unseen_n": 47,
+  "unseen_ad_recall": 0.851064,
+  "unseen_ati_acc": 0.510638,
+  "unseen_ati_macro_f1": 0.657534,
+  "unseen_to_seen_confusion_rate": 0.340426,
+  "unseen_to_normal_fn_rate": 0.148936,
+  "per_type": {
+    "CPU": {
+      "precision": 0.72,
+      "recall": 0.75,
+      "f1": 0.7346938775510204,
+      "support": 48.0
+    },
+    "NETWORK": {
+      "precision": 0.7307692307692307,
+      "recall": 0.7916666666666666,
+      "f1": 0.76,
+      "support": 48.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.9230769230769231,
+      "recall": 0.5106382978723404,
+      "f1": 0.6575342465753424,
+      "support": 47.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "nezha",
+  "src_model": "src22",
+  "system": "ours_ep2",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src22_ours/checkpoint-178-merged",
+  "library": "results/lib/xfer_targets/nezha/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_NET",
+    "H_CODE"
+  ],
+  "library_hash": "f1df84651f19d6a96aef54b3f5106977026a98da",
+  "allowed_types": [
+    "CPU",
+    "NETWORK",
+    "CODE_ERROR"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_NORM": 612,
+    "H_NET": 234,
+    "H_CPU": 99,
+    "H_CODE": 55
+  },
+  "exp": "xfer_22_to_nezha_ours_ep2"
+}

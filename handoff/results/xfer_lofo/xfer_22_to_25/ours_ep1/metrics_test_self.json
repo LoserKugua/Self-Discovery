@@ -1,0 +1,125 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 74,
+  "fp": 548,
+  "fn": 51,
+  "tn": 309,
+  "ad_f1": 0.198126,
+  "ad_acc": 0.39002,
+  "ati_acc": 0.104,
+  "ati_macro_f1": 0.116705,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 72,
+  "seen_ati_acc": 0.138889,
+  "seen_ati_macro_f1": 0.139949,
+  "unseen_n": 53,
+  "unseen_ad_recall": 0.773585,
+  "unseen_ati_acc": 0.056604,
+  "unseen_ati_macro_f1": 0.085714,
+  "unseen_to_seen_confusion_rate": 0.45283,
+  "unseen_to_normal_fn_rate": 0.226415,
+  "per_type": {
+    "CPU": {
+      "precision": 0.5,
+      "recall": 0.1111111111111111,
+      "f1": 0.1818181818181818,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.13043478260869565,
+      "recall": 0.3333333333333333,
+      "f1": 0.18750000000000003,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.6666666666666666,
+      "recall": 0.1111111111111111,
+      "f1": 0.1904761904761905,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 17.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.058823529411764705,
+      "recall": 0.05555555555555555,
+      "f1": 0.05714285714285714,
+      "support": 18.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 1.0,
+      "recall": 0.1111111111111111,
+      "f1": 0.19999999999999998,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "src22",
+  "system": "ours_ep1",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src22_ours/checkpoint-89-merged",
+  "library": "results/lib/xfer_targets/aiops2025/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM",
+    "H_CODE",
+    "H_PORT"
+  ],
+  "library_hash": "e65a23cec14a92bb12f0df36609860cfa53a38ef",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_MEM": 566,
+    "H_NORM": 360,
+    "H_CODE": 19,
+    "H_CPU": 18,
+    "H_DISK": 15,
+    "H_NET": 2,
+    "H_PORT": 2
+  },
+  "exp": "xfer_22_to_25_ours_ep1"
+}

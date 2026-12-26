@@ -1,0 +1,97 @@
+{
+  "w_split": 1.0,
+  "n": 972,
+  "tp": 79,
+  "fp": 49,
+  "fn": 36,
+  "tn": 808,
+  "ad_f1": 0.650206,
+  "ad_acc": 0.912551,
+  "ati_acc": 0.46087,
+  "ati_macro_f1": 0.53702,
+  "seen_types": [
+    "CPU",
+    "NETWORK"
+  ],
+  "unseen_types": [
+    "MEMORY",
+    "DISK"
+  ],
+  "seen_n": 58,
+  "seen_ati_acc": 0.586207,
+  "seen_ati_macro_f1": 0.633333,
+  "unseen_n": 57,
+  "unseen_ad_recall": 0.649123,
+  "unseen_ati_acc": 0.333333,
+  "unseen_ati_macro_f1": 0.440706,
+  "unseen_to_seen_confusion_rate": 0.210526,
+  "unseen_to_normal_fn_rate": 0.350877,
+  "per_type": {
+    "CPU": {
+      "precision": 0.5806451612903226,
+      "recall": 0.6206896551724138,
+      "f1": 0.6000000000000001,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.8421052631578947,
+      "recall": 0.5517241379310345,
+      "f1": 0.6666666666666666,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.55,
+      "recall": 0.3793103448275862,
+      "f1": 0.4489795918367347,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.8888888888888888,
+      "recall": 0.2857142857142857,
+      "f1": 0.43243243243243246,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2022",
+  "src_model": "srcnz",
+  "system": "ours_ep1",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_srcnz_ours/checkpoint-92-merged",
+  "library": "results/lib/xfer_targets/aiops2022/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK"
+  ],
+  "library_hash": "db3fcb7a04ef47d901c7b0373c9e6c4108a11f65",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_NORM": 830,
+    "H_CPU": 39,
+    "H_NET": 35,
+    "H_DISK": 34,
+    "H_MEM": 20,
+    "G": 14
+  },
+  "exp": "xfer_nezha_to_22_ours_ep1"
+}
