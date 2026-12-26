@@ -20,7 +20,7 @@ Self-Discovery 用 LLM 从 metrics / logs / traces 中完成微服务异常检�
 | [verification_checklist.md](verification_checklist.md) | 整套方法的技术细节核验清单：213 条，按组件给代码位置、期望值与验证命令 | 改代码 / 复现 / 评审前逐条核验 |
 | [data.md](data.md) | 数据目录、文件格式、模式矩阵、预处理 | 找文件 / 加数据集 |
 | [operations.md](operations.md) | 排错、资产保留、缩容、恢复 | 出问题 / 收尾 |
-| [hf_data_upload.md](hf_data_upload.md) | 把非公开数据打包传到私有 Hugging Face 库的执行步骤 | 向合作者交付数据 |
+| [hf_data_upload.md](hf_data_upload.md) | 把非公开数据打包传到私有 Hugging Face 库的执行步骤和备用传输方式 | 向合作者交付数据 |
 | [analysis/](analysis/) | Gate A、Gate B、T1/T2 的实测报告 | 想复现结论 |
 | [analysis/lib_r1_rerun.md](analysis/lib_r1_rerun.md) | r1 重跑：假设路由、digest 水平门、crossfit S4 与 Gate A 重判 | 查 I5/I6/I7 的验收数字 |
 | [analysis/lib_r2_gate_a_and_sft.md](analysis/lib_r2_gate_a_and_sft.md) | r2 实测：IMP-019 修复后的全量 Gate A（含零模型与 `system` 放置）、S4、SFT 与三方对照 | 查 P0 lite 闭环最终结果 |

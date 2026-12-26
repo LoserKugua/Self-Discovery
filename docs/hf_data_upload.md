@@ -45,6 +45,7 @@ export REPO_ID=<组织名>/self-discovery-data
 export STAGE=/root/autodl-tmp/hf_stage
 mkdir -p "$STAGE/groundtruth"
 
+source /etc/network_turbo   # AutoDL 学术加速，覆盖 GitHub 和 Hugging Face
 hf auth whoami
 ```
 
@@ -73,7 +74,7 @@ pack() {  # pack <name> <path>...
   done
   [ ${#found[@]} -gt 0 ] || return 0
   tar -h --exclude='optimizer*' --exclude='global_step*' --exclude='*-merged' \
-    -czf - "${found[@]}" | split -b 20G - "$STAGE/$name.tar.gz.part-"
+    -czf - "${found[@]}" | split -b "${PART:-20G}" - "$STAGE/$name.tar.gz.part-"
 }
 
 DS="aiops2021 aiops2022 aiops2025 nezha"
@@ -151,3 +152,59 @@ cat <下载目录>/evidence_sampled.tar.gz.part-* | tar -xzf - -C <数据盘根�
 ```
 
 其余打包名同样解包。包内路径以 `dataset/`、`results/`、`checkpoints/` 开头，`keep` 是绝对路径去掉开头 `/` 后的 `root/autodl-tmp/keep/`。
+
+## 7. Hugging Face 传不上去时
+
+按下面的顺序换方式。第 1 节的规则照样适用：目标只对接收方开放。AutoDL 学术加速不覆盖 Google Drive。
+
+### 7.1 私有 GitHub 仓库
+
+传 `evidence_sampled`、`aiops_align`、`results`、`adapters`，总量控制在 5 GB 以内，原始数据不走这里。使用者在网页上建私有仓库 `self-discovery-data`，在 Settings → Collaborators 邀请接收方的 GitHub 账号，并在本机完成 GitHub 登录。
+
+单个文件上限 100 MB，打包时换暂存目录和分片大小：
+
+```bash
+export PART=90M STAGE=/root/autodl-tmp/gh_stage
+mkdir -p "$STAGE/groundtruth"
+```
+
+回仓库根重跑第 4 节的 `pack` 定义、上述四项打包、标注文件、`MANIFEST.md`、token 扫描和 `SHA256SUMS`，然后逐个文件推送：
+
+```bash
+cd "$STAGE"
+git init -q -b main
+git remote add origin https://github.com/<账号>/self-discovery-data.git
+find . -type f -not -path './.git/*' | sort | while read -r f; do
+  git add "$f"
+  git diff --cached --quiet || git commit -qm "add ${f#./}"
+  git push -q -u origin main || break
+done
+```
+
+接收方 `git clone` 后按第 6 节校验、解包。
+
+### 7.2 接收方用 SSH 直接拉取
+
+适合原始数据这类大文件。接收方生成一把专用密钥，把公钥发给使用者：
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/autodl_transfer
+```
+
+使用者确认后把公钥追加到实例的 `~/.ssh/authorized_keys`，提供 AutoDL 控制台里的 SSH 主机和端口。公钥等于该实例的 root 权限，传完删掉这一行。传输期间实例保持开机。
+
+```bash
+rsync -avP -e 'ssh -i ~/.ssh/autodl_transfer -p <端口>' root@<主机>:/root/autodl-tmp/hf_stage/ <下载目录>/
+```
+
+### 7.3 Google Drive
+
+需要一台能访问 Google 的机器。把暂存目录下载到该机器，网页上传到一个文件夹，只分享给接收方指定的 Google 账号，权限选查看者，不开"知道链接的任何人"。免费账号容量 15 GB。
+
+接收方在 HPC 上下载，`rclone config` 建一个名为 `gdrive` 的远端：
+
+```bash
+module load rclone
+rclone config
+rclone copy --drive-shared-with-me gdrive:<文件夹> <下载目录> -P
+```
