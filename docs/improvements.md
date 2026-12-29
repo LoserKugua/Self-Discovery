@@ -2049,6 +2049,42 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
   - `D_val`（400 行，`w=5.993`）：**`98.48 / 99.57 / 95.50 / 96.87pp`**（`TP=194, FP=0, FN=6, TN=200`，省 `48.0%` 推理且 `lost_tp=0`）；
   - `D_test`（1,000 行，`FINAL_TEST=1`）：**`88.64 / 97.00 / 81.82 / 88.13pp`**（`TP=117, FP=4, FN=26, TN=853`，`P=96.7%`，`FPR=0.47%`，`CPU 100.0%`、`NETWORK 96.8%`、`CODE_ERROR 67.6%`，零跨类混淆，Train-Ticket `2023-01-29/30` 463/463 全中，省 **`79.5%`** 推理且 `lost_tp=0`，与纯路由逐位持平）。
 
+---
 
+## IMP-031：开放世界三分支门控与 S4 难负例过滤
 
+- **编号**：IMP-031
+- **状态**：implemented（三组 LOFO 端到端完成；AD F1 与未见类型正确率未达到验收目标）。
+- **作用域**：`library/open_world_gate.py`、`library/build_sft_targets.py`、`scripts/checks/check_xfer.py`、`scripts/pipeline/open_world_plan.py`、`scripts/analysis/open_world_bootstrap.py`。
 
+### 1. 问题与证据
+
+- 无门控的微调策略库在三组 LOFO `D_test` 上平均 AD F1 `38.7`，路由器 `86.5`；路由器未见类型正确率恒为 0（`docs/analysis/cross_domain_and_lofo.md`）。
+
+### 2. 机制
+
+1. `guard_normal`：`p_NORM >= 0.85`、`ood_excess < 0.50` 且无 P1 判别规则触发，直接判 `NORMAL`。
+2. `seen_confident`：`p_top1 >= 0.85`、归一化熵 `<= 0.35`，且包络未超出或超出维度的故障族与 top-1 一致。
+3. `open_world`：其余窗口，交给大模型和完整策略库。
+4. S4 用同一 `guard_normal` 条件过滤正常窗口，再按难度截断到 `max_normal_ratio` 倍异常数。
+
+### 3. 接口与数据
+
+- `combine_open_world_predictions(..., seen_confident_source="llm"|"router")`；CLI `--stage combine`、`--no-envelope`、`--seen-types`、`--eg-test`、`--preds`、`--out-metrics`。
+- `sft_stats.json` 的 `s4_normal_filter` 记录过滤前后数量与 `p1_discriminative_rules`。
+
+### 4. 兼容与回退
+
+`build_sft_targets` 不传 `--skip-guard-normals`、`--open-world-gate`、`--max-normal-ratio` 时行为不变。门控只在预测之后组合，不改原始 `preds_*.jsonl`。
+
+### 5. 验证证据
+
+- 单元测试：`open_world_gate --selftest`、`build_sft_targets --selftest` 通过，`check_lib_smoke.py` 13/13。
+- 端到端（三组 `D_test` 均值，插卡，2 epoch）：`ow` AD F1 `78.7`、已见类型正确 `45.9`、未见类型正确 `26.1`、省调用 `81.9%`；`ow_bal` 为 `59.4 / 21.7 / 31.3 / 81.9%`。
+- 归因：门控未拦即判异常的 AD F1 为 `78.8`，大模型对检测没有增益。完整结果见 `docs/analysis/open_world_lofo_route1.md`，来源 `results/lib/ow_report.json`、`results/lib/ow_bootstrap.json`。
+
+### 6. 已知限制与未决问题
+
+- LOFO-B 未见故障被门控误拦的比例从 `D_val` 的 4/50 升到 `D_test` 的 14/35。
+- 正常窗口的训练目标 92% 以上按标签补写，增加正常样本带来大量漏报。
+- 单种子；每组未见故障 28–36 条。

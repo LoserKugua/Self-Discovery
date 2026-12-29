@@ -1,0 +1,864 @@
+{
+  "dimensions": [
+    "max_rel_dev_cpu",
+    "robust_z_cpu",
+    "max_rel_dev_mem",
+    "robust_z_mem",
+    "max_rel_dev_disk_io",
+    "robust_z_disk_io",
+    "max_rel_dev_latency",
+    "robust_z_latency",
+    "err_span_ratio",
+    "err_span_count",
+    "max_self_time_ratio",
+    "err_log_count",
+    "kw_hits",
+    "max_edge_lat_dev",
+    "robust_z_edge_lat",
+    "p1_code_sig",
+    "p1_cpu_jump_z",
+    "p1_cpu_over_disk",
+    "p1_cpu_over_mem",
+    "p1_cpu_pos_fz",
+    "p1_cpu_pos_rel",
+    "p1_cpu_pure_fz",
+    "p1_cpu_wrel",
+    "p1_disk_fs_fz",
+    "p1_disk_jump_z",
+    "p1_disk_over_cpu",
+    "p1_disk_over_mem",
+    "p1_disk_pos_fz",
+    "p1_disk_pos_rel",
+    "p1_disk_pure_fz",
+    "p1_disk_sub_hits",
+    "p1_disk_wrel",
+    "p1_jvm_sig",
+    "p1_log_cnt",
+    "p1_log_code_kw",
+    "p1_log_dns_kw",
+    "p1_log_err_file",
+    "p1_log_err_file_sev_err",
+    "p1_log_err_sev",
+    "p1_log_jvm_kw",
+    "p1_log_net_err",
+    "p1_log_net_warn",
+    "p1_log_port_kw",
+    "p1_log_slow_file",
+    "p1_log_warn_sev",
+    "p1_mem_jump_z",
+    "p1_mem_over_cpu",
+    "p1_mem_over_disk",
+    "p1_mem_pos_fz",
+    "p1_mem_pos_rel",
+    "p1_mem_pure_fz",
+    "p1_mem_wrel",
+    "p1_net_err_fz",
+    "p1_net_lat_fz",
+    "p1_net_timeout_fz",
+    "p1_port_sig",
+    "p1_proc_fz",
+    "p1_span_err_total",
+    "p1_span_st_1",
+    "p1_span_st_13",
+    "p1_span_st_14",
+    "p1_span_st_2",
+    "p1_span_st_4",
+    "p1_span_st_404",
+    "p1_span_st_500",
+    "p1_span_st_9",
+    "p1_topo_callee_gap_ms",
+    "p1_topo_callee_gap_quiet",
+    "p1_topo_edge_dur_ms",
+    "p1_topo_leaf_self_ms",
+    "p1_topo_root_dur_ms",
+    "p1_trace_max_dur_ms",
+    "p1_trace_p95_dur_ms",
+    "p1_trace_span_cnt"
+  ],
+  "rules": [
+    {
+      "rule_id": "NEC_CPU_edge_latency",
+      "role": "necessary",
+      "text": "CPU: edge.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [
+        "edge.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_CPU_node_M_cpu",
+      "role": "necessary",
+      "text": "CPU: node.M.cpu is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [
+        "node.M.cpu"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_CPU_node_M_disk_io",
+      "role": "necessary",
+      "text": "CPU: node.M.disk_io is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [
+        "node.M.disk_io"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_CPU_node_M_latency",
+      "role": "necessary",
+      "text": "CPU: node.M.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [
+        "node.M.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_CPU_node_M_mem",
+      "role": "necessary",
+      "text": "CPU: node.M.mem is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [
+        "node.M.mem"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_CPU_node_T_self_time",
+      "role": "necessary",
+      "text": "CPU: node.T.self_time is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [
+        "node.T.self_time"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_MEMORY_edge_latency",
+      "role": "necessary",
+      "text": "MEMORY: edge.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [
+        "edge.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_MEMORY_node_M_cpu",
+      "role": "necessary",
+      "text": "MEMORY: node.M.cpu is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [
+        "node.M.cpu"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_MEMORY_node_M_disk_io",
+      "role": "necessary",
+      "text": "MEMORY: node.M.disk_io is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [
+        "node.M.disk_io"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_MEMORY_node_M_latency",
+      "role": "necessary",
+      "text": "MEMORY: node.M.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [
+        "node.M.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_MEMORY_node_M_mem",
+      "role": "necessary",
+      "text": "MEMORY: node.M.mem is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [
+        "node.M.mem"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_MEMORY_node_T_self_time",
+      "role": "necessary",
+      "text": "MEMORY: node.T.self_time is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [
+        "node.T.self_time"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_NETWORK_edge_latency",
+      "role": "necessary",
+      "text": "NETWORK: edge.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "NETWORK",
+      "required_signals": [
+        "edge.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_NETWORK_node_M_cpu",
+      "role": "necessary",
+      "text": "NETWORK: node.M.cpu is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "NETWORK",
+      "required_signals": [
+        "node.M.cpu"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_NETWORK_node_M_disk_io",
+      "role": "necessary",
+      "text": "NETWORK: node.M.disk_io is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "NETWORK",
+      "required_signals": [
+        "node.M.disk_io"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_NETWORK_node_M_latency",
+      "role": "necessary",
+      "text": "NETWORK: node.M.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "NETWORK",
+      "required_signals": [
+        "node.M.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_NETWORK_node_M_mem",
+      "role": "necessary",
+      "text": "NETWORK: node.M.mem is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "NETWORK",
+      "required_signals": [
+        "node.M.mem"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_DISK_edge_latency",
+      "role": "necessary",
+      "text": "DISK: edge.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [
+        "edge.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_DISK_node_M_cpu",
+      "role": "necessary",
+      "text": "DISK: node.M.cpu is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [
+        "node.M.cpu"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_DISK_node_M_disk_io",
+      "role": "necessary",
+      "text": "DISK: node.M.disk_io is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [
+        "node.M.disk_io"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_DISK_node_M_latency",
+      "role": "necessary",
+      "text": "DISK: node.M.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [
+        "node.M.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_DISK_node_M_mem",
+      "role": "necessary",
+      "text": "DISK: node.M.mem is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [
+        "node.M.mem"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_DISK_node_T_self_time",
+      "role": "necessary",
+      "text": "DISK: node.T.self_time is present in 0.980 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [
+        "node.T.self_time"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 0.98,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_JVM_edge_latency",
+      "role": "necessary",
+      "text": "JVM: edge.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "JVM",
+      "required_signals": [
+        "edge.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_JVM_node_M_cpu",
+      "role": "necessary",
+      "text": "JVM: node.M.cpu is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "JVM",
+      "required_signals": [
+        "node.M.cpu"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_JVM_node_M_disk_io",
+      "role": "necessary",
+      "text": "JVM: node.M.disk_io is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "JVM",
+      "required_signals": [
+        "node.M.disk_io"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_JVM_node_M_latency",
+      "role": "necessary",
+      "text": "JVM: node.M.latency is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "JVM",
+      "required_signals": [
+        "node.M.latency"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_JVM_node_M_mem",
+      "role": "necessary",
+      "text": "JVM: node.M.mem is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "JVM",
+      "required_signals": [
+        "node.M.mem"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "NEC_JVM_node_T_self_time",
+      "role": "necessary",
+      "text": "JVM: node.T.self_time is present in 1.000 of D_tr windows (>= 0.95)",
+      "conditions": [],
+      "strategy_id": null,
+      "anomaly_type": "JVM",
+      "required_signals": [
+        "node.T.self_time"
+      ],
+      "support": 100,
+      "source": "fit_necessary",
+      "precision": null,
+      "coverage": 1.0,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_CPU_1",
+      "role": "discriminative",
+      "text": "CPU vs rest (incl. NORMAL): p1_cpu_pure_fz >= 1.9700 AND p1_mem_pos_rel >= 50.0000 (D_tr prec 0.929, sup 78, FP 6; 5-fold OOF prec 0.900, sup 81)",
+      "conditions": [
+        {
+          "dimension": "p1_cpu_pure_fz",
+          "op": ">=",
+          "value": 1.970013
+        },
+        {
+          "dimension": "p1_mem_pos_rel",
+          "op": ">=",
+          "value": 50.0
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [],
+      "support": 78,
+      "source": "fit_discriminative",
+      "precision": 0.9286,
+      "coverage": 0.78,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_CPU_2",
+      "role": "discriminative",
+      "text": "CPU vs rest (incl. NORMAL): max_rel_dev_cpu >= 1.4313 AND p1_cpu_pos_fz >= 2.3892 (D_tr prec 0.911, sup 72, FP 7; 5-fold OOF prec 0.892, sup 74)",
+      "conditions": [
+        {
+          "dimension": "max_rel_dev_cpu",
+          "op": ">=",
+          "value": 1.431282
+        },
+        {
+          "dimension": "p1_cpu_pos_fz",
+          "op": ">=",
+          "value": 2.389171
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "CPU",
+      "required_signals": [],
+      "support": 72,
+      "source": "fit_discriminative",
+      "precision": 0.9114,
+      "coverage": 0.72,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_MEMORY_1",
+      "role": "discriminative",
+      "text": "MEMORY vs rest (incl. NORMAL): robust_z_mem >= 3.7353 (D_tr prec 0.938, sup 75, FP 5; 5-fold OOF prec 0.926, sup 75)",
+      "conditions": [
+        {
+          "dimension": "robust_z_mem",
+          "op": ">=",
+          "value": 3.735315
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [],
+      "support": 75,
+      "source": "fit_discriminative",
+      "precision": 0.9375,
+      "coverage": 0.75,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_MEMORY_2",
+      "role": "discriminative",
+      "text": "MEMORY vs rest (incl. NORMAL): p1_mem_pos_fz >= 3.7353 (D_tr prec 0.938, sup 75, FP 5; 5-fold OOF prec 0.926, sup 75)",
+      "conditions": [
+        {
+          "dimension": "p1_mem_pos_fz",
+          "op": ">=",
+          "value": 3.735315
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "MEMORY",
+      "required_signals": [],
+      "support": 75,
+      "source": "fit_discriminative",
+      "precision": 0.9375,
+      "coverage": 0.75,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_NETWORK_1",
+      "role": "discriminative",
+      "text": "NETWORK vs rest (incl. NORMAL): p1_net_lat_fz >= 163.7539 AND p1_cpu_jump_z <= 1.0000 (D_tr prec 0.859, sup 73, FP 12; 5-fold OOF prec 0.874, sup 76)",
+      "conditions": [
+        {
+          "dimension": "p1_net_lat_fz",
+          "op": ">=",
+          "value": 163.753948
+        },
+        {
+          "dimension": "p1_cpu_jump_z",
+          "op": "<=",
+          "value": 1.0
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "NETWORK",
+      "required_signals": [],
+      "support": 73,
+      "source": "fit_discriminative",
+      "precision": 0.8588,
+      "coverage": 0.73,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_NETWORK_2",
+      "role": "discriminative",
+      "text": "NETWORK vs rest (incl. NORMAL): p1_topo_root_dur_ms >= 975.2370 (D_tr prec 0.985, sup 65, FP 1; 5-fold OOF prec 1.000, sup 65)",
+      "conditions": [
+        {
+          "dimension": "p1_topo_root_dur_ms",
+          "op": ">=",
+          "value": 975.237
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "NETWORK",
+      "required_signals": [],
+      "support": 65,
+      "source": "fit_discriminative",
+      "precision": 0.9848,
+      "coverage": 0.65,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_DISK_1",
+      "role": "discriminative",
+      "text": "DISK vs rest (incl. NORMAL): p1_disk_fs_fz >= 1.7209 (D_tr prec 1.000, sup 85, FP 0; 5-fold OOF prec 1.000, sup 85)",
+      "conditions": [
+        {
+          "dimension": "p1_disk_fs_fz",
+          "op": ">=",
+          "value": 1.720866
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [],
+      "support": 85,
+      "source": "fit_discriminative",
+      "precision": 1.0,
+      "coverage": 0.85,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_DISK_2",
+      "role": "discriminative",
+      "text": "DISK vs rest (incl. NORMAL): max_rel_dev_disk_io >= 0.7103 AND p1_disk_fs_fz >= 1.7639 (D_tr prec 1.000, sup 75, FP 0; 5-fold OOF prec 1.000, sup 74)",
+      "conditions": [
+        {
+          "dimension": "max_rel_dev_disk_io",
+          "op": ">=",
+          "value": 0.710318
+        },
+        {
+          "dimension": "p1_disk_fs_fz",
+          "op": ">=",
+          "value": 1.763934
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "DISK",
+      "required_signals": [],
+      "support": 75,
+      "source": "fit_discriminative",
+      "precision": 1.0,
+      "coverage": 0.75,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    },
+    {
+      "rule_id": "DIS_JVM_1",
+      "role": "discriminative",
+      "text": "JVM vs rest (incl. NORMAL): p1_jvm_sig >= 5.0000 AND p1_log_err_sev <= 0.0000 (D_tr prec 1.000, sup 51, FP 0; 5-fold OOF prec 1.000, sup 49)",
+      "conditions": [
+        {
+          "dimension": "p1_jvm_sig",
+          "op": ">=",
+          "value": 5.0
+        },
+        {
+          "dimension": "p1_log_err_sev",
+          "op": "<=",
+          "value": 0.0
+        }
+      ],
+      "strategy_id": null,
+      "anomaly_type": "JVM",
+      "required_signals": [],
+      "support": 51,
+      "source": "fit_discriminative",
+      "precision": 1.0,
+      "coverage": 0.51,
+      "trigger_rate": null,
+      "admitted": true,
+      "reason": "",
+      "round_index": 0
+    }
+  ],
+  "disabled": []
+}

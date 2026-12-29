@@ -1,0 +1,38 @@
+41447480	s4 lofoa
+41447481	train lofoa
+41447482	eval lofoa ep2 withcard
+41447483	eval lofoa ep2 nocard
+41447484	eval lofoa ep1 withcard
+41447485	eval lofoa ep1 nocard
+41447486	s4 lofob
+41447487	train lofob
+41447488	eval lofob ep2 withcard
+41447489	eval lofob ep2 nocard
+41447490	eval lofob ep1 withcard
+41447491	eval lofob ep1 nocard
+41447492	s4 lofoc
+41447493	train lofoc
+41447494	eval lofoc ep2 withcard
+41447495	eval lofoc ep2 nocard
+41447496	eval lofoc ep1 withcard
+41447497	eval lofoc ep1 nocard
+41447498	s4 lofoa_bal
+41447499	train lofoa_bal
+41447500	eval lofoa_bal ep2 withcard
+41447501	eval lofoa_bal ep2 nocard
+41447502	eval lofoa_bal ep1 withcard
+41447503	eval lofoa_bal ep1 nocard
+41447510	s4 lofoc_bal
+41447511	train lofoc_bal
+41447512	eval lofoc_bal ep2 withcard
+41447513	eval lofoc_bal ep2 nocard
+41447514	eval lofoc_bal ep1 withcard
+41447515	eval lofoc_bal ep1 nocard
+41447516	zfix src25
+41447517	zfix src22
+41451978	s4 lofob_bal
+41451979	train lofob_bal
+41451980	eval lofob_bal ep2 withcard
+41451981	eval lofob_bal ep2 nocard
+41451982	eval lofob_bal ep1 withcard
+41451983	eval lofob_bal ep1 nocard

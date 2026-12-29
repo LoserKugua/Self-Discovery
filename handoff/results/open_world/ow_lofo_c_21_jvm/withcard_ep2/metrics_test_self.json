@@ -1,0 +1,106 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 142,
+  "fp": 855,
+  "fn": 1,
+  "tn": 2,
+  "ad_f1": 0.249123,
+  "ad_acc": 0.144,
+  "ati_acc": 0.461538,
+  "ati_macro_f1": 0.467317,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM"
+  ],
+  "seen_n": 115,
+  "seen_ati_acc": 0.521739,
+  "seen_ati_macro_f1": 0.500813,
+  "unseen_n": 28,
+  "unseen_ad_recall": 1.0,
+  "unseen_ati_acc": 0.214286,
+  "unseen_ati_macro_f1": 0.333333,
+  "unseen_to_seen_confusion_rate": 0.785714,
+  "unseen_to_normal_fn_rate": 0.0,
+  "per_type": {
+    "CPU": {
+      "precision": 0.3695652173913043,
+      "recall": 0.5862068965517241,
+      "f1": 0.4533333333333333,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.9285714285714286,
+      "recall": 0.4482758620689655,
+      "f1": 0.6046511627906977,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.7058823529411765,
+      "recall": 0.41379310344827586,
+      "f1": 0.5217391304347826,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.3157894736842105,
+      "recall": 0.6428571428571429,
+      "f1": 0.4235294117647059,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.75,
+      "recall": 0.21428571428571427,
+      "f1": 0.3333333333333333,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "lofoc",
+  "system": "ow_withcard_ep2",
+  "model": "checkpoints/Qwen3.5-9B-swift/ow_lofoc/checkpoint-82-merged",
+  "library": "results/lib/ow_targets/aiops2021/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM"
+  ],
+  "library_hash": "1296a55520bdbf852b653299ec4b911302e42b31",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "results/lib/ow_lofo_c_21_jvm/metric_norm_stats.json",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_DISK": 354,
+    "H_NET": 285,
+    "H_CPU": 172,
+    "H_JVM": 126,
+    "H_MEM": 62,
+    "H_NORM": 1
+  },
+  "exp": "ow_lofo_c_21_jvm_withcard_ep2"
+}

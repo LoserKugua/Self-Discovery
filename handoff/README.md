@@ -56,6 +56,10 @@ python -m library.eval_variants --stage summarize --run-dir "$RUN"
 python3 bq_workspace/export_results.py
 ```
 
+## 开放世界门控（Route 1）
+
+`results/open_world/` 存放三组 LOFO 两种训练集的指标、逐样本预测（只有样本号和标签）、门控参数、P1 规则、策略库、S4 统计和 Slurm 脚本；`ow_report.json` 是全部方案与门控组合的汇总，`ow_bootstrap.json` 是配对 bootstrap。结论见 [../docs/analysis/open_world_lofo_route1.md](../docs/analysis/open_world_lofo_route1.md)。
+
 ## 日志
 
 | 日志 | 内容 |

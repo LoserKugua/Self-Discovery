@@ -1,0 +1,126 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 125,
+  "fp": 844,
+  "fn": 0,
+  "tn": 13,
+  "ad_f1": 0.228519,
+  "ad_acc": 0.14053,
+  "ati_acc": 0.336,
+  "ati_macro_f1": 0.306247,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 89,
+  "seen_ati_acc": 0.438202,
+  "seen_ati_macro_f1": 0.378219,
+  "unseen_n": 36,
+  "unseen_ad_recall": 1.0,
+  "unseen_ati_acc": 0.083333,
+  "unseen_ati_macro_f1": 0.126316,
+  "unseen_to_seen_confusion_rate": 0.472222,
+  "unseen_to_normal_fn_rate": 0.0,
+  "per_type": {
+    "CPU": {
+      "precision": 0.4,
+      "recall": 0.5555555555555556,
+      "f1": 0.46511627906976744,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.225,
+      "recall": 0.5,
+      "f1": 0.3103448275862069,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.25,
+      "recall": 0.2222222222222222,
+      "f1": 0.23529411764705882,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.7142857142857143,
+      "recall": 0.8333333333333334,
+      "f1": 0.7692307692307692,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 1.0,
+      "recall": 0.058823529411764705,
+      "f1": 0.1111111111111111,
+      "support": 17.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.05,
+      "recall": 0.05555555555555555,
+      "f1": 0.052631578947368425,
+      "support": 18.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 1.0,
+      "recall": 0.1111111111111111,
+      "f1": 0.19999999999999998,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2025",
+  "src_model": "lofoa",
+  "system": "ow_withcard_ep1",
+  "model": "checkpoints/Qwen3.5-9B-swift/ow_lofoa/checkpoint-32-merged",
+  "library": "results/lib/ow_targets/aiops2025/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM",
+    "H_CODE",
+    "H_PORT"
+  ],
+  "library_hash": "1ab2da5a88e4be54f8641f2313b9a2bc31306561",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM",
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "results/lib/ow_lofo_a_25_port_code/metric_norm_stats.json",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_MEM": 522,
+    "H_CPU": 184,
+    "H_DISK": 174,
+    "H_NET": 64,
+    "H_CODE": 22,
+    "H_NORM": 13,
+    "H_PORT": 2,
+    "H_JVM": 1
+  },
+  "exp": "ow_lofo_a_25_port_code_withcard_ep1"
+}

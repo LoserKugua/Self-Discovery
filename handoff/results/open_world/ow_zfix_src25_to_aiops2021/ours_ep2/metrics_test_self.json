@@ -1,0 +1,104 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 76,
+  "fp": 348,
+  "fn": 67,
+  "tn": 509,
+  "ad_f1": 0.268078,
+  "ad_acc": 0.585,
+  "ati_acc": 0.20979,
+  "ati_macro_f1": 0.220475,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [],
+  "seen_n": 143,
+  "seen_ati_acc": 0.20979,
+  "seen_ati_macro_f1": 0.220475,
+  "unseen_n": 0,
+  "unseen_ad_recall": null,
+  "unseen_ati_acc": null,
+  "unseen_ati_macro_f1": null,
+  "unseen_to_seen_confusion_rate": null,
+  "unseen_to_normal_fn_rate": null,
+  "per_type": {
+    "CPU": {
+      "precision": 0.08333333333333333,
+      "recall": 0.034482758620689655,
+      "f1": 0.04878048780487805,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 0.4,
+      "recall": 0.06896551724137931,
+      "f1": 0.1176470588235294,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.55,
+      "recall": 0.39285714285714285,
+      "f1": 0.45833333333333337,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 0.41025641025641024,
+      "recall": 0.5714285714285714,
+      "f1": 0.47761194029850745,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "target_dataset": "aiops2021",
+  "src_model": "src25",
+  "system": "ours_ep2",
+  "model": "checkpoints/Qwen3.5-9B-swift/xfer_src25_ours/checkpoint-180-merged",
+  "library": "results/lib/xfer_targets/aiops2021/library_full.json",
+  "library_ids": [
+    "G",
+    "H_NORM",
+    "H_CPU",
+    "H_MEM",
+    "H_NET",
+    "H_DISK",
+    "H_JVM"
+  ],
+  "library_hash": "1296a55520bdbf852b653299ec4b911302e42b31",
+  "allowed_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "digest_version": "digest-p1",
+  "norm_stats": "",
+  "no_router": true,
+  "no_p1_card": true,
+  "thinking_mode": "on",
+  "max_tokens": 4096,
+  "unparseable": 0,
+  "select_distribution": {
+    "H_NORM": 576,
+    "H_JVM": 315,
+    "H_DISK": 82,
+    "H_NET": 14,
+    "H_CPU": 13
+  },
+  "exp": "ow_zfix_src25_to_aiops2021_ours_ep2"
+}

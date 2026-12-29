@@ -19,6 +19,9 @@ unseen-fault training labels:
     python -m library.open_world_gate --selftest
     python -m library.open_world_gate --stage fit --run-dir results/lib/lofo_b_25_jvm_disk
     python -m library.open_world_gate --stage audit-val --run-dir results/lib/lofo_b_25_jvm_disk
+    python -m library.open_world_gate --stage combine --run-dir results/lib/ow_x \\
+        --preds results/lib/ow_x/withcard_ep2/preds_test_self.jsonl \\
+        --seen-types CPU,MEMORY --unseen-types JVM --out-metrics out.json
 """
 
 from __future__ import annotations
@@ -326,14 +329,58 @@ class OpenWorldGate:
 # --------------------------------------------------------------------------- #
 
 
+def discriminative_rules(path: pathlib.Path) -> List[Any]:
+    """Admitted discriminative P1 rules of ``knowledge_rules.json`` ([] when absent)."""
+    from library.rules import RuleSet
+
+    if not path.exists():
+        return []
+    return [
+        r for r in RuleSet.load(path).rules if r.role == "discriminative" and r.admitted
+    ]
+
+
+def any_rule_fired(rules: Sequence[Any], graph: Any) -> bool:
+    from library.knowledge_rules import _rule_triggers
+
+    return any(_rule_triggers(rule, graph) for rule in rules)
+
+
+def decide_graphs(
+    gate: OpenWorldGate,
+    graphs: Sequence[Any],
+    router: Any,
+    rules: Sequence[Any] = (),
+) -> List[GateDecision]:
+    """Route every graph through the seen-class router and the three-branch gate."""
+    from knowledge.eg_lite import graph_vector_for_dimensions
+
+    return [
+        gate.decide(
+            g.sample_id,
+            g,
+            router.probabilities(graph_vector_for_dimensions(g, router.dimension_names)),
+            p1_disc_fired=any_rule_fired(rules, g),
+        )
+        for g in graphs
+    ]
+
+
 def combine_open_world_predictions(
     decisions: Sequence[GateDecision],
     llm_preds_by_id: Mapping[str, Any],
     seen_types: Sequence[str],
     unseen_types: Sequence[str],
     allowed_types: Sequence[str],
+    seen_confident_source: str = "llm",
 ) -> Dict[str, Any]:
-    """Combine Stage-1 ``guard_normal`` with Stage-2 LLM predictions and report seen/unseen."""
+    """Combine Stage-1 ``guard_normal`` with Stage-2 LLM predictions and report seen/unseen.
+
+    ``seen_confident_source`` decides who answers the ``seen_confident`` branch: ``llm``
+    keeps the LLM answer, ``router`` takes the seen router's top class without a call.
+    """
+    if seen_confident_source not in ("llm", "router"):
+        raise ValueError(f"unknown seen_confident_source {seen_confident_source!r}")
     from library.metrics import SamplePrediction, evaluate_seen_unseen
 
     seen_set = {t.upper() for t in seen_types}
@@ -369,14 +416,30 @@ def combine_open_world_predictions(
                     source="ow_guard_normal",
                 )
             )
+        elif dec.branch == "seen_confident" and seen_confident_source == "router":
+            combined.append(
+                SamplePrediction(
+                    sample_id=src.sample_id,
+                    gt_is_anomaly=bool(src.gt_is_anomaly),
+                    gt_type=src.gt_type,
+                    pred_is_anomaly=True,
+                    pred_type=STRATEGY_TO_FAMILY[dec.seen_top1],
+                    date=src.date,
+                    block_order=src.block_order,
+                    select_mode=src.select_mode,
+                    source="ow_seen_router",
+                )
+            )
         else:
             combined.append(src)
 
     metrics = evaluate_seen_unseen(combined, seen_types, unseen_types, allowed_types)
     metrics["branch_counts"] = dict(branch_counts)
-    metrics["llm_calls_saved_rate"] = round(
-        branch_counts["guard_normal"] / max(len(decisions), 1), 4
-    )
+    skipped = branch_counts["guard_normal"]
+    if seen_confident_source == "router":
+        skipped += branch_counts["seen_confident"]
+    metrics["seen_confident_source"] = seen_confident_source
+    metrics["llm_calls_saved_rate"] = round(skipped / max(len(decisions), 1), 4)
     metrics["guard_impact"] = {
         "saved_fp": saved_fp,
         "lost_tp_seen": lost_tp_seen,
@@ -443,6 +506,23 @@ def _audit_envelope_split(
     return summary
 
 
+def branch_summary(
+    decisions: Sequence[GateDecision], graphs: Sequence[Any], unseen_types: Sequence[str]
+) -> Dict[str, Any]:
+    """Branch counts for NORMAL / SEEN_ANOM / UNSEEN_ANOM rows (labels read for reporting)."""
+    unseen = {t.upper() for t in unseen_types}
+    by_id = {g.sample_id: g for g in graphs}
+    table: Dict[str, Counter] = {}
+    for dec in decisions:
+        g = by_id[dec.sample_id]
+        if not g.gt_is_anomaly:
+            name = "NORMAL"
+        else:
+            name = "UNSEEN_ANOM" if str(g.gt_type or "").upper() in unseen else "SEEN_ANOM"
+        table.setdefault(name, Counter())[dec.branch] += 1
+    return {k: dict(v) for k, v in sorted(table.items())}
+
+
 def selftest() -> int:
     from types import SimpleNamespace
 
@@ -475,6 +555,27 @@ def selftest() -> int:
     d_disk = gate2.decide("v3", _mk("v3", "val", True, "DISK", 1.0, 40.0), {"H_NORM": 0.95, "H_CPU": 0.05})
     assert d_disk.branch == "open_world" and d_disk.top_ood_family == "DISK", d_disk
 
+    # A fired P1 rule keeps a window away from guard_normal.
+    d_rule = gate2.decide("v4", _mk("v4", "val", False, None, 1.1, 0.5),
+                          {"H_NORM": 0.96, "H_CPU": 0.04}, p1_disc_fired=True)
+    assert d_rule.branch == "open_world", d_rule
+
+    # Combination: guard forces NORMAL; the router source replaces the LLM on seen_confident.
+    from library.metrics import SamplePrediction
+
+    preds = {
+        "v1": SamplePrediction("v1", True, "CPU", False, None),
+        "v2": SamplePrediction("v2", True, "MEMORY", True, "CPU"),
+        "v3": SamplePrediction("v3", True, "DISK", True, "DISK"),
+    }
+    for source, ati, saved in (("llm", 0.5, 1 / 3), ("router", 1.0, 2 / 3)):
+        m = combine_open_world_predictions(
+            [d_norm, d_cpu, d_disk], preds, ["CPU", "MEMORY"], ["DISK"],
+            ["CPU", "MEMORY", "DISK"], seen_confident_source=source,
+        )
+        assert (m["tp"], m["fp"], m["ati_acc"]) == (2, 0, ati), m
+        assert abs(m["llm_calls_saved_rate"] - saved) < 1e-3, m
+
     # Split guard checks
     for bad_split in ("val", "test"):
         try:
@@ -488,10 +589,45 @@ def selftest() -> int:
     return 0
 
 
+def _run_combine(
+    args: argparse.Namespace, run_dir: pathlib.Path, gate_path: pathlib.Path,
+    unseen: Sequence[str],
+) -> int:
+    from knowledge.eg_lite import EvidenceGraph
+    from library.metrics import load_preds
+    from library.router import Router
+
+    seen = [t.strip().upper() for t in args.seen_types.split(",") if t.strip()]
+    test_path = pathlib.Path(args.eg_test) if args.eg_test else run_dir / "eg_test.jsonl"
+    if not (args.preds and args.out_metrics and seen):
+        raise SystemExit("[ow-gate] combine needs --preds, --seen-types and --out-metrics")
+    with test_path.open(encoding="utf-8") as handle:
+        graphs = [EvidenceGraph.from_dict(json.loads(line)) for line in handle if line.strip()]
+    gate = OpenWorldGate.load(gate_path)
+    if args.no_envelope:
+        gate.tau_ood = math.inf
+    rules = discriminative_rules(run_dir / "knowledge_rules.json")
+    decisions = decide_graphs(gate, graphs, Router.load(run_dir / "router.json"), rules)
+    preds = {p.sample_id: p for p in load_preds(pathlib.Path(args.preds))}
+    if set(preds) != {d.sample_id for d in decisions}:
+        raise SystemExit("[ow-gate] --preds and --eg-test cover different windows")
+    metrics = combine_open_world_predictions(
+        decisions, preds, seen, unseen, [*seen, *unseen], args.seen_confident_source
+    )
+    metrics["branches"] = branch_summary(decisions, graphs, unseen)
+    metrics["envelope"] = not args.no_envelope
+    metrics["preds"] = str(args.preds)
+    out = pathlib.Path(args.out_metrics)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"[ow-gate] wrote {out}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--selftest", action="store_true")
-    parser.add_argument("--stage", default="fit", choices=("fit", "audit-val"))
+    parser.add_argument("--stage", default="fit", choices=("fit", "audit-val", "combine"))
     parser.add_argument("--run-dir", default="results/lib/r0")
     parser.add_argument("--eg", default=None, help="optional override path to eg.jsonl")
     parser.add_argument("--manifest", default=None, help="optional override path to split_manifest.json")
@@ -501,7 +637,14 @@ def main() -> int:
     parser.add_argument("--tau-seen", type=float, default=0.85)
     parser.add_argument("--tau-ent", type=float, default=0.35)
     parser.add_argument("--tau-ood", type=float, default=0.50)
-    parser.add_argument("--unseen-types", default="", help="comma-separated unseen types for audit-val")
+    parser.add_argument("--unseen-types", default="", help="comma-separated unseen types (reporting only)")
+    parser.add_argument("--seen-types", default="", help="comma-separated seen types for combine")
+    parser.add_argument("--eg-test", default=None, help="combine: test graphs (default: <run-dir>/eg_test.jsonl)")
+    parser.add_argument("--preds", default=None, help="combine: LLM preds_test_self.jsonl")
+    parser.add_argument("--seen-confident-source", choices=("llm", "router"), default="llm")
+    parser.add_argument("--no-envelope", action="store_true",
+                        help="ablation: ignore the NORMAL envelope (seen router and rules only)")
+    parser.add_argument("--out-metrics", default=None, help="combine: metrics JSON to write")
     args = parser.parse_args()
     if args.selftest:
         return selftest()
@@ -518,6 +661,10 @@ def main() -> int:
             f"[ow-gate] missing input(s): eg={eg_path} ({eg_path.exists()}), "
             f"manifest={man_path} ({man_path.exists()})"
         )
+
+    unseen = [t.strip().upper() for t in args.unseen_types.split(",") if t.strip()]
+    if args.stage == "combine":
+        return _run_combine(args, run_dir, out_path, unseen)
 
     manifest = SplitManifest.load(man_path)
     graphs = load_eg_split(eg_path, manifest)
@@ -548,8 +695,15 @@ def main() -> int:
         )
     gate = OpenWorldGate.load(out_path)
     val_graphs = [g for g in graphs if g.split == "val"]
-    unseen = [t.strip().upper() for t in args.unseen_types.split(",") if t.strip()]
     summary = _audit_envelope_split(gate, val_graphs, unseen, "val")
+    router_path = run_dir / "router.json"
+    if router_path.exists():
+        from library.router import Router
+
+        rules = discriminative_rules(run_dir / "knowledge_rules.json")
+        decisions = decide_graphs(gate, val_graphs, Router.load(router_path), rules)
+        summary["n_rules"] = len(rules)
+        summary["branches"] = branch_summary(decisions, val_graphs, unseen)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

@@ -38,6 +38,17 @@
 
 策略库能让模型说出没训练过的故障类型，同域检出远不如路由器。结论、逐组结果和数据下载链接见 [docs/analysis/cross_domain_and_lofo.md](docs/analysis/cross_domain_and_lofo.md)。
 
+开放世界门控（路由器 + P1 规则 + 正常包络）放在大模型之前，三组 LOFO 均值：
+
+| 方案（插卡） | AD F1 | 已见类型正确 | 未见类型正确 | 省调用 |
+|---|---:|---:|---:|---:|
+| GBDT 路由器 | `86.5` | `77.4` | `0.0` | — |
+| 门控 + 未微调基座 | `79.0` | `33.3` | `25.4` | `81.9%` |
+| 门控 + 难负例重训（`ow`） | `78.7` | `45.9` | `26.1` | `81.9%` |
+| 门控 + 正负 1:1 重训（`ow_bal`） | `59.4` | `21.7` | `31.3` | `81.9%` |
+
+检测收益全部来自门控：门控没有拦下的窗口不经大模型、一律判异常，AD F1 也有 `78.8`。重训提高已见类型识别，对未见类型没有可见提升。详见 [docs/analysis/open_world_lofo_route1.md](docs/analysis/open_world_lofo_route1.md)。
+
 ---
 
 ## 文档指引
@@ -53,7 +64,7 @@
 | [docs/library.md](docs/library.md) | 库版方法细节：划分、路由、P1 规则、演化、验证边界 | 改库版方法 |
 | [docs/data.md](docs/data.md) | 数据目录、字段格式与预处理 | 找文件 / 接新数据集 |
 | [docs/operations.md](docs/operations.md) | 排错、资产保留、缩容与恢复 | 运维 / 清理磁盘 |
-| [docs/improvements.md](docs/improvements.md) | `IMP-001` 至 `IMP-030` 技术改进记录 | 查历史改动与证据 |
+| [docs/improvements.md](docs/improvements.md) | `IMP-001` 至 `IMP-031` 技术改进记录 | 查历史改动与证据 |
 | [docs/analysis/](docs/analysis/) | 全部实测分析报告（迁移、消融、audit、RLVR、过拟合） | 查数字与复现命令 |
 
 ---

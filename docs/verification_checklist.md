@@ -321,3 +321,5 @@
 - [ ] `preds_{val,test}_{forced,self}.jsonl`、`metrics_{val,test}_{mode}.json`、`preds_*_guarded.jsonl`、`metrics_*_self_guarded.json`
 - [ ] `rounds/r{r}/candidates/{id}/{library.json,coverage_*.jsonl,router.json,sft_*,eval.json,decision.json}`、`rounds/state.json`、`evolve_log.jsonl`
 - [ ] `report.md`、`gate_b.md`、`gate_b_verdict.json`、`test_metrics.json`、`checks/v*.md`
+- [ ] **开放世界门控** — `python -m library.open_world_gate --selftest` 通过；`NormalEnvelope` 只用 `D_tr` 正常窗口拟合，默认 `q=99.5, tau_norm=0.85, tau_seen=0.85, tau_ent=0.35, tau_ood=0.50`；S4 正常窗口过滤与推理的 `guard_normal` 使用同一条件，含 `knowledge_rules.json` 的判别规则
+- [ ] **开放世界评测** — 报告检测收益时同时给出“门控未拦即判异常”的对照（`scripts/analysis/open_world_bootstrap.py` 的 `escalate_all`），区分门控与大模型的贡献

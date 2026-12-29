@@ -962,14 +962,17 @@ class RunContext:
             return self
 
         gate = None
+        disc_rules: List[Any] = []
         if open_world_gate_path is not None:
-            from library.open_world_gate import OpenWorldGate
+            from library.open_world_gate import OpenWorldGate, discriminative_rules
 
             if not open_world_gate_path.exists():
                 raise SystemExit(
                     f"[sft] missing --open-world-gate file: {open_world_gate_path}"
                 )
             gate = OpenWorldGate.load(open_world_gate_path)
+            # Same guard condition as inference: a fired P1 rule keeps the window.
+            disc_rules = discriminative_rules(self.run_dir / "knowledge_rules.json")
 
         base_entries = self.entries(include_probe=include_probe)
         normals = [e for e in base_entries if not e.label_has_anomaly]
@@ -1004,7 +1007,8 @@ class RunContext:
                 )
 
             if skip_guard_normals and p_norm is not None and p_norm >= float(guard_p_thr):
-                if gate is None or ood_excess < float(gate.tau_ood):
+                in_envelope = gate is None or ood_excess < float(gate.tau_ood)
+                if in_envelope and not self._any_rule_fired(disc_rules, graph):
                     dropped_guard.add(entry.sample_id)
                     continue
 
@@ -1027,6 +1031,7 @@ class RunContext:
             "guard_p_thr": float(guard_p_thr),
             "max_normal_ratio": float(max_normal_ratio or 0.0),
             "open_world_gate": str(open_world_gate_path) if open_world_gate_path else "",
+            "p1_discriminative_rules": len(disc_rules),
             "raw_normals": len(normals),
             "dropped_guard_normals": len(dropped_guard),
             "capped_normals": len(dropped_cap),
@@ -1035,6 +1040,14 @@ class RunContext:
         }
         print(f"[sft] normal filter: {self.normal_filter_stats}")
         return self
+
+    @staticmethod
+    def _any_rule_fired(rules: Sequence[Any], graph: Any) -> bool:
+        if not rules:
+            return False
+        from library.open_world_gate import any_rule_fired
+
+        return any_rule_fired(rules, graph)
 
     def configure_types(
         self,

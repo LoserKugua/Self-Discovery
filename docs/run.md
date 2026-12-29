@@ -267,6 +267,35 @@ python scripts/pipeline/xfer_plan.py report          # seen / unseen 汇总
 
 跨系统的训练与评测都不使用 `metric_norm_stats.json`；LOFO 是同域实验，两端都用源域 `D_tr` 正常窗口拟合的统计量。`s4` / `eval` 的 `--limit` 试跑写到 `results/lib/_smoke/`。
 
+#### 1.1.1 开放世界门控与难负例重训
+
+`scripts/pipeline/open_world_plan.py` 沿用上面三组 LOFO 的划分和归一化统计量，需要先跑完 `xfer_plan.py prep` 和 LOFO 各组评测。`SRC` 取 `lofoa | lofob | lofoc`，加后缀 `_bal` 是正负 1:1 的训练集。
+
+```bash
+python scripts/pipeline/open_world_plan.py prep                   # CPU：证据、路由器、P1 规则、门控、D_val 审计
+python scripts/pipeline/open_world_plan.py s4 lofoa               # GPU：S4 目标
+python scripts/pipeline/open_world_plan.py check lofoa            # 训练文本核查，不通过就不要训练
+python scripts/pipeline/open_world_plan.py eval lofoa 2 withcard  # GPU：检查点 1 | 2，nocard | withcard
+python scripts/pipeline/open_world_plan.py zfix src25             # GPU：跨系统重测，src25 | src22
+python scripts/pipeline/open_world_plan.py report                 # 各方案套门控后的汇总
+python scripts/analysis/open_world_bootstrap.py                   # 配对 bootstrap
+```
+
+训练在 `check` 与 `eval` 之间，参数与 §1.1 相同，另设 `PER_DEVICE_BS=1 GRAD_ACCUM=8`，`SFT_NAME=ow_<SRC>`，训练文本在 `open_world_plan.py dir <SRC>` 打印的目录里。
+
+| 参数 | 默认值 | 作用 |
+|---|---|---|
+| `open_world_gate --quantile` | `99.5` | 正常包络的逐维分位数，只用 `D_tr` 正常窗口拟合 |
+| `open_world_gate --tau-norm / --tau-ood` | `0.85 / 0.50` | 正常概率达到前者、包络超出量低于后者且无 P1 判别规则触发，才直接判正常 |
+| `open_world_gate --tau-seen / --tau-ent` | `0.85 / 0.35` | 已见类高置信分支的概率下限和归一化熵上限 |
+| `open_world_gate --stage combine --seen-confident-source` | `llm` | 高置信分支由大模型还是路由器回答 |
+| `open_world_gate --no-envelope` | 关 | 消融：不用正常包络 |
+| `build_sft_targets --skip-guard-normals` | 关 | 丢弃门控能拦下的正常窗口 |
+| `build_sft_targets --guard-p-thr` | `0.85` | 上一项使用的正常概率阈值 |
+| `build_sft_targets --max-normal-ratio` | 不限 | 按难度保留正常窗口，上限为异常数的倍数 |
+
+注意：`--skip-guard-normals` 会让正常窗口只剩异常的约 5%，此时 `--max-normal-ratio 1.0` 不起作用。
+
 ### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

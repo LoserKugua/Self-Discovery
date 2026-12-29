@@ -226,6 +226,9 @@ def check_s4(key: str, variant: str) -> None:
         for e in manifest.by_split("train")
         if not (e.label_has_anomaly and e.anomaly_type in source.held_out)
     )
+    kept_normals = (stats.get("s4_normal_filter") or {}).get("kept_normals")
+    if kept_normals is not None:
+        available["NORMAL"] = kept_normals     # Route 1 trains on hard NORMALs only
     print(f"  targets per class {dict(kinds)} of D_tr {dict(available)}")
     print(f"  sources {stats.get('source_counts')} excluded={stats.get('excluded_count')}")
     if not os.environ.get("XFER_SMOKE"):

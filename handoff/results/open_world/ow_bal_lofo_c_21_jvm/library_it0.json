@@ -1,0 +1,406 @@
+{
+  "version": 0,
+  "round_index": 0,
+  "library_hash": "db3fcb7a04ef47d901c7b0373c9e6c4108a11f65",
+  "digest_version": "digest-p1",
+  "max_strategies": 8,
+  "max_steps": 8,
+  "max_words": 8,
+  "prompt_token_budget": 1500,
+  "strategies": [
+    {
+      "strategy_id": "G",
+      "name": "global meta-cot (incumbent)",
+      "applicability": "always applicable; the incumbent chain",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Check traces",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check logs",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check metrics",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Conclude",
+          "modality": "X",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "G",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "G",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": null,
+      "strategy_hash": "31667eea165a8ed4f65f295822236ccac2096233"
+    },
+    {
+      "strategy_id": "H_NORM",
+      "name": "confirm normal with cross-family checks",
+      "applicability": "no signal stands out and all resource families at baseline",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Check CPU, memory, and disk positive rises",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Compare deviating metrics against baseline levels",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Inspect critical path duration and callee gap",
+          "modality": "T",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Check error spans and WARN/ERROR logs",
+          "modality": "L",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Verify whether any signal stands out",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude NORMAL only if all families stay quiet",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "M",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_NORM",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "NORMAL",
+      "strategy_hash": "d9d43467665010c14210f23f49811eda7f9426d0"
+    },
+    {
+      "strategy_id": "H_CPU",
+      "name": "verify CPU entity and falsify competing types",
+      "applicability": "node.M.cpu elevated on pod or node entity",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Read pod and node CPU utilization rises",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Compare CPU rise against memory and disk",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check whether CPU entity sits on_lat_path",
+          "modality": "TM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Scan logs and spans for resource contention",
+          "modality": "L",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile entity evidence with signal summary",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude CPU, else switch to stronger family",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "M",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_CPU",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "CPU",
+      "strategy_hash": "6d2618508800271b9fda2b21e6ea868fdb03fa07"
+    },
+    {
+      "strategy_id": "H_MEM",
+      "name": "verify MEMORY entity and falsify competing types",
+      "applicability": "node.M.mem working_set or system.mem rising on entity",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Read pod working_set and node memory rises",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Exclude page-cache disk spikes and CPU saturation",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Check trace latency on the memory entity",
+          "modality": "TM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Scan logs for oom, allocation, gc pressure",
+          "modality": "L",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile entity evidence with signal summary",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude MEMORY, else switch to stronger family",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "M",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_MEM",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "MEMORY",
+      "strategy_hash": "340c81ca870c53d0067c2f3658467fe977272ee8"
+    },
+    {
+      "strategy_id": "H_NET",
+      "name": "verify NETWORK topology gap and falsify resources",
+      "applicability": "callee_of transit gap or edge.latency elevated",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Read callee_of transit gap and root latency",
+          "modality": "T",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check Istio edge latency and error rates",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Verify callee CPU, memory, disk stay normal",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Check timeout, refused, and retransmission logs",
+          "modality": "L",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile topology gap with signal summary",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude NETWORK, else switch to resource fault",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "T",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_NET",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "NETWORK",
+      "strategy_hash": "51f5cc4d0f58a2c118e998742cb2dfe6f7d9a026"
+    },
+    {
+      "strategy_id": "H_DISK",
+      "name": "verify DISK I/O surge and falsify competing types",
+      "applicability": "node.M.disk_io await, util, queue rising together",
+      "steps": [
+        {
+          "index": 0,
+          "text": "Read disk await, util, iowait, queue depth",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 1,
+          "text": "Check multiple disk metrics rising together",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 2,
+          "text": "Rule out primary CPU or memory spikes",
+          "modality": "M",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 3,
+          "text": "Scan logs and traces for slow I/O",
+          "modality": "LT",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 4,
+          "text": "Reconcile disk metrics with signal summary",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        },
+        {
+          "index": 5,
+          "text": "Conclude DISK, else switch to stronger family",
+          "modality": "LTM",
+          "check_type": "",
+          "scope": ""
+        }
+      ],
+      "applicability_pred": "",
+      "signature_d1": "M",
+      "source_operator": "init",
+      "parent_ids": [],
+      "group_key": "H_DISK",
+      "group_success_rate": null,
+      "coverage": {
+        "coverage_share": null,
+        "per_type_coverage": {},
+        "exclusive_type_coverage": 0,
+        "loo_quad": null,
+        "mean_auc": null
+      },
+      "round_index": 0,
+      "layer": 1,
+      "mutation_rules": [],
+      "schema_version": 1,
+      "target_type": "DISK",
+      "strategy_hash": "637abd3d6d11c0e2605ba6fcd3c14d5fdd0f4426"
+    }
+  ]
+}
