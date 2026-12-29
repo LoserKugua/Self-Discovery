@@ -1,0 +1,111 @@
+{
+  "w_split": 1.0,
+  "n": 982,
+  "tp": 117,
+  "fp": 64,
+  "fn": 8,
+  "tn": 793,
+  "ad_f1": 0.764706,
+  "ad_acc": 0.92668,
+  "ati_acc": 0.52,
+  "ati_macro_f1": 0.519094,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK",
+    "JVM"
+  ],
+  "unseen_types": [
+    "CODE_ERROR",
+    "PORT_MISCONFIG"
+  ],
+  "seen_n": 89,
+  "seen_ati_acc": 0.640449,
+  "seen_ati_macro_f1": 0.600939,
+  "unseen_n": 36,
+  "unseen_ad_recall": 0.972222,
+  "unseen_ati_acc": 0.222222,
+  "unseen_ati_macro_f1": 0.314483,
+  "unseen_to_seen_confusion_rate": 0.472222,
+  "unseen_to_normal_fn_rate": 0.027778,
+  "per_type": {
+    "CPU": {
+      "precision": 0.5,
+      "recall": 0.3888888888888889,
+      "f1": 0.43750000000000006,
+      "support": 18.0
+    },
+    "MEMORY": {
+      "precision": 0.3684210526315789,
+      "recall": 0.7777777777777778,
+      "f1": 0.5,
+      "support": 18.0
+    },
+    "NETWORK": {
+      "precision": 0.8,
+      "recall": 0.6666666666666666,
+      "f1": 0.7272727272727272,
+      "support": 18.0
+    },
+    "DISK": {
+      "precision": 0.6923076923076923,
+      "recall": 1.0,
+      "f1": 0.8181818181818181,
+      "support": 18.0
+    },
+    "JVM": {
+      "precision": 1.0,
+      "recall": 0.35294117647058826,
+      "f1": 0.5217391304347826,
+      "support": 17.0
+    },
+    "CODE_ERROR": {
+      "precision": 0.09090909090909091,
+      "recall": 0.05555555555555555,
+      "f1": 0.06896551724137931,
+      "support": 18.0
+    },
+    "PORT_MISCONFIG": {
+      "precision": 1.0,
+      "recall": 0.3888888888888889,
+      "f1": 0.56,
+      "support": 18.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "branch_counts": {
+    "open_world": 131,
+    "guard_normal": 790,
+    "seen_confident": 61
+  },
+  "seen_confident_source": "router",
+  "llm_calls_saved_rate": 0.8666,
+  "guard_impact": {
+    "saved_fp": 627,
+    "lost_tp_seen": 0,
+    "lost_tp_unseen": 0
+  },
+  "branches": {
+    "NORMAL": {
+      "open_world": 66,
+      "guard_normal": 790,
+      "seen_confident": 1
+    },
+    "SEEN_ANOM": {
+      "open_world": 33,
+      "seen_confident": 56
+    },
+    "UNSEEN_ANOM": {
+      "open_world": 32,
+      "seen_confident": 4
+    }
+  },
+  "envelope": true,
+  "preds": "results/lib/ow_v2_lofo_a_25_port_code/base_withcard/preds_test_self.jsonl"
+}

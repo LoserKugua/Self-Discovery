@@ -296,6 +296,22 @@ python scripts/analysis/open_world_bootstrap.py                   # 配对 boots
 
 注意：`--skip-guard-normals` 会让正常窗口只剩异常的约 5%，此时 `--max-normal-ratio 1.0` 不起作用。
 
+#### 1.1.2 零重训诊断
+
+依赖 §1.1.1 `prep` 产出的 `results/lib/ow_<tag>/`；`zfix_v2` 需要 `xfer_<SRC>_ours/MERGED_ep2` 指向的合并权重。
+
+```bash
+python scripts/pipeline/open_world_plan.py base_v2 lofoa   # CPU+GPU：重抽证据、重拟合门控、评测基座；lofoa | lofob | lofoc
+python scripts/pipeline/open_world_plan.py base_v2 lofob --drop-injection-logs   # 对照：隐藏注入工具日志
+python scripts/pipeline/open_world_plan.py zfix_v2 src25   # GPU：跨系统重测，src25 | src22
+python scripts/analysis/open_world_v2_diag.py              # CPU：门控组合、对照与配对 bootstrap
+```
+
+| 参数 / 变量 | 默认值 | 作用 |
+|---|---|---|
+| `open_world_gate --max-dim-oof-fpr` | `0.02` | 正常包络丢弃跨日期块超标率高于此值的维度；`1.0` 关闭裁剪 |
+| `LIB_DROP_INJECTION_LOGS` | `0` | 设为 `1` 时读取证据即删掉故障注入工具写的日志，摘要与提示词都看不到；`base_v2 --drop-injection-logs` 会设置它，输出到 `ow_v2_noinj_<tag>` |
+
 ### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

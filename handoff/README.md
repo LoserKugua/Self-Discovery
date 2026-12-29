@@ -60,6 +60,10 @@ python3 bq_workspace/export_results.py
 
 `results/open_world/` 存放三组 LOFO 两种训练集的指标、逐样本预测（只有样本号和标签）、门控参数、P1 规则、策略库、S4 统计和 Slurm 脚本；`ow_report.json` 是全部方案与门控组合的汇总，`ow_bootstrap.json` 是配对 bootstrap。结论见 [../docs/analysis/open_world_lofo_route1.md](../docs/analysis/open_world_lofo_route1.md)。
 
+## 开放世界零重训诊断（Route 1.1）
+
+`results/open_world_v2/` 存放修复后提示词的基座预测、两组对照、跨系统重测、门控参数和 Slurm 脚本；`ow_v2_diag.json` 是全部组合的汇总。结论见 [../docs/analysis/open_world_route1_1_v2_diag.md](../docs/analysis/open_world_route1_1_v2_diag.md)。
+
 ## 日志
 
 | 日志 | 内容 |

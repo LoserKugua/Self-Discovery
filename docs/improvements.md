@@ -2094,7 +2094,7 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
 ## IMP-032：开放世界特征抽取、digest-p1 渲染与包络漂移裁剪修复
 
 - **编号**：IMP-032
-- **状态**：implemented（纯 CPU 离线审计与烟雾测试 13/13 通过；待远端 GPU 零重训验证）。
+- **状态**：implemented（端到端零重训验证完成：跨系统误报与 `PORT_MISCONFIG` 改善；基座判正常与 LOFO 检测没有改善）。
 - **作用域**：`knowledge/signals.py`、`knowledge/eg_lite.py`、`library/open_world_gate.py`、`scripts/pipeline/open_world_plan.py`。
 
 ### 1. 问题与证据
@@ -2138,4 +2138,11 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
 
 - `aiops2021` 的 `JVM` 指标 `JVM_7779.HeapMemoryUsed` 幅度多在 `z=1.1–2.5`，统一提高连续指标门槛至 `3.0` 后其在 `digest-p1` 中的 `jvm@` 出现率降至 `0/28`。
 - `aiops2021` 跨系统（无 `norm_stats`）`NORMAL` 仍残留 `11/100` `z_win=500` 与 `15/100` `+5000%`。
-- 端到端 GPU 零重训验证待在 GPU 节点执行 `open_world_plan.py base_v2` 与 `zfix_v2`。
+- `AIOPS2025_JVM_KW_RE` 命中的 `Rule.execute`、`gchelper`、`AdService--gc/stress`、`byteman`、`chaos agent` 是故障注入工具的日志。`LIB_DROP_INJECTION_LOGS=1`（默认关闭，`knowledge/eg_lite.py`）隐藏它们后，LOFO-B `JVM` 未被门控拦下的数量从 10/17 降到 1/17。
+- LOFO-C 重拟合时裁剪了 3 维、跨块超标率 `6.75%`，与第 4 节记录的 0 维、`4.13%` 不一致，原因未查明。
+
+### 6. 端到端验证（GPU，零重训，`D_test`）
+
+- 三组 LOFO 均值，基座插卡、完整门控：AD F1 `79.0 → 77.9`，未见类型正确 `25.4 → 31.9`；无门控误报率 aiops2025 `94.6% → 80.6%`、aiops2021 `100% → 96.3%`。
+- 跨系统 AD F1：aiops2025 → aiops2021 `26.8 → 44.8`，aiops2022 → aiops2025 `19.3 → 27.7`。
+- 完整结果见 `docs/analysis/open_world_route1_1_v2_diag.md`，来源 `results/lib/ow_v2_diag.json`。

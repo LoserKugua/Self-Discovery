@@ -323,3 +323,4 @@
 - [ ] `report.md`、`gate_b.md`、`gate_b_verdict.json`、`test_metrics.json`、`checks/v*.md`
 - [ ] **开放世界门控** — `python -m library.open_world_gate --selftest` 通过；`NormalEnvelope` 只用 `D_tr` 正常窗口拟合，默认 `q=99.5, tau_norm=0.85, tau_seen=0.85, tau_ent=0.35, tau_ood=0.50`；S4 正常窗口过滤与推理的 `guard_normal` 使用同一条件，含 `knowledge_rules.json` 的判别规则
 - [ ] **开放世界评测** — 报告检测收益时同时给出“门控未拦即判异常”的对照（`scripts/analysis/open_world_bootstrap.py` 的 `escalate_all`），区分门控与大模型的贡献
+- [ ] **注入日志** — aiops2025 的 `JVM` 窗口含 Byteman / Chaos Mesh 日志；报告该类结果时用 `LIB_DROP_INJECTION_LOGS=1` 重测或并列给出。开关打开后 `eg_lite.strip_injection_logs` 只改动 `JVM` 窗口：训练集 100 条、测试集 9 条

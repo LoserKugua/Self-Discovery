@@ -18,7 +18,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import pathlib
+import re
 import statistics
 import sys
 from dataclasses import dataclass, asdict, field
@@ -955,8 +957,33 @@ def eg_config_from_profile(
     )
 
 
+# Log messages written by the fault injector (ChaosBlade/Chaos Mesh Byteman rules) rather
+# than by the application. They name the injected fault, so they identify JVM windows
+# without any diagnosis. The list was derived from the aiops2025 training split.
+_INJECTION_LOG_RE = re.compile(
+    r"byteman|chaos[_ .-]?(?:mesh|agent)|Injected error|Rule\.execute|injectTriggerPoint"
+    r"|AdService-[\w-]*-(?:exception|latency|gc|stress)-\d|AdService--\w+-\d"
+    r"|TransformListener\(\)|retransforming |Agent failed to start|Attach Listener"
+    r"|HelperManager|helper class|helper activated|Installed rule"
+    r"|^\s*at (?:java|org)\.|^\s*\.\.\. \d+ more",
+    re.I,
+)
+
+
+def drop_injection_logs() -> bool:
+    """Ablation switch, off by default: hide fault-injector logs from digest and prompt."""
+    return os.environ.get("LIB_DROP_INJECTION_LOGS", "0") == "1"
+
+
+def strip_injection_logs(record: Dict[str, Any]) -> Dict[str, Any]:
+    lines = (record.get("logs") or "").split("\n")
+    kept = [x for x in lines if not _INJECTION_LOG_RE.search(x.split("message=", 1)[-1])]
+    return record if len(kept) == len(lines) else {**record, "logs": "\n".join(kept) or "None"}
+
+
 def load_records(path: pathlib.Path, split: Optional[str] = None) -> List[Dict[str, Any]]:
     records: List[Dict[str, Any]] = []
+    strip = drop_injection_logs()
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             line = line.strip()
@@ -965,7 +992,7 @@ def load_records(path: pathlib.Path, split: Optional[str] = None) -> List[Dict[s
             record = json.loads(line)
             if split is not None and record.get("split") not in (split, None):
                 continue
-            records.append(record)
+            records.append(strip_injection_logs(record) if strip else record)
     return records
 
 

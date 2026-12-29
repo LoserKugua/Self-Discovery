@@ -1,0 +1,99 @@
+{
+  "w_split": 1.0,
+  "n": 1000,
+  "tp": 133,
+  "fp": 39,
+  "fn": 10,
+  "tn": 818,
+  "ad_f1": 0.844444,
+  "ad_acc": 0.951,
+  "ati_acc": 0.552448,
+  "ati_macro_f1": 0.556509,
+  "seen_types": [
+    "CPU",
+    "MEMORY",
+    "NETWORK",
+    "DISK"
+  ],
+  "unseen_types": [
+    "JVM"
+  ],
+  "seen_n": 115,
+  "seen_ati_acc": 0.626087,
+  "seen_ati_macro_f1": 0.595636,
+  "unseen_n": 28,
+  "unseen_ad_recall": 0.928571,
+  "unseen_ati_acc": 0.25,
+  "unseen_ati_macro_f1": 0.4,
+  "unseen_to_seen_confusion_rate": 0.678571,
+  "unseen_to_normal_fn_rate": 0.071429,
+  "per_type": {
+    "CPU": {
+      "precision": 0.43902439024390244,
+      "recall": 0.6206896551724138,
+      "f1": 0.5142857142857142,
+      "support": 29.0
+    },
+    "MEMORY": {
+      "precision": 0.9583333333333334,
+      "recall": 0.7931034482758621,
+      "f1": 0.8679245283018867,
+      "support": 29.0
+    },
+    "NETWORK": {
+      "precision": 1.0,
+      "recall": 0.27586206896551724,
+      "f1": 0.4324324324324324,
+      "support": 29.0
+    },
+    "DISK": {
+      "precision": 0.4339622641509434,
+      "recall": 0.8214285714285714,
+      "f1": 0.5679012345679013,
+      "support": 28.0
+    },
+    "JVM": {
+      "precision": 1.0,
+      "recall": 0.25,
+      "f1": 0.4,
+      "support": 28.0
+    }
+  },
+  "illegal_types": {
+    "count": 0,
+    "rate": 0.0,
+    "on_anomaly_count": 0,
+    "by_label": {}
+  },
+  "branch_counts": {
+    "guard_normal": 826,
+    "open_world": 124,
+    "seen_confident": 50
+  },
+  "seen_confident_source": "router",
+  "llm_calls_saved_rate": 0.876,
+  "guard_impact": {
+    "saved_fp": 786,
+    "lost_tp_seen": 6,
+    "lost_tp_unseen": 2
+  },
+  "branches": {
+    "NORMAL": {
+      "guard_normal": 817,
+      "open_world": 37,
+      "seen_confident": 3
+    },
+    "SEEN_ANOM": {
+      "guard_normal": 7,
+      "open_world": 67,
+      "seen_confident": 41
+    },
+    "UNSEEN_ANOM": {
+      "guard_normal": 2,
+      "open_world": 20,
+      "seen_confident": 6
+    }
+  },
+  "envelope": true,
+  "preds": "results/lib/ow_v2_lofo_c_21_jvm/base_withcard/preds_test_self.jsonl"
+}

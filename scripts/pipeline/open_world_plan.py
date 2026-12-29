@@ -9,6 +9,7 @@
                                                              # the floored z_norm (TODO optional-1)
     python scripts/pipeline/open_world_plan.py base_v2 SRC   # CPU+GPU: re-extract EG/gate (IMP-032) and
                                                              # eval zero-retrain Base+lib with-card
+                                                             # (--drop-injection-logs: ablation)
     python scripts/pipeline/open_world_plan.py zfix_v2 SRC   # GPU: src25 | src22 with IMP-032 fixes
     python scripts/pipeline/open_world_plan.py report        # gate x predictions table
 
@@ -172,11 +173,13 @@ def run_zfix(key: str, prefix: str = "ow_zfix") -> None:
     plan.sh(*plan.eval_command(item), "--model", marker.read_text(encoding="utf-8").strip())
 
 
-def run_base_v2(key: str) -> None:
+def run_base_v2(key: str, drop_injection: bool = False) -> None:
     """Re-extract EG with IMP-032 fixes, refit pruned gate, and eval zero-retrain Base+lib."""
+    if drop_injection:
+        os.environ["LIB_DROP_INJECTION_LOGS"] = "1"
     old = OLD[key]
     prev_ow = NEW[key]
-    v2_dir = plan.RESULTS / f"ow_v2_{old.run_dir.name}"
+    v2_dir = plan.RESULTS / f"ow_v2_{'noinj_' if drop_injection else ''}{old.run_dir.name}"
     v2_dir.mkdir(parents=True, exist_ok=True)
     for name in ("split_manifest.json", "metric_norm_stats.json", "router.json",
                  "router_fold0.json", "router_fold1.json", "knowledge_rules.json"):
@@ -300,6 +303,8 @@ def main() -> int:
     zfix_v2.add_argument("source", choices=sorted(ZFIX))
     base_v2 = sub.add_parser("base_v2")
     base_v2.add_argument("source", choices=list(KEYS))
+    base_v2.add_argument("--drop-injection-logs", action="store_true",
+                         help="ablation: hide fault-injector logs, output in ow_v2_noinj_<tag>")
     args = parser.parse_args()
     os.chdir(REPO_ROOT)
     if args.stage == "prep":
@@ -317,7 +322,7 @@ def main() -> int:
     elif args.stage == "zfix_v2":
         run_zfix(args.source, prefix="ow_zfix_v2")
     elif args.stage == "base_v2":
-        run_base_v2(args.source)
+        run_base_v2(args.source, args.drop_injection_logs)
     else:
         report()
     return 0

@@ -49,6 +49,8 @@
 
 检测收益全部来自门控：门控没有拦下的窗口不经大模型、一律判异常，AD F1 也有 `78.8`。重训提高已见类型识别，对未见类型没有可见提升。详见 [docs/analysis/open_world_lofo_route1.md](docs/analysis/open_world_lofo_route1.md)。
 
+修复证据摘要和门控后，未微调基座不重训即可把未见类型正确率提到 `31.9`，仍不能可靠判正常。让路由器负责检测与高置信已见类、大模型只归因其余窗口，三组均值为 AD F1 `86.9`、类型准确率 `57.5`、未见类型正确 `24.1`、省调用 `92.6%`。aiops2025 的 `JVM` 日志含故障注入工具的痕迹，相关数字见 [docs/analysis/open_world_route1_1_v2_diag.md](docs/analysis/open_world_route1_1_v2_diag.md)。
+
 ---
 
 ## 文档指引
@@ -64,7 +66,7 @@
 | [docs/library.md](docs/library.md) | 库版方法细节：划分、路由、P1 规则、演化、验证边界 | 改库版方法 |
 | [docs/data.md](docs/data.md) | 数据目录、字段格式与预处理 | 找文件 / 接新数据集 |
 | [docs/operations.md](docs/operations.md) | 排错、资产保留、缩容与恢复 | 运维 / 清理磁盘 |
-| [docs/improvements.md](docs/improvements.md) | `IMP-001` 至 `IMP-031` 技术改进记录 | 查历史改动与证据 |
+| [docs/improvements.md](docs/improvements.md) | `IMP-001` 至 `IMP-032` 技术改进记录 | 查历史改动与证据 |
 | [docs/analysis/](docs/analysis/) | 全部实测分析报告（迁移、消融、audit、RLVR、过拟合） | 查数字与复现命令 |
 
 ---
