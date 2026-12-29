@@ -91,6 +91,7 @@ class NormalEnvelope:
     quantile: float = 99.5
     n_normal_fit: int = 0
     oof_fpr_at_tau: Dict[str, float] = field(default_factory=dict)
+    dropped_unstable_dims: List[str] = field(default_factory=list)
 
     @classmethod
     def fit(
@@ -98,8 +99,15 @@ class NormalEnvelope:
         normal_graphs: Sequence[Any],
         quantile: float = 99.5,
         dimensions: Optional[Sequence[str]] = None,
+        max_dim_oof_fpr: float = 0.02,
+        tau_prune: float = 0.50,
     ) -> "NormalEnvelope":
-        """Fit strictly on ``D_tr NORMAL`` rows; refuses val/test and anomaly rows."""
+        """Fit strictly on ``D_tr NORMAL`` rows; refuses val/test and anomaly rows.
+
+        Uses date-block folds (when >= 2 distinct dates exist) or contiguous
+        chronological blocks to detect and prune dimensions whose cross-block
+        OOF exceedance rate at ``tau_prune`` exceeds ``max_dim_oof_fpr``.
+        """
         import numpy as np
 
         from knowledge.eg_lite import assert_no_test, assert_no_val
@@ -130,35 +138,62 @@ class NormalEnvelope:
             ],
             dtype=np.float64,
         )
-        med = np.median(mat, axis=0)
-        qhi = np.percentile(mat, float(quantile), axis=0)
-        scl = np.maximum(qhi - med, 1.0)
-
-        # 5-fold deterministic OOF FPR estimate on D_tr NORMAL rows.
-        tau_grid = (0.0, 0.25, 0.5, 1.0, 2.0)
         n = mat.shape[0]
-        folds = 5 if n >= 25 else max(2, n)
-        oof_max_exc = np.zeros(n, dtype=np.float64)
-        for f in range(folds):
-            val_mask = np.arange(n) % folds == f
+        dates = [str(getattr(g, "date", "") or "") for g in normals]
+        unique_dates = sorted({d for d in dates if d})
+        fold_masks: List[Any] = []
+        if len(unique_dates) >= 2:
+            for d_val in unique_dates:
+                mask = np.asarray([d == d_val for d in dates], dtype=bool)
+                if mask.any() and (~mask).any():
+                    fold_masks.append(mask)
+        if not fold_masks:
+            folds = 5 if n >= 25 else max(2, n)
+            fold_ids = np.floor(np.arange(n) * folds / n).astype(int)
+            for f in range(folds):
+                mask = fold_ids == f
+                if mask.any() and (~mask).any():
+                    fold_masks.append(mask)
+
+        # Cross-block OOF exceedance per dimension for drift pruning.
+        oof_exc = np.zeros_like(mat)
+        for val_mask in fold_masks:
             tr_mat = mat[~val_mask]
             tr_med = np.median(tr_mat, axis=0)
             tr_qhi = np.percentile(tr_mat, float(quantile), axis=0)
             tr_scl = np.maximum(tr_qhi - tr_med, 1.0)
-            exc = (mat[val_mask] - tr_qhi) / tr_scl
-            oof_max_exc[val_mask] = exc.max(axis=1)
+            oof_exc[val_mask] = (mat[val_mask] - tr_qhi) / tr_scl
+
+        dropped_dims: List[str] = []
+        keep_idx = list(range(len(dims)))
+        if max_dim_oof_fpr < 1.0 and fold_masks:
+            dim_fpr = (oof_exc >= float(tau_prune)).mean(axis=0)
+            candidate_keep = [i for i in range(len(dims)) if float(dim_fpr[i]) <= float(max_dim_oof_fpr)]
+            if candidate_keep:
+                dropped_dims = [dims[i] for i in range(len(dims)) if float(dim_fpr[i]) > float(max_dim_oof_fpr)]
+                keep_idx = candidate_keep
+
+        kept_dims = [dims[i] for i in keep_idx]
+        kept_mat = mat[:, keep_idx]
+        med = np.median(kept_mat, axis=0)
+        qhi = np.percentile(kept_mat, float(quantile), axis=0)
+        scl = np.maximum(qhi - med, 1.0)
+
+        tau_grid = (0.0, 0.25, 0.5, 1.0, 2.0)
+        oof_max_exc = oof_exc[:, keep_idx].max(axis=1)
         oof_fpr = {
             f"{tau:.2f}": round(float((oof_max_exc >= tau).mean()), 4)
             for tau in tau_grid
         }
         return cls(
-            dimensions=dims,
+            dimensions=kept_dims,
             median=[round(float(x), 6) for x in med],
             q_high=[round(float(x), 6) for x in qhi],
             scale=[round(float(x), 6) for x in scl],
             quantile=float(quantile),
             n_normal_fit=int(n),
             oof_fpr_at_tau=oof_fpr,
+            dropped_unstable_dims=dropped_dims,
         )
 
     def evaluate_graph(self, graph: Any) -> Tuple[float, str, str]:
@@ -187,6 +222,7 @@ class NormalEnvelope:
             quantile=float(raw.get("quantile", 99.5)),
             n_normal_fit=int(raw.get("n_normal_fit", 0)),
             oof_fpr_at_tau=dict(raw.get("oof_fpr_at_tau") or {}),
+            dropped_unstable_dims=[str(x) for x in (raw.get("dropped_unstable_dims") or [])],
         )
 
 
@@ -576,6 +612,25 @@ def selftest() -> int:
         assert (m["tp"], m["fp"], m["ati_acc"]) == (2, 0, ati), m
         assert abs(m["llm_calls_saved_rate"] - saved) < 1e-3, m
 
+    # Unstable cross-date dimension pruning check
+    def _mk_dated(sid: str, date: str, cpu: float, drift: float):
+        return SimpleNamespace(
+            sample_id=sid,
+            split="train",
+            date=date,
+            gt_is_anomaly=False,
+            gt_type=None,
+            p1_features={"p1_cpu_pos_fz": cpu, "p1_net_timeout_fz": drift},
+        )
+
+    dated_norm = (
+        [_mk_dated(f"d1_{i}", "2025-06-01", 1.0 + (i % 3) * 0.1, 0.0) for i in range(25)]
+        + [_mk_dated(f"d2_{i}", "2025-06-02", 1.0 + (i % 3) * 0.1, 20.0) for i in range(25)]
+    )
+    pruned_env = NormalEnvelope.fit(dated_norm, quantile=99.0, max_dim_oof_fpr=0.05, tau_prune=0.50)
+    assert "p1_net_timeout_fz" in pruned_env.dropped_unstable_dims, pruned_env.dropped_unstable_dims
+    assert "p1_cpu_pos_fz" in pruned_env.dimensions, pruned_env.dimensions
+
     # Split guard checks
     for bad_split in ("val", "test"):
         try:
@@ -637,6 +692,8 @@ def main() -> int:
     parser.add_argument("--tau-seen", type=float, default=0.85)
     parser.add_argument("--tau-ent", type=float, default=0.35)
     parser.add_argument("--tau-ood", type=float, default=0.50)
+    parser.add_argument("--max-dim-oof-fpr", type=float, default=0.02,
+                        help="drop dimensions whose cross-block D_tr NORMAL OOF exceedance exceeds this rate")
     parser.add_argument("--unseen-types", default="", help="comma-separated unseen types (reporting only)")
     parser.add_argument("--seen-types", default="", help="comma-separated seen types for combine")
     parser.add_argument("--eg-test", default=None, help="combine: test graphs (default: <run-dir>/eg_test.jsonl)")
@@ -671,7 +728,12 @@ def main() -> int:
 
     if args.stage == "fit":
         tr_norm = [g for g in graphs if g.split == "train" and not g.gt_is_anomaly]
-        env = NormalEnvelope.fit(tr_norm, quantile=args.quantile)
+        env = NormalEnvelope.fit(
+            tr_norm,
+            quantile=args.quantile,
+            max_dim_oof_fpr=args.max_dim_oof_fpr,
+            tau_prune=args.tau_ood,
+        )
         gate = OpenWorldGate(
             envelope=env,
             tau_norm=args.tau_norm,
@@ -682,7 +744,8 @@ def main() -> int:
         gate.save(out_path)
         print(
             f"[ow-gate] fitted envelope on {env.n_normal_fit} D_tr NORMAL rows "
-            f"({len(env.dimensions)} dims, q={env.quantile}), OOF FPR={env.oof_fpr_at_tau}"
+            f"({len(env.dimensions)} kept, {len(env.dropped_unstable_dims)} dropped={env.dropped_unstable_dims}, "
+            f"q={env.quantile}), OOF FPR={env.oof_fpr_at_tau}"
         )
         print(f"[ow-gate] wrote {out_path}")
         return 0

@@ -7,6 +7,9 @@
     python scripts/pipeline/open_world_plan.py eval SRC EP CARD   # GPU: CARD is nocard | withcard
     python scripts/pipeline/open_world_plan.py zfix SRC      # GPU: src25 | src22 on one target with
                                                              # the floored z_norm (TODO optional-1)
+    python scripts/pipeline/open_world_plan.py base_v2 SRC   # CPU+GPU: re-extract EG/gate (IMP-032) and
+                                                             # eval zero-retrain Base+lib with-card
+    python scripts/pipeline/open_world_plan.py zfix_v2 SRC   # GPU: src25 | src22 with IMP-032 fixes
     python scripts/pipeline/open_world_plan.py report        # gate x predictions table
 
 SRC is lofoa | lofob | lofoc, or the same with ``_bal``. The plain arm drops every NORMAL the
@@ -160,13 +163,59 @@ def run_eval(key: str, epoch: int, card: str) -> None:
             "--model", marker.read_text(encoding="utf-8").strip())
 
 
-def run_zfix(key: str) -> None:
+def run_zfix(key: str, prefix: str = "ow_zfix") -> None:
     source, target = plan.SOURCES[key], ZFIX[key]
     item = next(i for i in plan.evaluations()
                 if i.src == key and i.target == target and i.system == "ours_ep2")
-    item = item._replace(out_dir=plan.RESULTS / f"ow_zfix_{source.key}_to_{target}" / "ours_ep2")
+    item = item._replace(out_dir=plan.RESULTS / f"{prefix}_{source.key}_to_{target}" / "ours_ep2")
     marker = plan.CKPT / f"xfer_{key}_ours" / "MERGED_ep2"
     plan.sh(*plan.eval_command(item), "--model", marker.read_text(encoding="utf-8").strip())
+
+
+def run_base_v2(key: str) -> None:
+    """Re-extract EG with IMP-032 fixes, refit pruned gate, and eval zero-retrain Base+lib."""
+    old = OLD[key]
+    prev_ow = NEW[key]
+    v2_dir = plan.RESULTS / f"ow_v2_{old.run_dir.name}"
+    v2_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("split_manifest.json", "metric_norm_stats.json", "router.json",
+                 "router_fold0.json", "router_fold1.json", "knowledge_rules.json"):
+        src = prev_ow.run_dir / name
+        dst = v2_dir / name
+        if src.exists() and not dst.exists():
+            shutil.copy(src, dst)
+    stats = v2_dir / "metric_norm_stats.json"
+    if not (v2_dir / "eg.jsonl").exists():
+        plan.sh("-m", "knowledge.eg_lite", "--dataset", prev_ow.dataset, "--split", "train",
+                "--manifest", v2_dir / "split_manifest.json", "--norm-stats", stats,
+                "--out", v2_dir / "eg.jsonl", "--profile", plan.PROFILE)
+    if not (v2_dir / "eg_test.jsonl").exists():
+        plan.sh("-m", "knowledge.eg_lite", "--dataset", prev_ow.dataset, "--split", "test",
+                "--manifest", plan.TARGETS / prev_ow.dataset / "split_manifest.json",
+                "--norm-stats", stats, "--out", v2_dir / "eg_test.jsonl",
+                "--profile", plan.PROFILE)
+    plan.sh("-m", "library.open_world_gate", "--stage", "fit", "--run-dir", v2_dir,
+            "--quantile", QUANTILE, "--tau-norm", TAU_NORM, "--tau-seen", TAU_SEEN,
+            "--tau-ent", TAU_ENT, "--tau-ood", TAU_OOD, "--max-dim-oof-fpr", "0.02")
+    plan.sh("-m", "library.open_world_gate", "--stage", "audit-val", "--run-dir", v2_dir,
+            "--unseen-types", plan.csv(prev_ow.held_out))
+
+    seen, unseen = plan.seen_unseen(prev_ow, prev_ow.dataset)
+    out_dir = v2_dir / "base_withcard"
+    plan.sh(*plan.eval_command(plan.Eval(
+        key, prev_ow.dataset, out_dir, "b2_base_lib_v2",
+        "base", "base",
+        full_library(prev_ow.dataset),
+        plan.TYPES[prev_ow.dataset],
+        seen, unseen, stats,
+    )))
+    preds_path = out_dir / "preds_test_self.jsonl"
+    for sc in ("llm", "router"):
+        plan.sh("-m", "library.open_world_gate", "--stage", "combine",
+                "--run-dir", v2_dir, "--eg-test", v2_dir / "eg_test.jsonl",
+                "--preds", preds_path, "--seen-types", plan.csv(seen),
+                "--unseen-types", plan.csv(unseen), "--seen-confident-source", sc,
+                "--out-metrics", out_dir / f"metrics_test_gate_{sc}.json")
 
 
 def report() -> None:
@@ -247,6 +296,10 @@ def main() -> int:
             stage.add_argument("card", choices=("nocard", "withcard"))
     zfix = sub.add_parser("zfix")
     zfix.add_argument("source", choices=sorted(ZFIX))
+    zfix_v2 = sub.add_parser("zfix_v2")
+    zfix_v2.add_argument("source", choices=sorted(ZFIX))
+    base_v2 = sub.add_parser("base_v2")
+    base_v2.add_argument("source", choices=list(KEYS))
     args = parser.parse_args()
     os.chdir(REPO_ROOT)
     if args.stage == "prep":
@@ -261,6 +314,10 @@ def main() -> int:
         run_eval(args.source, args.epoch, args.card)
     elif args.stage == "zfix":
         run_zfix(args.source)
+    elif args.stage == "zfix_v2":
+        run_zfix(args.source, prefix="ow_zfix_v2")
+    elif args.stage == "base_v2":
+        run_base_v2(args.source)
     else:
         report()
     return 0

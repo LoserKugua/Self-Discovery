@@ -974,6 +974,9 @@ REGISTRY["node.M.latency"] = _node_metric_signal("node.M.latency", LATENCY_PATTE
 # --------------------------------------------------------------------------- #
 
 
+_SPECIFIC_ERR_SPAN_CODES = frozenset({"14", "13", "1", "2", "4", "9"})
+
+
 @register("node.T.err_span")
 def extract_err_span(record: Mapping[str, Any], config: EgConfig) -> SignalResult:
     spans = parse_spans(record)
@@ -981,14 +984,32 @@ def extract_err_span(record: Mapping[str, Any], config: EgConfig) -> SignalResul
         return SignalResult(name="node.T.err_span", present=False)
     bad = [s for s in spans if s.status.strip().upper() not in HEALTHY_SPAN_STATUS]
     ratio = len(bad) / len(spans)
-    ids = tuple(s.label for s in bad[:3])
+    bad_ranked = sorted(
+        bad,
+        key=lambda s: (
+            0 if s.status.strip() in _SPECIFIC_ERR_SPAN_CODES else 1,
+            -s.duration_ms,
+        ),
+    )
+    ids = tuple(s.label for s in bad_ranked[:3])
     line = ""
-    if bad:
-        worst = max(bad, key=lambda s: s.duration_ms)
+    if bad_ranked:
+        rep = bad_ranked[0]
+        code_counts: Dict[str, int] = {}
+        for s in bad:
+            code = s.status.strip()
+            code_counts[code] = code_counts.get(code, 0) + 1
+        codes_tag = ""
+        if len(code_counts) > 1:
+            ordered_codes = sorted(
+                code_counts.items(),
+                key=lambda kv: (0 if kv[0] in _SPECIFIC_ERR_SPAN_CODES else 1, -kv[1], kv[0]),
+            )
+            codes_tag = " [codes: " + ", ".join(f"{k}x{v}" for k, v in ordered_codes[:4]) + "]"
         line = (
             f"{len(bad)}/{len(spans)} error spans "
-            f"({ratio * 100:.0f}%), e.g. {worst.label} {worst.pod} "
-            f"status={worst.status} {worst.duration_ms:.0f}ms"
+            f"({ratio * 100:.0f}%), e.g. {rep.label} {rep.pod} "
+            f"status={rep.status} {rep.duration_ms:.0f}ms{codes_tag}"
         )
     return SignalResult(
         name="node.T.err_span",
@@ -1896,6 +1917,32 @@ def _aiops2021_family_patterns(patterns: Sequence[str]) -> Tuple[re.Pattern, int
     return re.compile("|".join(patterns), re.I), +1
 
 
+_BYTE_OR_LARGE_METRIC_RE = re.compile(
+    r"bytes|heap|memoryworkingset|writtenbytes|readbytes|memfree|kb", re.I
+)
+_PCT_OR_RATE_METRIC_RE = re.compile(
+    r"pct|rate|busy|util|wio|percent|usagerate", re.I
+)
+
+
+def _uncalibrated_series_floor(
+    metric_name: str, values: Sequence[float], ref_med: float
+) -> float:
+    """Fallback denominator when per-metric D_tr NORMAL stats are absent."""
+    prefix_spread = (
+        max(abs(float(v) - ref_med) for v in values[:-1]) if len(values) >= 3 else 0.0
+    )
+    name = str(metric_name or "")
+    max_abs = max((abs(float(v)) for v in values), default=0.0)
+    if _BYTE_OR_LARGE_METRIC_RE.search(name) or max_abs > 1e5:
+        unit_floor = max(abs(ref_med) * 0.25, 1e6)
+    elif _PCT_OR_RATE_METRIC_RE.search(name) and "podresource.cpuusage" not in name.lower():
+        unit_floor = max(abs(ref_med) * 0.10, 1.0)
+    else:
+        unit_floor = max(abs(ref_med) * 0.10, 0.05)
+    return max(prefix_spread, unit_floor)
+
+
 def _aiops2021_series_deviation(
     item: MetricSeries,
     config: EgConfig,
@@ -1906,14 +1953,19 @@ def _aiops2021_series_deviation(
     if not vs:
         return 0.0, 0.0, 0.0, 0.0, 0.0
     stats = config.metric_stats(item.name) or {}
-    med_n = float(stats["med_val"]) if stats.get("med_val") is not None else float(vs[0])
-    floor = float(stats.get("scale_floor") or 0.0)
-    if floor <= 0.0:
-        floor = max(abs(med_n) * 0.05, 1e-6)
+    raw_floor = float(stats.get("scale_floor") or 0.0)
+    has_calibrated = bool(stats) and raw_floor > 0.0
+    if has_calibrated:
+        med_n = float(stats["med_val"]) if stats.get("med_val") is not None else float(vs[0])
+        floor = raw_floor
+        denom = abs(med_n) if abs(med_n) > 1e-6 else floor
+    else:
+        med_n = float(statistics.median(vs[:-1])) if len(vs) >= 2 else float(vs[0])
+        floor = _uncalibrated_series_floor(item.name, vs, med_n)
+        denom = max(abs(med_n), floor)
     ext_val = max(vs) if direction > 0 else min(vs)
     dir_z = ((ext_val - med_n) * direction) / floor
     abs_z = max(abs(v - med_n) for v in vs) / floor
-    denom = abs(med_n) if abs(med_n) > 1e-6 else floor
     dir_rel = ((ext_val - med_n) * direction) / denom
     return (
         min(max(dir_z, -500.0), 500.0),
@@ -2287,7 +2339,8 @@ AIOPS2025_LOG_RE = re.compile(
     r"^\[(L\d+)\]\s+timestamp=.*?pod_name=([^,]+),\s*node_name=([^,]+),\s*log_name=([^,]+),\s*(?:severity=([^,]+),\s*)?(?:count=(\d+),\s*)?message=(.*)$"
 )
 AIOPS2025_JVM_KW_RE = re.compile(
-    r"java\.|byteman|chaos agent|attach listener|outofmemory|gc overhead|full gc|allocation failure|adservice.*exception|jvm",
+    r"java\.|byteman|chaos agent|attach listener|outofmemory|gc overhead|full gc|allocation failure|adservice.*exception|jvm"
+    r"|rule\.execute|gchelper|transformlistener|agent failed to start|adservice--(?:gc|stress|latency|cpu|mem|oom)",
     re.I,
 )
 AIOPS2025_PORT_KW_RE = re.compile(
@@ -2423,12 +2476,14 @@ def _aiops2025_series_deviation(
     peak_val = max(tail) if direction > 0 else min(tail)
     raw_jump = direction * (peak_val - base_med)
     stats = config.metric_stats(item.name) or {}
-    within_floor = float(stats.get("p95_abs_delta") or 0.0)
-    if within_floor <= 0.0:
-        within_floor = max(abs(base_med) * 0.05, 1e-3)
-    within_floor = max(within_floor, abs(base_med) * 0.02, 1e-6)
+    raw_within_floor = float(stats.get("p95_abs_delta") or 0.0)
+    if raw_within_floor > 0.0:
+        within_floor = max(raw_within_floor, abs(base_med) * 0.02, 1e-6)
+        jump_rel = max(-50.0, min(50.0, raw_jump / max(abs(base_med), 1e-6)))
+    else:
+        within_floor = _uncalibrated_series_floor(item.name, vs, base_med)
+        jump_rel = max(-50.0, min(50.0, raw_jump / max(abs(base_med), within_floor)))
     jump_z = max(-500.0, min(500.0, raw_jump / within_floor))
-    jump_rel = max(-50.0, min(50.0, raw_jump / max(abs(base_med), 1e-6)))
     if jump_z > level_z:
         return jump_z, max(abs_z, abs(jump_z)), max(level_rel, jump_rel), base_med, peak_val, max(jump_z, 0.0)
     return level_z, max(abs_z, abs(jump_z)), max(level_rel, jump_rel), med_n, ext_val, max(jump_z, 0.0)
@@ -2450,14 +2505,20 @@ def _best_metric_deviation_aiops2025(
             else default_dir
         )
         dir_z, _, dir_rel, med_n, ext_val, _ = _aiops2025_series_deviation(item, config, direction)
+        stats = config.metric_stats(item.name)
         candidate = FamilyDeviation(
             series=item,
+            entity=item.entity,
+            index=len(item.values) - 1,
             z=dir_z,
             relative=dir_rel,
             value=ext_val,
             baseline=med_n,
             floored_z=max(dir_z, 0.0),
             above_normal_median=(dir_z > 0.0),
+            normal_med_val=(float(stats["med_val"]) if stats and stats.get("med_val") is not None else None),
+            normal_p90_val=(float(stats["p90_val"]) if stats and stats.get("p90_val") is not None else None),
+            scale_floor=(float(stats["scale_floor"]) if stats and stats.get("scale_floor") is not None else None),
             level_gate_admitted=(dir_z > 0.0),
         )
         if not best.present() or candidate.floored_z > best.floored_z:
@@ -2608,7 +2669,8 @@ def _extract_p1_evidence_aiops2025(
                 "disk_fs_fz": 0.0, "disk_sub_hits": 0.0,
                 "lat_fz": 0.0, "lat_rel": 0.0, "lat_id": "", "lat_metric": "", "lat_med": 0.0, "lat_val": 0.0,
                 "err_fz": 0.0, "err_id": "", "err_metric": "", "err_med": 0.0, "err_val": 0.0,
-                "timeout_fz": 0.0, "proc_fz": 0.0, "proc_id": "",
+                "timeout_fz": 0.0, "timeout_id": "", "timeout_metric": "", "timeout_med": 0.0, "timeout_val": 0.0,
+                "proc_fz": 0.0, "proc_id": "", "proc_metric": "", "proc_med": 0.0, "proc_val": 0.0,
                 "on_lat_path": 0.0,
             }
             entities[e_key] = slot
@@ -2666,13 +2728,21 @@ def _extract_p1_evidence_aiops2025(
             dz, _, dr, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
             _update(slot, "err", item, dz, dr, 0.0, mn, ev)
         elif AIOPS2025_TIMEOUT_RE.search(item.name):
-            dz, _, _, _, _, _ = _aiops2025_series_deviation(item, config, +1)
-            slot["timeout_fz"] = max(slot["timeout_fz"], max(dz, 0.0))
+            dz, _, _, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
+            if max(dz, 0.0) > slot["timeout_fz"]:
+                slot["timeout_fz"] = max(dz, 0.0)
+                slot["timeout_id"] = item.metric_id
+                slot["timeout_metric"] = item.name
+                slot["timeout_med"] = mn
+                slot["timeout_val"] = ev
         elif AIOPS2025_PROC_RE.search(item.name):
-            dz, _, _, _, _, _ = _aiops2025_series_deviation(item, config, +1)
+            dz, _, _, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
             if max(dz, 0.0) > slot["proc_fz"]:
                 slot["proc_fz"] = max(dz, 0.0)
                 slot["proc_id"] = item.metric_id
+                slot["proc_metric"] = item.name
+                slot["proc_med"] = mn
+                slot["proc_val"] = ev
         elif AIOPS2025_LAT_RE.search(item.name):
             dz, _, dr, mn, ev, _ = _aiops2025_series_deviation(item, config, +1)
             _update(slot, "lat", item, dz, dr, 0.0, mn, ev)
@@ -2704,7 +2774,7 @@ def _extract_p1_evidence_aiops2025(
     disk_hits, _, _ = _best("disk_sub_hits")
     lat_fz, lat_ent, lat_slot = _best("lat_fz")
     err_fz, err_ent, err_slot = _best("err_fz")
-    timeout_fz, _, _ = _best("timeout_fz")
+    timeout_fz, timeout_ent, timeout_slot = _best("timeout_fz")
     proc_fz, proc_ent, proc_slot = _best("proc_fz")
 
     cpu_pure = max((float(s["cpu_fz"]) / (1.0 + float(s["mem_fz"]) + float(s["disk_fz"])) for s in entities.values()), default=0.0)
@@ -2836,15 +2906,39 @@ def _extract_p1_evidence_aiops2025(
             "val": round(jvm_sig, 2),
             "gc_logs": int(log_jvm_kw + log_slow_file),
         },
-        "CODE_ERROR": {
-            "entity": code_log_ent or code_span_ent or err_ent or proc_ent,
-            "evidence_id": str(code_log_id or code_span_id or err_slot.get("err_id") or proc_slot.get("proc_id") or ""),
-            "metric": str(err_slot.get("err_metric") or ("code_err_log" if code_log_id else "span_500_or_1")),
-            "pos_fz": round(max(code_sig, err_fz, proc_fz), 2),
-            "pos_rel": 0.0,
-            "med": 0.0,
-            "val": round(max(code_sig, err_fz), 2),
-        },
+        "CODE_ERROR": (
+            {
+                "entity": code_log_ent or code_span_ent or err_ent,
+                "evidence_id": str(code_log_id or code_span_id or err_slot.get("err_id") or ""),
+                "metric": str(err_slot.get("err_metric") or ("code_err_log" if code_log_id else "span_500_or_1")),
+                "pos_fz": round(max(code_sig, err_fz), 2),
+                "pos_rel": 0.0,
+                "med": 0.0,
+                "val": round(max(code_sig, err_fz), 2),
+            }
+            if (code_log_id or code_span_id or err_slot.get("err_id"))
+            else (
+                {
+                    "entity": proc_ent,
+                    "evidence_id": str(proc_slot.get("proc_id") or ""),
+                    "metric": str(proc_slot.get("proc_metric") or "PodResource.Processes"),
+                    "pos_fz": round(proc_fz, 2),
+                    "pos_rel": 0.0,
+                    "med": round(float(proc_slot.get("proc_med", 0.0)), 4),
+                    "val": round(float(proc_slot.get("proc_val", 0.0)), 4),
+                }
+                if proc_fz >= timeout_fz and proc_slot.get("proc_id")
+                else {
+                    "entity": timeout_ent,
+                    "evidence_id": str(timeout_slot.get("timeout_id") or ""),
+                    "metric": str(timeout_slot.get("timeout_metric") or "ServiceTraffic.Timeout"),
+                    "pos_fz": round(timeout_fz, 2),
+                    "pos_rel": 0.0,
+                    "med": round(float(timeout_slot.get("timeout_med", 0.0)), 4),
+                    "val": round(float(timeout_slot.get("timeout_val", 0.0)), 4),
+                }
+            )
+        ),
         "PORT_MISCONFIG": {
             "entity": port_span_ent or port_log_ent or net_log_ent,
             "evidence_id": str(port_span_id or port_log_id or net_log_id or ""),

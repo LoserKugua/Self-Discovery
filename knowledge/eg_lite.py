@@ -721,23 +721,31 @@ def _render_digest_p1(
     config: EgConfig,
     max_lines: Optional[int] = None,
 ) -> str:
-    """digest-p1: digest-lite-4 plus entity-aligned resource profile and trace topology."""
+    """digest-p1: calibrated resource profile + priority-ranked entity and topology lines."""
     base_budget = max(max_lines if max_lines is not None else config.digest_max_lines, 10)
+    calibrated = config.has_norm_stats()
     base_text = _render_digest_v1(
         graph,
         config,
         max_lines=base_budget - 2,
-        with_levels=False,
+        with_levels=calibrated,
         include_lookahead=True,
         all_families=True,
-        with_norm=False,
+        with_norm=calibrated,
     )
     lines = [line for line in base_text.splitlines() if line.strip()]
     known = set(graph.metric_ids) | set(graph.log_ids) | set(graph.span_ids)
     p1_ent = graph.p1_entities or {}
 
-    # 1. Entity-aligned positive-rise profile (prefer CPU/MEMORY/DISK/JVM/CODE/PORT with real citable ID)
-    ent_parts: List[str] = []
+    # Rank candidate entities by z-score descending and prioritize discrete fault
+    # families (JVM, CODE_ERROR, PORT_MISCONFIG) on ties so low-z resource jitter
+    # never crowds them out of the digest.
+    discrete_keys = frozenset({"JVM", "CODE_ERROR", "PORT_MISCONFIG"})
+    discrete_metrics = frozenset(
+        {"jvm_log_or_grpc24", "grpc_14_or_port_log", "code_err_log", "span_500_or_1"}
+    )
+    z_label = "z_norm" if calibrated else "z_win"
+    candidates: List[Tuple[float, int, str]] = []
     for label_key, tag in (
         ("CPU", "cpu"),
         ("MEMORY", "mem"),
@@ -749,21 +757,29 @@ def _render_digest_p1(
         info = p1_ent.get(label_key) or {}
         entity = str(info.get("entity") or "")
         ev_id = str(info.get("evidence_id") or "")
+        metric_name = str(info.get("metric") or "")
         pos_fz = float(info.get("pos_fz", 0.0))
         pos_rel = float(info.get("pos_rel", 0.0))
         if not entity or (ev_id and ev_id not in known):
             continue
-        if pos_fz < 3.0 and pos_rel < 0.25:
+        is_discrete_signal = (label_key in discrete_keys) and (metric_name in discrete_metrics)
+        min_z = 1.0 if is_discrete_signal else 3.0
+        if pos_fz < min_z:
             continue
         path_tag = ",on_lat_path" if info.get("on_lat_path") else ""
         id_tag = f" [{ev_id}]" if ev_id else ""
-        ent_parts.append(
-            f"{tag}@{entity} ({info.get('metric', tag)} "
+        rendered = (
+            f"{tag}@{entity} ({metric_name or tag} "
             f"{_fmt_value(float(info.get('med', 0.0)))}->{_fmt_value(float(info.get('val', 0.0)))}, "
-            f"+{pos_rel * 100:.0f}%, z_norm={pos_fz:.1f}{path_tag}){id_tag}"
+            f"+{pos_rel * 100:.0f}%, {z_label}={pos_fz:.1f}{path_tag}){id_tag}"
         )
-    if ent_parts and len(lines) < base_budget:
-        lines.append("- p1-entities: " + "; ".join(ent_parts[:3]))
+        candidates.append((pos_fz, 0 if is_discrete_signal else 1, rendered))
+    candidates.sort(key=lambda item: (-item[0], item[1], item[2]))
+    if len(lines) < base_budget:
+        if candidates:
+            lines.append("- p1-entities: " + "; ".join(item[2] for item in candidates[:4]))
+        elif calibrated:
+            lines.append("- p1-entities: all families quiet (z_norm < 3.0)")
 
     # 2. Trace topology line: on_lat_path root duration + callee_of cross-pod gap
     topo = p1_ent.get("topology") or {}

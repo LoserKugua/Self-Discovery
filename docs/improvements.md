@@ -2088,3 +2088,54 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
 - LOFO-B 未见故障被门控误拦的比例从 `D_val` 的 4/50 升到 `D_test` 的 14/35。
 - 正常窗口的训练目标 92% 以上按标签补写，增加正常样本带来大量漏报。
 - 单种子；每组未见故障 28–36 条。
+
+---
+
+## IMP-032：开放世界特征抽取、digest-p1 渲染与包络漂移裁剪修复
+
+- **编号**：IMP-032
+- **状态**：implemented（纯 CPU 离线审计与烟雾测试 13/13 通过；待远端 GPU 零重训验证）。
+- **作用域**：`knowledge/signals.py`、`knowledge/eg_lite.py`、`library/open_world_gate.py`、`scripts/pipeline/open_world_plan.py`。
+
+### 1. 问题与证据
+
+- 排查 `docs/analysis/open_world_lofo_route1.md` 定位到三个工程根因：
+  1. `_render_digest_p1()` 固定按 `CPU/MEMORY/DISK/JVM/CODE_ERROR/PORT_MISCONFIG` 顺序拼接且 `pos_rel >= 0.25` 即可准入，再硬截断 `[:3]`，导致 `aiops2025` 低 `z_norm` 资源波动挤掉 `port@`（`0/18`）、`code@`（`1/18`）、`jvm@`（`1/17`）；顶行关闭 `with_norm` 直接打印未归一化 `+5000%`；`extract_err_span()` 只展示首条 `status=500` 遮蔽 `gRPC status=14`。
+  2. `_aiops2021_series_deviation()`（同时被 `_aiops2025_series_deviation()` 调用）在无 `norm_stats` 时仍退化为 `floor = 1e-6`，跨系统重测 `src22→25` 与 `src25→21` 提示词 0 变化并出现 `z_norm=500.0`。
+  3. `AIOPS2025_JVM_KW_RE` 漏掉 `Rule.execute`、`gchelper`、`transformlistener`、`AdService--stress/gc/...` 等 JVM 注入日志，导致 `LOFO-B` 的 `JVM` 在 `NormalEnvelope` 上仅触发 `3/17 (17.6%)`；且 `NormalEnvelope.fit()` 使用交错 `arange % 5` 切分，掩盖了跨天漂移维度。
+
+### 2. 机制
+
+1. `knowledge/signals.py`：
+   - 新增 `_uncalibrated_series_floor()`（仅在无 `norm_stats` 或 `scale_floor/p95_abs_delta <= 0` 时启用，有统计量时逐位不变），按字节/百分比/小尺度指标提供稳健回退分母并用前缀中位数取代 `vs[0]`。
+   - `_best_metric_deviation_aiops2025()` 补齐 `entity`、`index`、`normal_med_val`、`normal_p90_val`、`scale_floor`。
+   - `extract_err_span()` 优先展示具体错误码（`14, 13, 1, 2, 4, 9`）并在多状态码时追加 `[codes: ...]`。
+   - 扩展 `AIOPS2025_JVM_KW_RE`；补齐 `p1_entities["CODE_ERROR"]` 的 `PodResource.Processes` / `ServiceTraffic.Timeout` 实体与数值。
+2. `knowledge/eg_lite.py`：
+   - `_render_digest_p1()` 在有 `norm_stats` 时开启 `with_norm=True` 与 `with_levels=True`，无统计量时将标签写为 `z_win=`。
+   - `p1-entities` 按 `z` 降序保留 Top-4：仅对离散日志/span 计数信号（`jvm_log_or_grpc24`、`grpc_14_or_port_log`、`code_err_log`、`span_500_or_1`）使用 `pos_fz >= 1.0` 门槛，连续指标统一要求 `pos_fz >= 3.0`；无显著家族且已校准时显式输出 `all families quiet (z_norm < 3.0)`。
+3. `library/open_world_gate.py`：
+   - `NormalEnvelope.fit()` 支持按日期块（或连续时间块）计算跨块 OOF 超标率，裁剪超标率大于 `max_dim_oof_fpr`（默认 `0.02`）的漂移维度并写入 `dropped_unstable_dims`。
+
+### 3. 兼容与回退
+
+- 有 `metric_norm_stats.json` 时，`_aiops2021_series_deviation()` 与 `_aiops2025_series_deviation()` 保持原有 `scale_floor` / `p95_abs_delta` 计算分支不变。
+- `NormalEnvelope.from_dict()` 兼容不含 `dropped_unstable_dims` 的旧门控文件；设 `max_dim_oof_fpr=1.0` 可关闭漂移裁剪。
+
+### 4. 验证证据（纯 CPU）
+
+- 语法与单测：`compileall`、`library.open_world_gate --selftest`、`library.build_sft_targets --selftest` 全部通过；`scripts/checks/check_lib_smoke.py` `13/13 PASS`。
+- 离线 `digest-p1` 审计（`D_test`）：
+  - `aiops2025` 域内：`PORT_MISCONFIG` `port@` `0/18 → 18/18`、`status=14` `15/18`、`[codes:` `16/18`；`CODE_ERROR` `code@` `1/18 → 8/18`；`JVM` `jvm@` `1/17 → 9/17`；`DISK` `disk@` `18/18`；`NORMAL`（前 100 条）`all families quiet` `98/100`，`code@` `2/100`，`cpu@` `2/100`。
+  - `aiops2025` 跨系统（无 `norm_stats`）：`NORMAL`（前 100 条）`z=500` `0/100`、`+5000%` `0/100`、`code@` `11/100`；`DISK` `disk@` `12/18`、`z=500` `0/18`。
+  - `aiops2021` 域内：`NORMAL`（前 100 条）`all families quiet` `52/100`（`jvm@` 噪声由 `74/100` 降至 `0/100`）。
+- 离线 `NormalEnvelope` 审计（严格在 `D_tr NORMAL` 800 条上拟合，`tau_ood=0.50`）：
+  - `LOFO-A`（`aiops2025`）：跨天 OOF FPR `27.37% → 4.62%`（裁剪 `p1_disk_jump_z/pos_fz/pure_fz, p1_net_lat_fz`），`PORT_MISCONFIG` `18/18 (100%)`、`CODE_ERROR` `18/18 (100%)`、`NORMAL` `58/857 (6.8%)`。
+  - `LOFO-B`（`aiops2025`）：`DISK` `18/18 (100%)`、`JVM` **`3/17 (17.6%) → 10/17 (58.8%)`**、`NORMAL` `58/857 (6.8%)`。
+  - `LOFO-C`（`aiops2021`）：裁剪 0 维，跨块 OOF FPR `4.13%`，`JVM` `20/28 (71.4%)`、`NORMAL` `38/857 (4.4%)`。
+
+### 5. 已知限制与未决问题
+
+- `aiops2021` 的 `JVM` 指标 `JVM_7779.HeapMemoryUsed` 幅度多在 `z=1.1–2.5`，统一提高连续指标门槛至 `3.0` 后其在 `digest-p1` 中的 `jvm@` 出现率降至 `0/28`。
+- `aiops2021` 跨系统（无 `norm_stats`）`NORMAL` 仍残留 `11/100` `z_win=500` 与 `15/100` `+5000%`。
+- 端到端 GPU 零重训验证待在 GPU 节点执行 `open_world_plan.py base_v2` 与 `zfix_v2`。
