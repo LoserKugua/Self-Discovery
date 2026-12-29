@@ -149,7 +149,11 @@ class NormalEnvelope:
                     fold_masks.append(mask)
         if not fold_masks:
             folds = 5 if n >= 25 else max(2, n)
-            fold_ids = np.floor(np.arange(n) * folds / n).astype(int)
+            # Blocks follow the window time, not the row order of the input file.
+            starts = np.asarray([str(getattr(g, "window_start", "") or "") for g in normals])
+            fold_ids = np.empty(n, dtype=int)
+            fold_ids[np.argsort(starts, kind="stable")] = np.floor(
+                np.arange(n) * folds / n).astype(int)
             for f in range(folds):
                 mask = fold_ids == f
                 if mask.any() and (~mask).any():
@@ -573,6 +577,13 @@ def selftest() -> int:
 
     tr_norm = [_mk(f"n{i}", "train", False, None, 1.0 + (i % 3) * 0.1, 0.5) for i in range(40)]
     env = NormalEnvelope.fit(tr_norm, quantile=99.0)
+    # A drift over time is pruned whatever the row order of the input file is.
+    drift = [_mk(f"d{i}", "train", False, None, float(i), 0.5) for i in range(40)]
+    for i, graph in enumerate(drift):
+        graph.window_start = f"{i:03d}"
+    ordered = NormalEnvelope.fit(drift).to_dict()
+    assert ordered["dropped_unstable_dims"] == ["p1_cpu_pos_fz"], ordered
+    assert NormalEnvelope.fit(drift[::3] + drift[1::3] + drift[2::3]).to_dict() == ordered
     gate = OpenWorldGate(envelope=env, tau_norm=0.85, tau_seen=0.85, tau_ent=0.35, tau_ood=0.50)
 
     # Roundtrip check

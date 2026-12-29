@@ -1,0 +1,1392 @@
+{
+ "cards": {
+  "22_cpu~CPU~k1~d0": {
+   "guide": "NOVEL_FAULT is a distributed latency spike caused by a specific callee bottleneck, distinct from resource exhaustion. Strong evidence: specific downstream RPC durations (e.g., destination.service) show high z-scores while caller self-times remain normal. Weak evidence: minor load or memory fluctuations without actual exhaustion or disk pressure.",
+   "card": "applies when: Latency anomalies appear in traces with normal self-timings and no resource saturation.\n  1. Identify specific callee RPCs with high duration deviations.\n  2. Verify caller self-times remain within normal ranges.\n  3. Confirm no significant memory, disk, or CPU exhaustion.\n  4. Check for isolated latency spikes in downstream metrics.\n  5. Verify absence of error logs or distinct warnings."
+  },
+  "22_cpu~CPU~k1~d1": {
+   "guide": "A sudden, massive spike in CPU usage and request latency for a specific dependent service, occurring while its own memory and disk metrics remain stable. Strong evidence includes extreme CPU deviation (z>300) and corresponding request duration spikes. Weak evidence includes minor latency increases in upstream callers and generic service failure warnings.",
+   "card": "applies when: When a service shows extreme CPU and latency spikes without memory or disk pressure.\n  1. Check for extreme CPU usage deviation (z-score > 300).\n  2. Verify memory and disk metrics show no significant deviation.\n  3. Identify a specific service responsible for the CPU spike.\n  4. Confirm that request duration spikes correlate with the CPU event.\n  5. Look for generic service failure or retrieval warnings in logs."
+  },
+  "22_cpu~CPU~k1~d2": {
+   "guide": "A distributed latency spike where client-facing response times surge while downstream service execution remains nominal and healthy. Strong evidence includes extreme positive z-scores in total request duration and container CPU for the affected client or aggregator. Weak evidence includes minor, non-critical metric fluctuations in downstream services and an absence of memory, network, or disk exhaustion indicators.",
+   "card": "applies when: when client-side latency spikes but downstream services process requests normally\n  1. Verify if deep callee spans show normal duration and status.\n  2. Confirm if the shallowest caller span shows extreme duration.\n  3. Check for extreme spikes in client-side total request duration.\n  4. Verify if downstream service CPU usage remains within normal bounds.\n  5. Ensure no significant memory, network, or disk pressure exists.\n  6. Confirm absence of error or warning log messages."
+  },
+  "22_cpu~CPU~k3~d0": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or resource starvation caused by a specific dependent service becoming unresponsive, leading to widespread latency spikes in callers and downstream wait, without process/memory exhaustion or disk I/O saturation. Strong evidence is extreme latency deviation (z > 50) in a single downstream service's working set or CPU, causing cascading request duration spikes (z > 50) in all callers. Weak evidence includes moderate CPU/utilization spikes and stable memory/disk metrics across the system.",
+   "card": "applies when: When specific downstream service metrics spike drastically, causing cascading upstream latency without memory or disk pressure.\n  1. Identify one service with extreme working_set or CPU spike (z > 100).\n  2. Verify callers show cascading latency spikes (z > 50) to that service.\n  3. Confirm memory (mem.pct_usage) and disk (disk.pct_usage) remain stable.\n  4. Ensure no spans show failures, only high latency.\n  5. Check logs for absence of OOM or disk full errors."
+  },
+  "22_cpu~CPU~k3~d1": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing global service hangs. Strong evidence: metrics show extreme CPU spikes (load, cpu_pct) and thread time allocations without corresponding memory/disk pressure. Weak evidence: traces show uniformly successful (status=0) spans with elevated durations, and logs are empty despite the system hang.",
+   "card": "applies when: system-wide latency surge with normal memory/disk and no explicit error logs\n  1. Verify spans show high duration but all status=0 (success).\n  2. Confirm absence of NullPointerException or SEVERE exception logs.\n  3. Detect extreme spikes in system.load and cpu_pct_usage.\n  4. Ensure working_set_MB and disk usage remain stable/normal.\n  5. Check for high thread CPU time or allocation metrics."
+  },
+  "22_cpu~CPU~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed latency spike caused by a specific downstream service becoming unresponsive or severely overloaded, rather than general resource pressure. Strong evidence includes a single callee service showing massive duration increases (z-score > 10) while its own CPU, memory, and disk metrics remain flat or normal. Weak evidence includes slight increases in network bytes for that specific service and no process-level errors.",
+   "card": "applies when: One specific downstream service exhibits extreme latency while local resources stay stable.\n  1. Identify one service with high self-duration and low self-to-total ratio.\n  2. Verify the slow service is a callee, not the root caller.\n  3. Confirm CPU, memory, and disk usage for the slow service are normal.\n  4. Check if network bytes for the slow service show only minor deviation.\n  5. Ensure no application-level error logs exist for the slow service."
+  },
+  "22_cpu~CPU~k5~d0": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing widespread service hangs without resource exhaustion. Strong evidence includes traces showing deep call stacks with zero failures but extreme durations, and metrics revealing massive spikes in thread counts, runnable states, or timed-waiting threads. Weak evidence includes isolated latency deviations in upstream metrics without corresponding memory or CPU saturation.",
+   "card": "applies when: services hang with high thread counts but stable memory and CPU usage\n  1. Verify deep call stacks with high duration and zero failures.\n  2. Check for massive spikes in thread counts or runnable states.\n  3. Confirm absence of memory pressure or disk I/O saturation.\n  4. Look for increased timed-waiting thread metrics across services.\n  5. Observe isolated latency spikes without resource exhaustion signs.\n  6. Note that error logs remain absent or minimal during the event."
+  },
+  "22_cpu~CPU~k5~d1": {
+   "guide": "NOVEL_FAULT is a sudden, massive single-point resource saturation causing multi-service latency spikes without application errors or memory exhaustion. Strong evidence includes extreme Z-scores (>50) on isolated disk usage, load, or CPU for one node. Weak evidence shows widespread latency increases across unrelated services while other metrics remain normal.",
+   "card": "applies when: One node hits extreme resource limits while the rest of the system stays stable.\n  1. Identify one node with extreme Z-score (>50) on disk or load.\n  2. Verify system-wide latency spikes across multiple services.\n  3. Confirm other services and nodes remain within normal ranges.\n  4. Ensure no service calls report failure or error status.\n  5. Rule out memory exhaustion by checking working set metrics."
+  },
+  "22_cpu~CPU~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or livelock causing massive end-to-end latency spikes across services while individual component CPU, memory, and disk remain normal. Strong evidence includes extreme HTTP response time outliers (z>10) and long-tail trace durations. Weak evidence is the complete absence of local resource saturation or error logs.",
+   "card": "applies when: High latency with normal local resources\n  1. Identify long-duration successful spans\n  2. Check for extreme response time z-scores\n  3. Verify CPU and memory are normal\n  4. Verify disk and I/O are normal"
+  },
+  "22_memory~MEMORY~k1~d0": {
+   "guide": "A sudden, sharp spike in memory usage (working set) and container CPU occurring simultaneously without any preceding spikes in CPU utilization, network latency, or I/O wait. Evidence includes high z-scores in memory/CPU metrics while traces remain healthy (success) and other system resources stay stable.",
+   "card": "applies when: Memory and CPU metrics spike together while traces and logs remain normal.\n  1. Memory usage shows a sharp, isolated spike.\n  2. Container CPU usage also spikes at the same time.\n  3. CPU utilization metric does not show a rise.\n  4. All traces show successful status with no errors.\n  5. Network and I/O metrics remain within normal limits."
+  },
+  "22_memory~MEMORY~k1~d1": {
+   "guide": "A sudden, global surge in JVM heap memory usage across multiple services without CPU load spikes or I/O pressure, causing thread contention. Evidence includes massive z-scores in Heap/Survivor spaces, elevated GC-related metrics, and stable CPU/disk baselines.",
+   "card": "applies when: Memory metrics spike while CPU and I/O remain normal.\n  1. Check JVM heap memory pools for extreme z-scores.\n  2. Verify if GC-related metrics show abnormal usage.\n  3. Confirm CPU utilization remains within normal bounds.\n  4. Ensure disk I/O and latency metrics are stable.\n  5. Observe high latency in traces despite healthy CPU."
+  },
+  "22_memory~MEMORY~k1~d2": {
+   "guide": "NOVEL_FAULT is a distributed service error characterized by a specific callee failure propagating upstream without resource saturation. Strong evidence includes a single deep trace span returning a non-zero status code (e.g., 2) while others succeed, coupled with NullPointerException logs in the failing service. Weak evidence includes minor, non-critical metric fluctuations across healthy pods and slight latency increases in callers.",
+   "card": "applies when: when a specific downstream service throws an unhandled exception causing a task failure, but system resources like CPU, memory, disk, and network remain within normal ranges.\n  1. Identify one deep trace span with a non-zero status code.\n  2. Find NullPointerException logs originating from the failing service.\n  3. Confirm system resources like CPU, memory, and disk are stable.\n  4. Verify other parallel spans in the same window succeed normally.\n  5. Check for warnings about failed retrievals in the caller."
+  },
+  "22_memory~MEMORY~k3~d0": {
+   "guide": "NOVEL_FAULT is a sudden, deep memory spike in a callee service causing high CPU usage and request latency, without disk pressure or network errors. Strong evidence shows a massive z-score jump in working_set or usage_MB in a downstream service (e.g., +20 to +100). Weak evidence includes elevated CPU and latency in the same service, while traces remain mostly successful. No disk, network, or container restart signals are present.",
+   "card": "applies when: When a specific backend service suddenly consumes excessive memory, causing upstream latency increases without disk or network faults.\n  1. Identify a sudden, massive spike in working_set_MB or usage_MB.\n  2. Verify the spike occurs in a downstream service with high z-score.\n  3. Confirm traces show increased duration but no failures or timeouts.\n  4. Rule out disk pressure by checking system.disk.pct_usage.\n  5. Rule out network issues by checking latency and connection metrics."
+  },
+  "22_memory~MEMORY~k3~d1": {
+   "guide": "NOVEL_FAULT is a sudden, massive heap memory spike in a service's working set without CPU load increase, often coinciding with high GC thread wait times. Strong evidence includes >10z metric deviation in working_set or usage_MB and 'TIMED_WAITING' threads. Weak evidence includes slight CPU fluctuations and normal latency spans.",
+   "card": "applies when: When heap usage jumps sharply but CPU and disk remain stable.\n  1. Identify sudden >10z spike in heap or working_set metrics.\n  2. Verify CPU utilization remains within normal bounds.\n  3. Check for concurrent increases in thread wait states.\n  4. Confirm service spans show normal duration and no failures.\n  5. Look for explicit OutOfMemoryError logs."
+  },
+  "22_memory~MEMORY~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe latency caused by a service becoming unresponsive to internal calls while remaining reachable externally. Strong evidence includes trace spans showing high self-duration relative to total duration (blocking on internal calls) and massive, abrupt metric spikes (e.g., memory, GC) in specific services. Weak evidence includes minor external latency increases and absence of disk/CPU saturation.",
+   "card": "applies when: internal calls block and metrics spike abruptly with no disk/CPU saturation\n  1. Find spans where self_time dominates total_time\n  2. Detect abrupt spikes in memory or GC metrics\n  3. Verify CPU and disk utilization remain stable\n  4. Confirm lack of standard CPU/disk error logs\n  5. Check for successful external calls despite internal block\n  6. Look for sudden jumps in request duration"
+  },
+  "22_memory~MEMORY~k5~d0": {
+   "guide": "NOVEL_FAULT is a sudden, massive heap memory spike in a service without CPU or I/O pressure, causing self-timing degradation. Strong evidence is a z-score > 100 on heap metrics like working_set or usage_MB. Weak evidence includes slight increases in memory-related traces or logs while CPU and disk remain stable.",
+   "card": "applies when: when heap metrics spike >100z but CPU, disk, and network remain normal with no failures.\n  1. Check heap metrics for extreme positive deviation.\n  2. Verify CPU and disk metrics are stable.\n  3. Observe increased service duration with status 0.\n  4. Look for GC or memory pressure warnings.\n  5. Confirm network and latency are unaffected."
+  },
+  "22_memory~MEMORY~k5~d1": {
+   "guide": "NOVEL_FAULT is a sudden, massive heap memory exhaustion in a specific service causing CPU spikes and latency jumps, without disk pressure or network errors. Strong evidence shows a single service's memory usage doubling from baseline to near-peak limits. Weak evidence includes correlated CPU usage spikes and increased GC or thread wait times in that same service.",
+   "card": "applies when: memory fills rapidly in one microservice while other system metrics remain stable\n  1. Identify one service with sudden memory usage doubling\n  2. Verify system disk usage and I/O wait remain normal\n  3. Check for CPU spike coinciding with memory rise\n  4. Confirm service spans show increased latency but no failures\n  5. Look for garbage collection or thread wait metric spikes"
+  },
+  "22_memory~MEMORY~k5~d2": {
+   "guide": "NOVEL_FAULT is a sudden, massive memory spike in a specific service's working set or usage metrics, coinciding with elevated heap usage but no CPU, disk, or network anomalies. Strong evidence shows z-scores >50.0 in memory metrics for one service. Weak evidence includes minor CPU or disk fluctuations without system-wide impact.",
+   "card": "applies when: Single service memory explodes while CPU and disk remain stable.\n  1. Identify sudden massive memory spike in one service.\n  2. Verify working set or usage metric z-score exceeds 50.\n  3. Confirm no concurrent CPU utilization rise.\n  4. Ensure disk usage and I/O wait remain normal.\n  5. Check that network latency and packet errors are absent.\n  6. Look for absence of error logs or warnings."
+  },
+  "22_network~NETWORK~k1~d0": {
+   "guide": "NOVEL_FAULT is a sudden, isolated latency spike caused by a single dependent service failure, visible as one extreme trace duration amidst a healthy trace population. Evidence: one metric series shows massive z-score outliers (e.g., >100) while related request counts and CPU metrics remain stable or drop slightly. Weak evidence: minor log noise and slight baseline shifts in other services.",
+   "card": "applies when: Exactly one service exhibits extreme latency while overall system load and other dependencies remain normal.\n  1. Identify one trace with duration >10x median.\n  2. Verify other traces for the same service are normal.\n  3. Confirm request count does not spike.\n  4. Check CPU and memory metrics are stable.\n  5. Look for massive z-score (>100) in duration metrics."
+  },
+  "22_network~NETWORK~k1~d1": {
+   "guide": "A distributed failure caused by upstream DNS resolution failure, leading to cascading timeouts and HTTP 502/503 errors across multiple services. Strong evidence includes log messages citing 'dial tcp' failures with 'no such host' or 'lookup' errors for upstream dependencies. Weak evidence shows correlated spikes in HTTP 502/503 rates and massive latency increases in traces without local CPU or memory pressure.",
+   "card": "applies when: Network connectivity fails due to DNS lookup errors causing upstream service unreachability.\n  1. Logs show 'dial tcp' or 'lookup' failures with 'no such host'.\n  2. Traces reveal deep timeouts and cascading failures in callee services.\n  3. Metrics display sudden HTTP 502/503 rate spikes and latency explosions.\n  4. CPU and memory metrics remain stable despite high load.\n  5. Local request durations stay low while downstream calls hang."
+  },
+  "22_network~NETWORK~k1~d2": {
+   "guide": "A sudden, massive spike in end-to-end latency caused by a single dependent service failure, while upstream request counts remain stable. Strong evidence includes trace spans showing extreme durations (z > 500) for a specific downstream call, and metrics confirming that this specific dependency's latency jumps massively. Weak evidence includes minor CPU/memory fluctuations and generic warnings unrelated to the specific failing service.",
+   "card": "applies when: When high latency correlates perfectly with a specific downstream service's failure but not with resource exhaustion.\n  1. Check for one span with extreme duration.\n  2. Verify other spans in same trace are fast.\n  3. Confirm request count for that service is stable.\n  4. Look for latency spike in that service's metric.\n  5. Ignore generic warnings unrelated to the spike."
+  },
+  "22_network~NETWORK~k3~d0": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe latency caused by a specific dependent service becoming unresponsive, evidenced by cascading high-duration spans in the wait pool. Strong evidence includes deep trace spans showing extreme duration where the service acts solely as a caller with no self-time, and metrics showing massive latency spikes for upstream requests. Weak evidence includes minor CPU/memory fluctuations and absent error logs.",
+   "card": "applies when: When dependent services show extreme latency without local resource exhaustion.\n  1. Find deep spans with high duration and zero self-time.\n  2. Confirm the slow service is waiting on another internal call.\n  3. Check for massive latency spikes in upstream source metrics.\n  4. Verify the target service itself shows no resource pressure.\n  5. Check logs for absence of specific service failure errors."
+  },
+  "22_network~NETWORK~k3~d1": {
+   "guide": "NOVEL_FAULT is a distributed timeout cascade triggered by a specific downstream service failure, causing upstream request durations to spike massively while request success rates plummet. Strong evidence includes spans with timeout status codes (e.g., 13, 2, 408), logs mentioning 'i/o timeout' or 'connection refused', and metrics showing extreme latency deviations paired with a sharp drop in HTTP/gRPC request counts or success rates. Weak evidence includes minor CPU/memory fluctuations.",
+   "card": "applies when: when a single service failure propagates as a chain of timeouts across the call graph\n  1. Check for spans with status codes indicating timeout or connection errors.\n  2. Search logs for 'i/o timeout', 'connection refused', or 'dial tcp' errors.\n  3. Verify request duration spikes coincide with a significant drop in request count.\n  4. Confirm success rate metrics fall sharply while failed request counts rise.\n  5. Ensure the latency spike originates from a specific callee and propagates upstream.\n  6. Exclude standard resource exhaustion by noting stable CPU and memory usage."
+  },
+  "22_network~NETWORK~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed backpressure event where a single service's latency spikes massively without local resource saturation, causing dependent upstreams to degrade while the failing service's own metrics remain stable. Strong evidence: One service shows extreme latency spikes (z>200) in traces and metrics, while its local CPU, memory, and disk metrics stay within normal bounds. Weak evidence: Upstream services show elevated latency and request counts as they retry or wait for the failing downstream service, but no local resource exhaustion occurs anywhere in the chain.",
+   "card": "applies when: Latency spikes upstream propagate from a single stable, non-exhausted service.\n  1. Identify a single service with massive latency spikes in traces.\n  2. Verify the spiking service has stable CPU, memory, and disk metrics.\n  3. Confirm dependent upstream services show increased latency or retries.\n  4. Ensure no other service shows local resource exhaustion (CPU/Mem/Disk).\n  5. Check that no warning or error logs are present for the system."
+  },
+  "22_network~NETWORK~k5~d0": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing massive end-to-end latency spikes across services while individual component CPU and memory usage remain stable. Strong evidence includes trace spans showing deep call chains with normal self-times but extreme total durations (z > 500), and metrics showing request queue buildup. Weak evidence includes stable CPU/Memory metrics despite high latency and occasional TCP retransmits indicating blocking I/O.",
+   "card": "applies when: When end-to-end latency explodes but service resource utilization (CPU/RAM) stays flat.\n  1. Identify deep traces with high total duration but normal self-time.\n  2. Confirm no individual service spans show local errors or timeouts.\n  3. Verify CPU and memory utilization remain within normal ranges.\n  4. Detect massive z-score spikes in end-to-end request duration.\n  5. Look for minor increases in TCP retransmits or connection queues."
+  },
+  "22_network~NETWORK~k5~d1": {
+   "guide": "NOVEL_FAULT is a distributed timeout cascade triggered by a single slow downstream call, causing broad latency spikes without resource exhaustion or errors. Evidence includes one deeply nested slow span, massive duration jumps in dependent traces, and high latency metrics across multiple services. Weak evidence includes normal CPU/MEM/DISK and no error logs.",
+   "card": "applies when: when one slow call causes many other calls to time out without system resource saturation\n  1. Identify one deeply nested span with high duration.\n  2. Verify many other spans show high duration.\n  3. Check if dependent service latency metrics spike.\n  4. Ensure CPU and memory usage remain normal.\n  5. Confirm no system error or timeout logs exist."
+  },
+  "22_network~NETWORK~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or livelock causing cascading latency spikes and request timeouts across unrelated services without local resource pressure. Strong evidence includes deep trace chains with massive duration variations, metrics showing z>100 spikes in request duration and queue sizes, and logs reporting retries or timeouts. Weak evidence includes minor CPU/memory fluctuations and normal disk I/O.",
+   "card": "applies when: Request chains loop or stall causing global latency bursts with no local resource exhaustion.\n  1. Identify deep trace chains with extreme duration outliers.\n  2. Verify multiple services share the same slow span.\n  3. Check for massive z-score spikes in request duration.\n  4. Confirm queue sizes or retransmissions are elevated.\n  5. Look for retry, timeout, or unresponsive logs.\n  6. Ensure CPU and memory usage remain normal."
+  },
+  "22_disk~DISK~k1~d0": {
+   "guide": "A sudden, extreme spike in queue size and I/O wait on a specific node, indicating the node is overwhelmed by pending requests rather than active processing. Strong evidence: massive z-score (>30) in queue count and I/O wait metrics. Weak evidence: moderate CPU/util rise and disk usage increase without corresponding process-level pressure.",
+   "card": "applies when: Queue depth and I/O wait metrics surge simultaneously while application logs remain clean.\n  1. Queue size metric shows extreme z-score spike.\n  2. I/O wait metric spikes concurrently with queue.\n  3. CPU utilization rises moderately without crash.\n  4. Disk usage increases slightly but remains stable.\n  5. Span statuses are mostly successful (200).\n  6. No application error logs are generated."
+  },
+  "22_disk~DISK~k1~d1": {
+   "guide": "Sudden massive I/O pressure and queue buildup causing brief, non-error latency spikes across distributed microservices. Strong evidence: sharp metric jumps in disk wait, queue size, or utilization with zero span failures. Weak evidence: minor latency increases without system resource exhaustion.",
+   "card": "applies when: I/O bottleneck causes latency without errors\n  1. Disk wait or queue size spikes sharply\n  2. CPU or memory remains stable\n  3. All spans report status 0 (success)\n  4. Latency rises but self-time varies"
+  },
+  "22_disk~DISK~k1~d2": {
+   "guide": "A sudden, massive spike in container memory usage (working_set or usage_MB) accompanied by a sharp rise in CPU seconds and node load, while individual service spans remain healthy with normal latency and no errors.",
+   "card": "applies when: Memory metrics jump to extreme values while traces show no failures or latency degradation.\n  1. Detect extreme spike in container memory usage or working set.\n  2. Verify concurrent sharp rise in CPU usage seconds.\n  3. Confirm node-level load average or utilization increases.\n  4. Ensure service spans show normal status and latency.\n  5. Check for absence of crash or OOM error logs."
+  },
+  "22_disk~DISK~k3~d0": {
+   "guide": "NOVEL_FAULT is a sudden, massive disk I/O saturation causing extreme latency spikes and queue buildup across the system, distinct from CPU/Memory limits. Strong evidence: I/O wait and disk usage metrics jump to extreme z-scores (>500) while queues explode. Weak evidence: service CPU/memory metrics often rise moderately but lag behind the I/O signal; traces show slow calls without explicit I/O errors.",
+   "card": "applies when: Disk I/O wait and queue size metrics spike massively while CPU and memory remain elevated but not exhausted.\n  1. I/O wait metric z-score exceeds 400.\n  2. Disk usage percentage rises sharply at start.\n  3. Request queue size metric z-score exceeds 400.\n  4. Spans show high duration with Ok status.\n  5. CPU and memory show moderate rise only."
+  },
+  "22_disk~DISK~k3~d1": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe I/O saturation causing multi-service span latency spikes with 0 failures, driven by extreme disk I/O wait and queue size, not memory or CPU exhaustion. Strong evidence: massive positive z-scores (>200) in disk usage, iowait, and queue size metrics. Weak evidence: slight latency increases and minor CPU/memory deviations across multiple services without errors.",
+   "card": "applies when: Latency rises across multiple services with zero failures and extreme disk I/O wait values.\n  1. Check for increased latency and zero failures across services.\n  2. Identify extreme positive deviations in disk usage and I/O wait.\n  3. Verify large increases in queue sizes and average queue depth.\n  4. Confirm absence of memory, CPU, or network error logs.\n  5. Ensure no service fails or reports error status codes."
+  },
+  "22_disk~DISK~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or resource starvation caused by a specific dependent service becoming unresponsive. Strong evidence is a sudden, massive spike in wait time (z>5) for disk, I/O, or queue size on the node hosting the blocked service, coupled with a sharp increase in that service's memory usage. Weak evidence is a slight increase in CPU utilization for the same service while other metrics remain stable.",
+   "card": "applies when: When a specific service shows extreme I/O or memory spikes without corresponding CPU load.\n  1. Check for extreme disk I/O or queue spikes.\n  2. Verify memory usage spike on the same node.\n  3. Ensure CPU usage remains relatively low.\n  4. Look for high latency in calls to the service.\n  5. Search for application-level timeout errors."
+  },
+  "22_disk~DISK~k5~d0": {
+   "guide": "NOVEL_FAULT is a sudden, massive I/O saturation causing extreme queue buildup and wait times across unrelated services, despite stable CPU/MEM and no app errors. Strong evidence: >300z spikes in iowait, disk usage, and queue size. Weak evidence: transient latency rises and util jumps.",
+   "card": "applies when: I/O subsystems hit hard limits while CPU and memory remain nominal.\n  1. Check for extreme iowait and queue size spikes.\n  2. Verify disk usage and await metrics surge.\n  3. Confirm CPU and memory utilization stay normal.\n  4. Ensure no application-level errors or warnings.\n  5. Look for latency increases without process failures."
+  },
+  "22_disk~DISK~k5~d1": {
+   "guide": "NOVEL_FAULT is a sudden, massive spike in I/O wait and queue depth on a single node, causing widespread service latency degradation without CPU/MEM exhaustion. Strong evidence includes >100z deviation in iowait, await, or avg_q_sz. Weak evidence includes elevated disk usage or util. Traces show high latency but normal self-times; logs are clean.",
+   "card": "applies when: I/O subsystem saturation is the primary bottleneck with no memory pressure\n  1. Check iowait and await metrics for >100z spike\n  2. Verify avg_q_sz shows massive queue buildup\n  3. Confirm util is high while memory remains stable\n  4. Observe high end-to-end latency with normal self-times\n  5. Ensure no CPU, memory, or network error logs"
+  },
+  "22_disk~DISK~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed I/O bottleneck causing widespread service latency spikes without CPU/MEMORY pressure or application logs. Strong evidence includes massive disk wait (iowait/await) and queue depth (avg_q_sz) spikes, plus sharp latency jumps in deep callees. Weak evidence includes slight CPU/util increases. This differs from CPU (high utilization), MEMORY (high usage/low headroom), and NETWORK (latency/connectivity issues).",
+   "card": "applies when: Disk I/O metrics show extreme deviation while CPU and memory remain stable.\n  1. Disk wait or queue depth spikes massively.\n  2. CPU and memory usage remain stable.\n  3. Service latency increases across all depths.\n  4. No failed requests or status errors occur.\n  5. No application warning or error logs."
+  },
+  "21_cpu~CPU~k1~d0": {
+   "guide": "Sudden, extreme CPU user time spike on a healthy process causing deep latency, without memory pressure, I/O wait, or log errors. Strong evidence is z-score >100 in CPUUserTime. Weak evidence includes moderate CPU load/util rise with stable thread count and memory usage.",
+   "card": "applies when: Latency degrades due to isolated CPU user-time anomaly on an otherwise stable process.\n  1. Verify span status is OK but duration is high.\n  2. Check CPUUserTime z-score exceeds 100.\n  3. Confirm CPULoad and CPUUtil are elevated.\n  4. Ensure ThreadCount and HeapMemory remain stable.\n  5. Verify I/O wait and disk metrics are normal.\n  6. Confirm no application error logs exist."
+  },
+  "21_cpu~CPU~k1~d1": {
+   "guide": "Sustained caller-side CPU saturation causing high latency without memory, disk, or JVM resource exhaustion. Strong evidence: top callers show extreme CPU user/util/load z-scores. Weak evidence: downstream threads slightly decrease while latency spikes.",
+   "card": "applies when: Top-tier spans are slow and callers are CPU-saturated while memory and disk metrics remain nominal.\n  1. Identify slow top spans where callers dominate duration.\n  2. Verify CPU user/util/load metrics are highly elevated.\n  3. Confirm memory and disk metrics show no anomalies.\n  4. Ensure JVM heap and GC metrics are within normal range.\n  5. Check logs for absence of OOM or connection failures.\n  6. Observe downstream thread counts slightly decreasing during spike."
+  },
+  "21_cpu~CPU~k1~d2": {
+   "guide": "Sudden, extreme CPU user time spike on a single host causing multi-threaded service latency, despite healthy memory, disk, and network resources. Strong evidence: CPU.UserTime > 3x normal (z>100). Weak evidence: Minor request count fluctuations and stable thread counts.",
+   "card": "applies when: Single-host CPU user time surges while memory and disk remain stable.\n  1. Check OSLinux-CPU_CPU.CPUUserTime for extreme z-score spike.\n  2. Verify CPU.CPUCpuUtil and CPULoad show corresponding high values.\n  3. Confirm OSLinux-OSLinux_FILESYSTEM_FSAvailableSpace is not exhausted.\n  4. Ensure OSLinux-OSLinux_LOCALDISK_DSKPercentBusy remains low.\n  5. Observe deep call stack latency with OK status across nodes.\n  6. Validate JVM HeapMemoryUsage and ThreadCount show no exhaustion."
+  },
+  "21_cpu~CPU~k3~d0": {
+   "guide": "Cascading latency spike rooted in deep backend calls caused by host CPU saturation, evidenced by extreme UserTime z-scores and high load, while threads drop. Traces show deep recursion with massive self-time; metrics reveal OS CPU user time >50z, load >37z, and concurrent thread count decline.",
+   "card": "applies when: Deep traces exhibit massive latency while host CPU user time and load surge simultaneously.\n  1. Identify deep call chains with extreme self-time latency.\n  2. Verify OS CPU User Time z-score exceeds +50.\n  3. Confirm OS CPU Load z-score is significantly positive.\n  4. Observe concurrent Thread Count decreasing or stable.\n  5. Ensure memory, disk, and network metrics remain normal."
+  },
+  "21_cpu~CPU~k3~d1": {
+   "guide": "Widespread application-layer latency spikes across multiple services caused by CPU saturation, distinct from memory, network, disk, or JVM-specific exhaustion. Strong evidence: High CPU utilization/load on host OS metrics. Weak evidence: Normal thread counts, stable heap memory, healthy network I/O, and absent error logs.",
+   "card": "applies when: Latency increases correlate with host CPU saturation but lack memory or network failures.\n  1. Observe widespread increased duration values in application traces.\n  2. Verify host CPU utilization and load are significantly elevated.\n  3. Confirm host memory and disk metrics remain within normal ranges.\n  4. Ensure JVM heap usage and thread counts are stable.\n  5. Check for absence of explicit OOM or network error logs."
+  },
+  "21_cpu~CPU~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing massive end-to-end latency without process crashes or resource exhaustion. Strong evidence includes trace spans showing deep recursion where all nodes report status=OK despite multi-second total durations, and metrics showing extreme CPU user time spikes alongside stable or slightly declining heap/memory usage. Weak evidence includes minor disk I/O fluctuations and slight thread count variations without OOM errors or explicit warnings.",
+   "card": "applies when: Latency is critically high but system resources and individual span statuses remain nominal.\n  1. Total span duration is high but all individual statuses are OK.\n  2. Deep call chains show no explicit errors or timeouts at any level.\n  3. CPU user time deviates massively positive while heap memory remains stable.\n  4. Thread count shows slight negative deviation without exhaustion indicators.\n  5. No OOM errors or explicit deadlock warnings exist in logs."
+  },
+  "21_cpu~CPU~k5~d0": {
+   "guide": "Sustained CPU saturation in backend services causing cascaded latency, characterized by extreme CPU user time/util spikes and negligible disk I/O or memory exhaustion. Evidence: Extreme z-scores in CPU metrics (UserTime, CpuUtil, CPULoad) while Disk/Memory metrics remain normal or show minor fluctuations. Traces show deep call stacks with high self-time at CPU-bound layers. No application error logs.",
+   "card": "applies when: CPU metrics spike drastically with normal disk/memory and clean logs\n  1. Check CPU UserTime and CpuUtil z-scores exceed +100\n  2. Verify Disk and Memory metrics show no exhaustion\n  3. Inspect traces for high self-time at service layers\n  4. Confirm absence of OOME or exception logs"
+  },
+  "21_cpu~CPU~k5~d1": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or resource starvation caused by a thread-consuming thread pool deadlock. Strong evidence is high CPU utilization with near-constant load, high process thread counts, and zero or minimal GC activity in logs. Weak evidence is elevated wait times for deep callees despite no connection or disk failures.",
+   "card": "applies when: CPU is maxed out, threads are saturated, but no memory exhaustion or disk I/O errors occur.\n  1. Identify deep call stacks with high duration and low self-time.\n  2. Check for extremely high CPU utilization with stable load averages.\n  3. Verify thread counts are near process limits while CPU usage peaks.\n  4. Confirm memory usage is stable or decreasing, not increasing.\n  5. Ensure disk I/O metrics show no significant increase.\n  6. Look for absence of OutOfMemoryError or full GC logs."
+  },
+  "21_cpu~CPU~k5~d2": {
+   "guide": "NOVEL_FAULT is a Tomcat-specific CPU saturation caused by thread pool exhaustion, where high CPU metrics coexist with stable memory, low disk I/O, and increased Tomcat thread counts without OOM errors. Strong evidence includes >95% CPU utilization and Tomcat-specific thread metrics escalating. Weak evidence includes minor disk/network fluctuations and absence of JVM GC errors.",
+   "card": "applies when: CPU is saturated while memory remains stable and no disk I/O pressure exists.\n  1. Check CPU utilization exceeds 95%.\n  2. Verify Tomcat thread counts are elevated.\n  3. Confirm heap memory usage is stable.\n  4. Ensure disk I/O wait is low.\n  5. Look for thread exhaustion warnings."
+  },
+  "21_memory~MEMORY~k1~d0": {
+   "guide": "A novel heap memory leak type characterized by sustained, progressive increases in JVM heap usage across multiple services without corresponding CPU spikes or latency degradation. Strong evidence includes monotonically rising HeapMemoryUsed/Usage metrics (z>1.0) spanning several minutes. Weak evidence includes minor thread count elevations while CPU and system latency remain stable or slightly below baseline.",
+   "card": "applies when: heap metrics trend upward while CPU and latency remain normal\n  1. Verify span statuses are OK with normal durations\n  2. Identify rising HeapMemoryUsed or HeapMemoryUsage metrics\n  3. Confirm absence of significant CPU load deviations\n  4. Check for gradual increase over multiple data points\n  5. Ensure no OOME errors or GC warnings in logs"
+  },
+  "21_memory~MEMORY~k1~d1": {
+   "guide": "NOVEL_FAULT is a distributed latency spike caused by a stable, non-consuming thread pool deadlock. Evidence: Traces show deep stacks with 'status=OK' and zero failures; Metrics reveal sharply elevated ThreadCount while CPU, Memory, and Request Rate remain stable or drop slightly.",
+   "card": "applies when: when high thread counts persist alongside normal CPU/memory and successful spans.\n  1. Verify deep call stacks with status=OK and zero failures.\n  2. Confirm ThreadCount is elevated (z > 2).\n  3. Ensure CPU, Memory, and Request Rate are stable.\n  4. Rule out CPU spikes or memory exhaustion.\n  5. Rule out network latency or IO wait anomalies.\n  6. Check logs for absence of OOM or exception errors."
+  },
+  "21_memory~MEMORY~k1~d2": {
+   "guide": "A sudden, global service-wide response time explosion where all traces remain healthy but metrics spike without CPU, memory, disk, or network involvement. Strong evidence: multi-service response time >10x baseline (z>4) while CPU and network stay normal. Weak evidence: minor heap or thread count upticks without exhaustion.",
+   "card": "applies when: Response times surge globally while underlying resources remain stable and traces succeed.\n  1. All traces show OK status with high durations.\n  2. Mean response time exceeds 10x normal baseline.\n  3. CPU utilization and network metrics remain stable.\n  4. Memory usage does not indicate exhaustion or OOM.\n  5. No disk I/O pressure or latency anomalies detected.\n  6. No application error logs or explicit warnings present."
+  },
+  "21_memory~MEMORY~k3~d0": {
+   "guide": "A novel heap memory fragmentation or GC pause fault causing sporadic, deep latency spikes in traces despite stable CPU and no disk pressure, often accompanied by transient thread count deviations. Strong evidence: deep trace outliers (1000ms+) and sharp memory usage spikes. Weak evidence: temporary thread count drops or fluctuations.",
+   "card": "applies when: Latency spikes occur without sustained CPU, disk, or network degradation.\n  1. Identify deep latency outliers exceeding 500ms.\n  2. Verify heap memory usage shows sharp upward spikes.\n  3. Confirm CPU utilization and disk I/O remain stable.\n  4. Look for transient thread count deviations during spikes.\n  5. Ensure no explicit OutOfMemoryError logs exist."
+  },
+  "21_memory~MEMORY~k3~d1": {
+   "guide": "NOVEL_FAULT is deep-stack latency caused by platform I/O saturation rather than application logic. Strong evidence: extreme disk read spikes (z>10) coinciding with high CPU/system time. Weak evidence: moderate memory or thread fluctuations without OOM or error logs.",
+   "card": "applies when: High CPU correlates with extreme disk read metrics and deep trace depths.\n  1. Detect extreme disk read deviation (z>10).\n  2. Verify concurrent high CPU system time.\n  3. Confirm deep stack traces with no failures.\n  4. Ensure absence of application error logs.\n  5. Rule out pure CPU or pure memory faults."
+  },
+  "21_memory~MEMORY~k3~d2": {
+   "guide": "NOVEL_FAULT is deep-stack latency caused by thread starvation despite stable resource utilization. Strong evidence: high total duration with low per-step self-time and sharp thread count drops. Weak evidence: normal CPU/memory metrics and absent error logs.",
+   "card": "applies when: Deep call stacks show high latency while local thread counts plummet.\n  1. Check if total duration is high but self-time is low.\n  2. Verify deep call stacks have many methods with no failures.\n  3. Confirm thread counts drop sharply while CPU stays normal.\n  4. Ensure memory and disk metrics show no significant deviation.\n  5. Verify no error or warning logs are present during the window."
+  },
+  "21_memory~MEMORY~k5~d0": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing massive end-to-end latency without local CPU spikes, failed requests, or explicit errors. Strong evidence shows spans with high duration but low self-time (blocking on callees) and global thread count drops. Weak evidence includes stable local CPU and no log warnings.",
+   "card": "applies when: End-to-end latency spikes with normal local CPU but reduced thread counts and high self-time gaps.\n  1. Spans show high total duration but very low self-time.\n  2. Service status remains OK with zero failed requests.\n  3. Global thread counts drop significantly while local CPU stays stable.\n  4. No local CPU utilization spikes or memory exhaustion.\n  5. No application error logs or explicit warnings appear."
+  },
+  "21_memory~MEMORY~k5~d1": {
+   "guide": "A sudden, massive spike in span durations (thousands of ms) caused by extreme disk I/O wait and CPU wait metrics, while trace statuses remain OK. Evidence includes z > 10 for disk reads/writes or CPU wait, z > 5 for CPU sys/user time, and zero log errors. Separates from CPU/NETWORK/DISK by the specific combination of extreme I/O wait values alongside high self-timed spans without capacity exhaustion or connection failures.",
+   "card": "applies when: Spans are slow due to hidden I/O stalls despite OK status\n  1. Check for high self-time spans with OK status.\n  2. Look for extreme z-score (>10) in disk I/O wait.\n  3. Verify high z-score (>5) in CPU wait times.\n  4. Confirm absence of explicit error logs."
+  },
+  "21_memory~MEMORY~k5~d2": {
+   "guide": "NOVEL_FAULT is deep-stack latency spikes from slow I/O waits without CPU load or memory exhaustion. Strong evidence: traces show single deep span consuming 90%+ duration; metrics show massive disk read/write spikes (z>5) with normal CPU. Weak evidence: minor thread count drops or free memory dips accompany the I/O surge.",
+   "card": "applies when: Latency is dominated by one deep call with extreme disk I/O but stable CPU utilization.\n  1. Find one span with >90% self-dur at high depth.\n  2. Check for extreme disk read/write spikes (z>5).\n  3. Verify CPU utilization remains within normal range.\n  4. Confirm memory usage does not show exhaustion.\n  5. Search for absence of GC or OOM errors."
+  },
+  "21_network~NETWORK~k1~d0": {
+   "guide": "A sudden, massive latency spike in deep call chains caused by a single dependent service freezing, while metrics show inverse drops in CPU/Memory and no application errors. Evidence: Traces reveal one leaf span dominating total duration with status OK; Metrics show sharp latency rise coupled with concurrent drops in thread counts and CPU load.",
+   "card": "applies when: Deep trace latency explodes with one outlier span while system resources appear idle.\n  1. Find one span consuming >90% of total chain duration.\n  2. Ensure the dominant span status is reported as OK.\n  3. Observe sharp latency rise in service response time metrics.\n  4. Check for concurrent drop in thread count or CPU load.\n  5. Verify memory usage does not show exhaustion or pressure.\n  6. Confirm absence of application error or OOM logs."
+  },
+  "21_network~NETWORK~k1~d1": {
+   "guide": "Sudden, sharp spike in request count from a single source causing deep latency propagation without CPU/MEM/DISK saturation or JVM errors. Strong evidence: one caller's request count >2x baseline with z>2. Weak evidence: deep trace latency with healthy underlying resources.",
+   "card": "applies when: Single source floods downstream causing latency cascade with stable system metrics.\n  1. Identify a single caller with request count spike >2x baseline.\n  2. Confirm deep latency propagation from that specific caller.\n  3. Verify CPU, memory, and disk metrics remain near normal.\n  4. Ensure JVM thread count and heap usage show no exhaustion.\n  5. Check logs for absence of OOM or runtime exceptions."
+  },
+  "21_network~NETWORK~k1~d2": {
+   "guide": "A novel fault is deep-stack thread contention causing massive latency spikes without resource exhaustion. Strong evidence: traces show long waits in deep call stacks (depth>5) while status remains OK. Metrics reveal high thread counts and low heap usage, excluding memory leaks. Logs show frequent GC Allocation Failures, indicating thread starvation rather than capacity limits.",
+   "card": "applies when: High latency persists despite stable CPU, memory, and disk utilization.\n  1. Identify deep call chains with long durations but OK status.\n  2. Verify high thread counts with low heap memory usage.\n  3. Search for GC Allocation Failure logs indicating thread contention.\n  4. Confirm stable CPU, disk, and network metrics rule out resource saturation.\n  5. Check that long waits occur in deep stack frames, not shallow ones."
+  },
+  "21_network~NETWORK~k3~d0": {
+   "guide": "A novel fault characterized by extreme, deep-span latency caused by a single thread blocking the entire application stack, despite healthy CPU, memory, and disk. Evidence shows one span duration exploding to thousands of milliseconds while all other nodes in the trace and system metrics remain stable with no errors.",
+   "card": "applies when: when a single thread blocks the full call chain but system resources stay normal\n  1. One span duration exceeds thousands while others stay low\n  2. System CPU, memory, and disk metrics show no deviation\n  3. No error logs or warnings appear in the window\n  4. The high-latency span shows no self-computation time\n  5. Thread counts remain stable without exhaustion signs"
+  },
+  "21_network~NETWORK~k3~d1": {
+   "guide": "A novel fault characterized by extreme, isolated latency spikes in the root span's self-time without CPU, memory, disk, or JVM metric anomalies, and no error logs. Strong evidence is root span self-time deviation >10x; weak evidence includes minor metric fluctuations like thread count or network wait states.",
+   "card": "applies when: Latency spike exists but standard resource and JVM metrics remain stable with no errors.\n  1. Check root span self-time for massive isolated spike.\n  2. Verify all inner spans report OK status with low duration.\n  3. Confirm CPU, memory, disk, and JVM metrics show no significant rise.\n  4. Look for specific anomalies like high thread counts or network wait.\n  5. Ensure no warning or error logs are present in the window.\n  6. Distinguish from CPU faults by checking for low self-time on inner nodes."
+  },
+  "21_network~NETWORK~k3~d2": {
+   "guide": "NOVEL_FAULT is deep-stack thread contention causing massive latency spikes without resource exhaustion. Strong evidence: top span self-time matches total duration (100% blocking) and z > 3.0. Weak evidence: minor CPU/memory deviations. Spans show deep callees holding locks.",
+   "card": "applies when: Latency spikes correlate with blocked threads and deep spans, not resource saturation.\n  1. Top span self-time equals total duration.\n  2. Deepest callee holds thread for entire call.\n  3. Thread count deviates negative while latency spikes.\n  4. No high CPU, memory, or disk anomalies.\n  5. No error or warning logs present."
+  },
+  "21_network~NETWORK~k5~d0": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing massive end-to-end latency without local CPU spikes, high GC, or capacity exhaustion. Strong evidence: spans show deep call chains with massive total duration but near-zero self-time; metrics show extreme TCP-FIN-WAIT buildup and sudden CPU I/O wait spikes. Weak evidence: mild heap/thread fluctuations and minor request count drops.",
+   "card": "applies when: When deep trace spans exhibit huge latency with negligible self-time and metrics reveal network connection backlog.\n  1. Check if deep span total duration is huge but self-time is near zero.\n  2. Verify all nodes in the deep call chain report status OK.\n  3. Look for extreme spikes in TCP-FIN-WAIT or network connection queues.\n  4. Identify sudden spikes in CPU I/O wait or CPUWio metrics.\n  5. Confirm absence of high CPU utilization or memory exhaustion."
+  },
+  "21_network~NETWORK~k5~d1": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing massive end-to-end latency without local CPU spikes, high GC, or errors. Strong evidence: Traces show deep chains with massive total duration but zero self-time; Metrics show extreme network wait (TCP-FIN-WAIT) or service response time spikes. Weak evidence: Slight CPU/memory fluctuations without exhaustion.",
+   "card": "applies when: when spans are slow due to waiting instead of processing with no local resource saturation\n  1. Identify deep trace chains with high total duration but near-zero self-time.\n  2. Detect extreme spikes in network wait metrics like TCP-FIN-WAIT queues.\n  3. Confirm massive service response time increases despite stable CPU and memory.\n  4. Verify anomalies propagate down the call chain without local thread creation.\n  5. Ensure no JVM OOM, heavy GC, or process-level CPU exhaustion occurs."
+  },
+  "21_network~NETWORK~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing massive end-to-end latency without local CPU spikes, high GC, or errors. Strong evidence: Traces show deep chains with massive durations but all 'status=OK'. Metrics show sharp spikes in TCP-FIN-WAIT connections and thread counts, while CPU and Heap memory remain stable. Weak evidence: Minor disk or network throughput fluctuations.",
+   "card": "applies when: High latency traces with OK status coincide with connection/thread metric spikes but no resource exhaustion.\n  1. Find deep trace chains with massive duration but status=OK.\n  2. Verify no CPU spikes or GC errors in the slow spans.\n  3. Check for sharp spikes in TCP-FIN-WAIT or thread count metrics.\n  4. Confirm CPU utilization and Heap memory remain stable.\n  5. Ensure no OOM errors or explicit deadlock log messages."
+  },
+  "21_disk~DISK~k1~d0": {
+   "guide": "A novel fault is deep-stack latency spikes from a single slow leaf method propagating up, with metrics showing high thread counts and erratic request counts but stable heap/pressure. Strong evidence is a leaf span with high duration and zero self-time, plus elevated thread counts. Weak evidence is fluctuating request counts without heap exhaustion or CPU/memory pressure.",
+   "card": "applies when: Latency is caused by a single long leaf call while upstream threads pile up but heap remains stable.\n  1. Identify a leaf span with high duration and zero self-time.\n  2. Verify the slow leaf propagates latency to all upstream callers.\n  3. Check for elevated thread counts on the caller process.\n  4. Confirm heap memory usage and CPU utilization remain stable.\n  5. Ensure no error logs or OOM exceptions are present."
+  },
+  "21_disk~DISK~k1~d1": {
+   "guide": "Sudden massive spike in disk read IOPS and throughput on a specific local volume, causing high disk wait times and CPU I/O usage, while application threads and heap memory remain stable and traces show no latency deviation.",
+   "card": "applies when: Disk I/O metrics show extreme z-scores while CPU and Memory metrics show weak or negative correlations.\n  1. Check for extreme spike in Disk IOPS and Read TPS.\n  2. Verify Disk PercentBusy and WaitTPS are significantly elevated.\n  3. Confirm CPU I/O wait (CPUWio) shows moderate increase.\n  4. Ensure ThreadCount and HeapMemory remain within normal range.\n  5. Verify no latency deviation or slow spans in traces."
+  },
+  "21_disk~DISK~k1~d2": {
+   "guide": "A novel fault characterized by successful spans with high latency caused by severe resource exhaustion (disk space) and request starvation, evidenced by massive metric spikes in wait times/latency and sharp drops in available resources or request rates, despite healthy CPU and memory.",
+   "card": "applies when: When traces show success but extreme latency coincides with resource saturation and blocked requests.\n  1. Verify all spans show OK status with high duration.\n  2. Check for massive spikes in mean response time.\n  3. Confirm sharp drops in filesystem available space.\n  4. Observe significant drops in request rate metrics.\n  5. Ensure CPU and memory metrics remain stable."
+  },
+  "21_disk~DISK~k3~d0": {
+   "guide": "A sudden, massive spike in I/O wait (CPUWio) and disk throughput (TPs/Reads) causing extreme CPU utilization, while heap usage drops and thread counts fall due to blocking. Weak evidence includes no container-level memory exhaustion and no application error logs.",
+   "card": "applies when: When high latency stems from disk saturation blocking CPU threads rather than memory pressure.\n  1. Detect massive spike in CPUWio metric (z-score > 50).\n  2. Verify concurrent spike in disk TPs or ReadWrite metrics.\n  3. Confirm CPU utilization rises sharply alongside I/O load.\n  4. Observe HeapMemoryUsed decreasing as threads block on I/O.\n  5. Ensure all spans show OK status with high duration.\n  6. Confirm absence of OOM or application error logs."
+  },
+  "21_disk~DISK~k3~d1": {
+   "guide": "A sudden, massive spike in local disk I/O throughput and latency causing severe span slowdowns. Strong evidence is disk metrics (Tps, Write, Read) exceeding 50 standard deviations. Weak evidence includes moderate CPU utilization rises and file system space depletion.",
+   "card": "applies when: Disk I/O saturation dominates latency increase\n  1. Check disk throughput metrics for extreme spikes.\n  2. Verify top callers show high self-duration.\n  3. Look for file system space depletion.\n  4. Confirm CPU utilization is only moderately high.\n  5. Ensure no JVM or network error logs exist."
+  },
+  "21_disk~DISK~k3~d2": {
+   "guide": "A sudden, massive spike in local disk I/O throughput (reads/writes) and latency causing service latency, despite stable CPU/Memory and no JVM errors. Strong evidence: Disk TPS/Bytes/sec z-scores > 100. Weak evidence: Disk wait times rising; CPU/Mem stable.",
+   "card": "applies when: Disk I/O metrics show extreme deviation while CPU, Memory, and spans remain healthy.\n  1. Check disk TPS and bytes/sec for extreme z-score spikes.\n  2. Verify disk read/write latency and percent busy are elevated.\n  3. Confirm CPU utilization and memory usage remain within normal ranges.\n  4. Ensure application spans show OK status with no failures.\n  5. Look for absence of JVM out-of-memory or thread deadlock errors."
+  },
+  "21_disk~DISK~k5~d0": {
+   "guide": "A sudden, massive spike in local disk I/O throughput and latency causing severe CPU wait states and service slowness, despite healthy JVM heap and stable container-level CPU/memory utilization. Strong evidence includes extreme z-scores (>50) in disk read/write rates and wait times. Weak evidence includes slight CPU load increases and thread count drops.",
+   "card": "applies when: Disk I/O metrics show extreme deviation while JVM metrics remain relatively stable.\n  1. Verify application spans show elevated duration or latency.\n  2. Confirm extreme spikes in local disk read/write throughput.\n  3. Identify corresponding surge in CPU wait state metrics.\n  4. Ensure JVM heap usage and container memory remain stable.\n  5. Check for absence of explicit disk failure or OOM logs."
+  },
+  "21_disk~DISK~k5~d1": {
+   "guide": "A sudden, massive spike in local disk I/O throughput and latency on the affected instance, causing severe request latency degradation in deeper stack traces. Strong evidence includes z-scores >100 on disk metrics (DSKRTps, DSKWrite) and deep trace paths. Weak evidence includes concurrent CPU spikes and thread pool exhaustion.",
+   "card": "applies when: When disk I/O metrics show extreme deviation causing high latency.\n  1. Check disk I/O metrics for z-score >50.\n  2. Inspect spans for high latency at deep stack levels.\n  3. Verify CPU utilization shows concurrent spike.\n  4. Confirm thread count deviates negatively.\n  5. Rule out network or memory exhaustion causes."
+  },
+  "21_disk~DISK~k5~d2": {
+   "guide": "A sudden, massive spike in local disk I/O throughput (TPS/BPS) causing severe latency spikes at the disk layer, while CPU/MEM remain stable and spans show deep latency from the disk callee.",
+   "card": "applies when: Disk I/O metrics show extreme z-scores (>40) with high latency in deep stack traces.\n  1. Check for extreme spikes in DiskTPs or DiskBps (>100x normal).\n  2. Verify slow spans originate from the deepest disk-attached callee.\n  3. Confirm CPU utilization and memory pressure are within normal limits.\n  4. Look for correlated spikes in CPU wait time (CPUWio).\n  5. Confirm absence of explicit OOM or network error logs."
+  },
+  "dev_c~JVM~k1~d0": {
+   "guide": "A sudden, extreme spike in JVM CPU load (z-score >100) occurring while service traces remain healthy and other metrics stay stable. Strong evidence is a single metric showing massive deviation; weak evidence includes minor thread count changes.",
+   "card": "applies when: Traces show success but one JVM CPU metric explodes.\n  1. Check for extreme z-score spike in JVM CPU metric.\n  2. Verify all trace calls report status OK.\n  3. Confirm memory, network, and disk metrics are normal.\n  4. Scan logs for absence of error or warning messages.\n  5. Ensure thread count change is not the primary anomaly."
+  },
+  "dev_c~JVM~k1~d1": {
+   "guide": "A sudden, massive spike in self-timed duration caused by a single dependent span, while top-level CPU user time surges but system resources (memory, I/O, network) remain stable. Evidence: One trace line shows extreme self-time; CPU user metric deviates sharply positive; other metrics show no pressure.",
+   "card": "applies when: Top-level task slows exclusively due to one slow child, with no resource exhaustion.\n  1. One span has extreme self-duration relative to others.\n  2. CPU user time metric spikes significantly above baseline.\n  3. Memory and disk metrics remain within normal ranges.\n  4. Network latency and connection counts stay stable.\n  5. No error or warning logs are generated."
+  },
+  "dev_c~JVM~k1~d2": {
+   "guide": "A sudden, isolated deep-call latency spike where the root cause shows high duration but reports OK status, while all upstream metrics (CPU, memory, disk) remain stable within normal bounds.",
+   "card": "applies when: Deep trace shows high self-duration with OK status despite upstream metrics being normal.\n  1. Identify a deep call chain with high total duration.\n  2. Verify the deepest leaf node reports status=OK.\n  3. Confirm the leaf node's self-time is high relative to peers.\n  4. Check CPU, memory, and disk metrics for the leaf entity.\n  5. Ensure all system metrics show no significant deviation.\n  6. Look for zero or near-zero log warnings/errors."
+  },
+  "dev_c~JVM~k3~d0": {
+   "guide": "NOVEL_FAULT is a sudden, deep stack suspension caused by a minor GC event, showing high latency spikes, negligible CPU load, and GC allocation failure warnings. Strong evidence includes massive response time jumps, z-scored CPU metrics near zero, and 'Allocation Failure' logs. Weak evidence includes minor thread decreases and stable heap utilization.",
+   "card": "applies when: GC pauses cause deep stack latency without CPU or memory exhaustion.\n  1. Check for deep spans with high duration and zero self-time.\n  2. Verify CPU utilization and user time are near baseline.\n  3. Confirm latency metrics show extreme positive z-score deviation.\n  4. Look for GC logs containing 'Allocation Failure' keywords.\n  5. Ensure heap memory usage does not exceed normal thresholds."
+  },
+  "dev_c~JVM~k3~d1": {
+   "guide": "NOVEL_FAULT is deep-stack latency explosion from I/O saturation, not CPU load or memory pressure. Strong evidence: top callers show massive duration spikes while self-times remain low, indicating blocking downstream. Weak evidence: moderate CPU utilization rises, thread counts stay stable, and logs show GC alerts.",
+   "card": "applies when: Latency spikes correlate with I/O wait or GC, not CPU exhaustion or memory leaks.\n  1. Callers show high duration but low self-time.\n  2. Deep stack frames dominate the slow span tree.\n  3. CPU utilization spikes moderately without exhaustion.\n  4. Thread counts remain stable despite high latency.\n  5. GC logs indicate allocation failure or heavy collection."
+  },
+  "dev_c~JVM~k3~d2": {
+   "guide": "A novel fault is deep-stack span suspension caused by a specific host/container's thread pool exhaustion. Strong evidence includes logs showing 'OutOfMemoryError' or 'Allocation Failure' alongside metrics with massive thread count spikes. Weak evidence includes massive response time deviations in upper-level spans while lower-level traces remain internally fast.",
+   "card": "applies when: thread pool exhaustion causes deep traces to stall despite healthy lower-level metrics\n  1. Check for OutOfMemoryError or Allocation Failure logs.\n  2. Verify thread count metrics show massive concurrent spikes.\n  3. Observe deep traces stuck while lower-level spans are fast.\n  4. Confirm no direct CPU, memory, or disk exhaustion metrics.\n  5. Identify long durations occurring at high call depth levels."
+  },
+  "dev_c~JVM~k5~d0": {
+   "guide": "A novel fault is a sudden, deep system-wide latency spike caused by resource contention or thread starvation, distinct from CPU/Memory/Disk overloads. Strong evidence: massive span duration increases (x10+) across the entire call tree with mostly 'OK' status. Weak evidence: metrics show high CPU user time or thread counts, but no explicit OOM or I/O error logs.",
+   "card": "applies when: Traces show global slowdown without service crashes.\n  1. Observe total span durations exceeding normal by >10x.\n  2. Verify most individual spans still report 'OK' status.\n  3. Check for high CPU user time or thread counts.\n  4. Confirm absence of OOM or disk full errors.\n  5. Note metrics lack the sharp spikes typical of CPU/MEM faults."
+  },
+  "dev_c~JVM~k5~d1": {
+   "guide": "NOVEL_FAULT is a JVM-induced service stall caused by severe GC allocation failure. Strong evidence: logs show 'Allocation Failure' with 'Full GC' or 'ParNew'; spans exhibit massive latency (10x+) while CPU/Disk metrics spike moderately. Weak evidence: thread counts drop; CPU user time rises sharply but load isn't total saturation.",
+   "card": "applies when: When logs indicate GC allocation failure causing long spans with high but not maxed CPU.\n  1. Check for 'Allocation Failure' or 'Full GC' in logs.\n  2. Verify spans show extreme latency while status remains OK.\n  3. Confirm CPU utilization spikes significantly but does not reach 100%.\n  4. Observe elevated CPU user time and system time.\n  5. Note concurrent drop in active thread counts."
+  },
+  "dev_c~JVM~k5~d2": {
+   "guide": "NOVEL_FAULT is a JVM stop-the-world GC caused by heap exhaustion, distinct from CPU/MEMORY/DISK. Strong evidence includes massive trace latency spikes (thousands of ms) with no failures, and GC logs like 'Allocation Failure' or 'CMS'. Weak evidence are temporary CPU/WIO upticks and thread pool growth.",
+   "card": "applies when: When traces show extreme latency but no errors, and logs indicate GC allocation failures.\n  1. Trace durations exceed 1000ms with zero failures.\n  2. Logs show 'GC (Allocation Failure)' or 'stop-the-world'.\n  3. CPU and WIO metrics spike temporarily during the event.\n  4. Thread counts increase slightly as requests queue.\n  5. No deep service errors or socket timeouts in traces."
+  },
+  "25_cpu~CPU~k1~d0": {
+   "guide": "System-wide latency collapse across multiple independent services with no resource pressure, memory leaks, or application errors. Strong evidence: global RRT/RRTMax metrics show massive negative deviations (z < -2) while CPU and memory remain stable. Weak evidence: trace self-timing remains low despite high end-to-end latency, indicating distributed coordination failure rather than local processing bottleneck. Traces show successful status (0) but elevated total duration.",
+   "card": "applies when: High global latency coexists with healthy resources and successful trace execution.\n  1. Global latency metrics show extreme negative z-score.\n  2. CPU and memory metrics remain within normal bounds.\n  3. Memory working set bytes do not exhibit growth.\n  4. Traces report success status with elevated total duration.\n  5. Trace self-timing is low relative to total duration.\n  6. No application error logs or stack traces present."
+  },
+  "25_cpu~CPU~k1~d1": {
+   "guide": "Sudden, global spike in process count across all replicas of a service, coinciding with massive latency increases and CPU jumps, while memory and disk remain stable. Evidence: z > 10 Process metrics, z > 5 CPU/RRT metrics. Weak: trivial memory fluctuations.",
+   "card": "applies when: Global process explosion causes cascading latency without resource exhaustion.\n  1. Spike in PodResource.Processes count across all replicas\n  2. Verify CPU usage spikes alongside process count\n  3. Confirm ServiceLatency.RRT shows significant deviation\n  4. Ensure Memory and Disk metrics remain baseline\n  5. Check logs for absence of explicit errors"
+  },
+  "25_cpu~CPU~k1~d2": {
+   "guide": "A sudden, sharp spike in service latency and request volume on a specific dependent service, occurring simultaneously with a dramatic drop in its received traffic requests, while upstream callers remain stable and no errors occur.",
+   "card": "applies when: Latency spikes and traffic drops coincide on a single service.\n  1. Check for high latency but status=0 in traces.\n  2. Verify request count drops sharply for that service.\n  3. Confirm latency metrics spike for that same service.\n  4. Ensure upstream caller metrics remain normal.\n  5. Confirm no error or exception logs exist."
+  },
+  "25_cpu~CPU~k3~d0": {
+   "guide": "NOVEL_FAULT is a distributed latency spike caused by a sudden, multi-service surge in request volume (traffic) rather than resource pressure or errors. Strong evidence shows massive deviation in service request/response counts (traffic) across many callers and callees. Weak evidence includes normal resource utilization despite high latency and zero application error logs. This distinguishes it from MEMORY/DISK/JVM (resource exhaustion), NETWORK (path failures), and CODE_ERROR (exceptions).",
+   "card": "applies when: Distributed latency increases correlate with traffic volume spikes but not resource saturation or errors.\n  1. Check spans for increased self-timing and duration growth with zero failures.\n  2. Verify service request and response counts show high positive z-scores.\n  3. Confirm CPU, memory, and disk metrics remain within normal ranges.\n  4. Ensure no error logs or stack traces appear in the system."
+  },
+  "25_cpu~CPU~k3~d1": {
+   "guide": "A sudden, global spike in service latency across multiple independent microservices with no application errors, logs, or local resource exhaustion. Strong evidence includes widespread RRT/latency z-scores >+3.0 across diverse services. Weak evidence includes minor CPU spikes without memory pressure or disk saturation.",
+   "card": "applies when: High latency occurs simultaneously across unrelated services while CPU, memory, disk, and logs remain normal.\n  1. Identify elevated latency spans across multiple services.\n  2. Verify high z-scores (>3.0) in latency metrics.\n  3. Confirm CPU and memory usage remain near baseline.\n  4. Ensure disk I/O and queue depths are stable.\n  5. Check for absence of application error logs."
+  },
+  "25_cpu~CPU~k3~d2": {
+   "guide": "A sudden, global service-wide latency spike affecting multiple independent services simultaneously without errors, logs, or specific resource exhaustion (CPU/Disk/Memory) on any single node, indicating a shared upstream dependency failure.",
+   "card": "applies when: Global latency surge with no local resource saturation or application errors.\n  1. Multiple services show high z-score latency.\n  2. All spans across services show high duration.\n  3. No single node shows high CPU or Disk.\n  4. Node memory usage remains normal.\n  5. No application error logs present.\n  6. No span failures or timeouts recorded."
+  },
+  "25_cpu~CPU~k5~d0": {
+   "guide": "A sudden, global spike in process count and CPU usage across multiple services without memory pressure, disk I/O load, or application errors, causing widespread latency degradation. Strong evidence: Process count jumps sharply (z>15) and CPU usage spikes (z>10) simultaneously on multiple pods. Weak evidence: Latency increases (negative z-score relative to baseline noise) and minor CPU usage fluctuations; no memory exhaustion or disk saturation.",
+   "card": "applies when: Global process spawning causes resource starvation without application errors\n  1. Process count spikes sharply across multiple services\n  2. CPU usage rises significantly alongside process count\n  3. Memory usage remains stable or drops slightly\n  4. Disk I/O metrics show no significant increase\n  5. Service latency degrades without timeout errors\n  6. No application error logs or stack traces"
+  },
+  "25_cpu~CPU~k5~d1": {
+   "guide": "A sudden, isolated spike in node CPU usage accompanied by a sharp increase in service timeouts and latency, with no memory pressure, disk issues, or application errors. Evidence includes z > 8.0 for node_cpu_usage_rate, elevated ServiceTraffic.Timeout, and degraded RRT metrics. Absence of MEMORY, DISK, or log warnings confirms the anomaly is purely resource contention.",
+   "card": "applies when: When high CPU coincides with timeouts but lacks memory or disk saturation.\n  1. Check node_cpu_usage_rate for sudden high z-score.\n  2. Verify ServiceTraffic.Timeout count increases sharply.\n  3. Confirm ServiceLatency.RRTMax degrades significantly.\n  4. Ensure PodResource.MemoryWorkingSetBytes remains normal.\n  5. Verify NodeDiskIO metrics show no write pressure.\n  6. Confirm no application error logs appear."
+  },
+  "25_cpu~CPU~k5~d2": {
+   "guide": "A sudden, global spike in container process counts accompanied by massive CPU usage jumps and request volume surges, causing widespread latency degradation across all services without any errors. Strong evidence includes Process count z-scores >10 and CPU Usage z-scores >10. Weak evidence includes elevated latency and request rates across multiple components.",
+   "card": "applies when: when traces show high latency but logs remain error-free and system resources like memory or disk are stable\n  1. Check for Process count z-score exceeding 10\n  2. Verify CPU Usage z-score is greater than 10\n  3. Ensure Memory and Disk usage remain normal\n  4. Confirm traces show high latency with zero failures\n  5. Validate that warning and error logs are absent"
+  },
+  "25_memory~MEMORY~k1~d0": {
+   "guide": "A sudden, sharp spike in node memory usage accompanied by a concurrent surge in memory utilization rate. Traces show widespread latency increases with healthy status codes. Evidence is a massive positive z-score in available memory (negative z) or usage rate (positive z).",
+   "card": "applies when: when node memory metrics deviate sharply while service status remains successful\n  1. Check memory available bytes for a sharp drop\n  2. Check memory usage rate for a sharp spike\n  3. Verify traces show high latency with status 0\n  4. Confirm z-score exceeds 10 for memory metrics\n  5. Ensure no OOM or Java error logs exist"
+  },
+  "25_memory~MEMORY~k1~d1": {
+   "guide": "A sudden, sharp spike in memory usage across multiple services causing trace durations to inflate while keeping status 200. Evidence includes metric spikes in NodeMemory/ContainerMemory with high Z-scores, trace durations exceeding baselines by 10x+, and zero log errors despite performance degradation.",
+   "card": "applies when: memory exhaustion occurs without application errors or crashes\n  1. Memory metrics show sudden high Z-score spike across nodes.\n  2. Trace durations inflate significantly while status remains 200.\n  3. NodeMemory or MemoryWorkingSetBytes exceeds normal baseline.\n  4. Available memory drops sharply with high statistical deviation.\n  5. Error logs remain absent despite severe performance impact."
+  },
+  "25_memory~MEMORY~k1~d2": {
+   "guide": "System-wide latency spike across multiple independent services with stable status codes and no memory/CPU exhaustion or disk pressure. Evidence includes universal RRTMax increases in traces and metrics, absent of resource saturation or errors.",
+   "card": "applies when: Global latency degradation occurs without local resource failure or code exceptions\n  1. Verify span statuses are all successful despite high durations\n  2. Confirm ServiceLatency.RRTMax exceeds normal spread across services\n  3. Ensure CPU and Memory metrics remain within normal bounds\n  4. Check for absence of application error logs or exceptions\n  5. Rule out disk I/O or network interface failures"
+  },
+  "25_memory~MEMORY~k3~d0": {
+   "guide": "A sudden, massive spike in node memory pressure causing a system-wide service latency surge without CPU overload or application errors. Strong evidence includes metric spikes for NodeMemory/UsageRate or MemAvailableBytes dropping sharply (z>10). Weak evidence includes elevated service latency across multiple tiers despite normal CPU and zero log errors.",
+   "card": "applies when: Memory exhaustion triggers cascading latency across the microservices graph without application-level crashes.\n  1. Check for extreme NodeMemory.UsageRate or MemAvailableBytes deviation (z>10).\n  2. Verify CPU usage remains stable or only mildly elevated (z<5).\n  3. Observe elevated latency spans across multiple services despite status=0.\n  4. Confirm absence of application error logs or OOM killer messages.\n  5. Rule out disk I/O saturation by checking NodeDiskIO metrics."
+  },
+  "25_memory~MEMORY~k3~d1": {
+   "guide": "A sudden, global service-wide latency spike affecting multiple independent services simultaneously without local resource exhaustion or application errors. Strong evidence includes massive metric deviations (z>50) across unrelated services and high error ratios. Weak evidence is absence of CPU/Disk spikes or local pod failures.",
+   "card": "applies when: Multiple unrelated services experience correlated latency surges simultaneously.\n  1. Identify extreme latency spikes (z-score > 50) across services.\n  2. Confirm no local CPU or memory exhaustion on affected nodes.\n  3. Verify spike affects multiple independent service entities.\n  4. Check for absence of local connection refused errors.\n  5. Confirm traces show high latency without service failures."
+  },
+  "25_memory~MEMORY~k3~d2": {
+   "guide": "A sudden, severe node memory exhaustion causing cascading application memory spikes and latency degradation without CPU overload or service errors. Strong evidence includes extreme negative deviation in node available memory and positive spikes in node usage rate. Weak evidence includes correlated memory spikes in pods and increased service latency, all occurring while CPU and logs remain normal.",
+   "card": "applies when: when node memory metrics show extreme negative deviation while CPU and logs are stable\n  1. Check node available memory for extreme negative z-score.\n  2. Verify node memory usage rate shows strong positive spike.\n  3. Confirm application pod memory working set spikes concurrently.\n  4. Observe increased service latency with zero failed spans.\n  5. Ensure CPU usage remains within normal baseline range.\n  6. Verify absence of application error logs or exceptions."
+  },
+  "25_memory~MEMORY~k5~d0": {
+   "guide": "A sudden, sharp spike in container memory usage causing overall system latency degradation without application errors or code exceptions. Strong evidence: metrics show extreme z-score (>5.0) memory utilization jumps from stable baselines. Weak evidence: slight CPU increases or trace latency spikes across multiple services.",
+   "card": "applies when: Memory pressure precedes latency degradation with zero application errors.\n  1. Detect sudden memory utilization spike with high z-score.\n  2. Confirm preceding stable baseline across multiple nodes.\n  3. Observe increased service latency with zero error codes.\n  4. Verify absence of disk I/O saturation or CPU overload.\n  5. Ensure no application-level exception logs or warnings."
+  },
+  "25_memory~MEMORY~k5~d1": {
+   "guide": "A sudden, massive spike in HTTP error counts (5xx/4xx) and server error ratios coinciding with connection failures in traces and logs. Evidence: T shows 5xx status; M shows error ratio z-scores >100; L shows 'connection refused' or 'request error'.",
+   "card": "applies when: Service errors spike while infrastructure resources remain stable.\n  1. Determine if span status is 5xx or 4xx.\n  2. Check if ServiceTraffic.Error ratio z-score exceeds 100.\n  3. Search logs for 'connection refused' or 'request error'.\n  4. Verify that CPU and memory usage are stable.\n  5. Confirm Disk I/O metrics show no significant deviation."
+  },
+  "25_memory~MEMORY~k5~d2": {
+   "guide": "A sudden, global latency spike across all services caused by a host-level storage I/O stall. Evidence: Extreme z-scores (>10) in disk read/write bytes or time on specific nodes, causing cascading RRTMax increases. Weak: No service-specific logs or CPU/memory pressure.",
+   "card": "applies when: Storage subsystem freezes causing widespread request timeouts.\n  1. Check host disk I/O metrics for extreme spikes.\n  2. Verify memory and CPU usage remain stable.\n  3. Confirm increased latency spans with status 0.\n  4. Ensure no application-level error logs exist.\n  5. Identify the specific node hosting the storage."
+  },
+  "25_network~NETWORK~k1~d0": {
+   "guide": "Sudden, extreme latency spike in deep backend calls caused by a single dependent service failure, with metrics showing massive RRT deviation while CPU, memory, and logs remain stable.",
+   "card": "applies when: Service latency exceeds normal bounds only when tracing reveals a deep callees timeout or hang.\n  1. Identify one deep callee with abnormally high duration.\n  2. Confirm the anomalous call has status 0 (success).\n  3. Verify end-to-end latency metrics show extreme positive deviation.\n  4. Ensure CPU, memory, and disk metrics show no anomaly.\n  5. Confirm absence of application error or exception logs."
+  },
+  "25_network~NETWORK~k1~d1": {
+   "guide": "Sudden, massive latency spike in deep backend calls caused by a single dependent service failure, resulting in immediate 5xx errors and near-total request drops, while upstream resources remain stable.",
+   "card": "applies when: Deep callee fails, propagating 5xx errors and extreme latency upstream without local resource exhaustion.\n  1. Deepest span shows 500 status and duration > 1 second.\n  2. All upstream spans in same call chain show identical high duration.\n  3. Upstream spans report zero self-time (pass-through latency).\n  4. Service error ratio spikes sharply to near 100%.\n  5. Service latency metrics jump to extreme values instantly."
+  },
+  "25_network~NETWORK~k1~d2": {
+   "guide": "Sudden, massive spike in request volume and latency caused by a minor dependent service degradation, where upstream services fail to route away, resulting in trace saturation and extreme metric deviation without internal errors.",
+   "card": "applies when: Upstream services show high trace counts with timeouts while downstream metrics spike drastically.\n  1. Request count and latency spike massively.\n  2. Traces show high volume but no failures.\n  3. Latency exceeds normal by hundreds of z-scores.\n  4. No internal errors or stack traces present.\n  5. Dependent services show minor or no change."
+  },
+  "25_network~NETWORK~k3~d0": {
+   "guide": "A sudden, massive spike in end-to-end latency caused by a single dependent service becoming unavailable. Strong evidence is a specific downstream span timing out (status != 0) or returning HTTP errors, causing all upstream callers to accumulate massive wait times. Weak evidence includes sharp metric jumps in RRT and server error ratios without CPU/Memory exhaustion.",
+   "card": "applies when: A single downstream failure blocks the entire request chain.\n  1. Identify one span with non-zero status or long wait time.\n  2. Verify all upstream spans show high duration but low self-time.\n  3. Confirm service-wide latency and server error metrics spike.\n  4. Ensure CPU, memory, and disk usage remain stable.\n  5. Look for generic request error logs, not application exceptions."
+  },
+  "25_network~NETWORK~k3~d1": {
+   "guide": "A sudden, massive latency spike in deep backend services caused by a specific dependent service becoming unavailable. Evidence: Traces show high duration with successful status (0/200) despite extreme slowness; metrics show extreme z-scores (>100) in RRT for the slow service; logs are absent during the spike.",
+   "card": "applies when: when deep service latency is extreme yet spans report no failures and backend logs are silent\n  1. Check for extreme duration with status 0/200 in deep callee.\n  2. Verify RRT metrics show massive positive deviation (z>100).\n  3. Confirm absence of application error logs during spike.\n  4. Ensure resource metrics (CPU/Mem/Disk) remain stable.\n  5. Look for high z-score in parent service RRTMax."
+  },
+  "25_network~NETWORK~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed timeout cascade where a single deep dependency fails silently, causing downstream latency spikes and request drops without CPU/MEM/DISK pressure, stack traces, or service errors. Strong evidence: sudden million-fold latency jumps, high z-score timeouts, deep span hangs. Weak evidence: slight traffic dips, minor memory blips.",
+   "card": "applies when: when deep service hangs trigger system-wide latency explosions without local resource exhaustion or application exceptions\n  1. Check for deep spans with massive duration spikes and status=0\n  2. Verify ServiceLatency.RRTMax exceeds normal baseline by >1000x\n  3. Confirm ServiceTraffic.Timeout shows elevated z-scores\n  4. Ensure CPU, Memory, and Disk metrics remain stable\n  5. Verify no stack traces, OOM errors, or Redis timeouts exist"
+  },
+  "25_network~NETWORK~k5~d0": {
+   "guide": "NOVEL_FAULT is a distributed dependency failure where a single external or internal dependent becomes completely unavailable, causing cascading timeouts and 100% error rates. Strong evidence includes spans with status codes 5xx/13/14/9 and metric spikes to extreme latency (z>400) or zero throughput for the failing peer. Weak evidence includes upstream error ratios rising while the faulty component's own metrics (CPU/Memory) remain stable.",
+   "card": "applies when: A specific external or internal dependency is unreachable, causing immediate request failures.\n  1. Check if any span has a 5xx status code.\n  2. Identify the deepest callee causing the timeout.\n  3. Verify the callee's latency metric spikes to z>400.\n  4. Confirm the callee's request rate drops to zero.\n  5. Ensure the callee's CPU and memory metrics are stable.\n  6. Look for upstream 5xx status codes propagating."
+  },
+  "25_network~NETWORK~k5~d1": {
+   "guide": "NOVEL_FAULT is a distributed timeout cascade triggered by a single slow RPC, causing massive latency spikes across the entire chain without CPU/Memory/Disk pressure, code errors, or log errors. Strong evidence: sudden z-score >100 in end-to-end latency (RRT) and max latency; weak evidence: slight drops in request/response counts and isolated timeout metric spikes.",
+   "card": "applies when: System-wide latency explosion with healthy resources and no application logs.\n  1. Identify one slow span with status 0 or 14.\n  2. Check for massive latency spike (z>100).\n  3. Verify CPU, Memory, and Disk metrics are normal.\n  4. Confirm no application error or timeout logs.\n  5. Look for correlated drops in request/response counts."
+  },
+  "25_network~NETWORK~k5~d2": {
+   "guide": "A sudden, global service-wide timeout storm where healthy dependencies abruptly fail with high-latency timeouts. Evidence: Spans show deep call chains ending in 500/5xx errors with durations spiking to 100x+ baseline; metrics reveal massive latency jumps and request/response counts dropping to near zero; logs are sparse, containing only generic \"request error\" messages without stack traces or specific application exceptions.",
+   "card": "applies when: When a healthy service abruptly stops responding with high-latency timeouts and no application-level error logs.\n  1. Identify a sudden spike in timeout errors across multiple service depths.\n  2. Confirm latency metrics jump to extreme values while request rates crash.\n  3. Verify logs lack specific stack traces or application exception details.\n  4. Check that underlying resource metrics (CPU, Memory) remain stable and normal.\n  5. Ensure the failure propagates uniformly to all callers without partial success."
+  },
+  "dev_a~PORT_MISCONFIG~k1~d0": {
+   "guide": "Service-level latency spikes with no corresponding resource pressure (CPU, memory, disk) or JVM errors. Traces show slow RPCs; metrics show only traffic increase; logs report generic HTTP failures without stack traces.",
+   "card": "applies when: High latency exists without resource exhaustion or runtime exceptions.\n  1. Identify elevated duration in RPC calls from client to service.\n  2. Verify CPU and memory metrics remain within normal baseline ranges.\n  3. Confirm request rate has increased significantly during the spike.\n  4. Look for generic HTTP failure warnings in client logs.\n  5. Ensure no JVM-specific errors or stack traces are present."
+  },
+  "dev_a~PORT_MISCONFIG~k1~d1": {
+   "guide": "A sudden surge in 500/0 status errors at the client edge without corresponding resource pressure spikes, traces showing high latency but low self-timing. Evidence: Sharp rise in ServiceTraffic.Error/ServerError metrics and 500 status codes in traces. Weak: Minor memory or CPU fluctuations that do not correlate with the error spike.",
+   "card": "applies when: Client receives 500 errors while backend resources remain stable.\n  1. Verify 500 status codes appear at depth 0.\n  2. Confirm sharp rise in ServerError metrics.\n  3. Ensure backend CPU and Memory remain stable.\n  4. Check if trace self-time is low.\n  5. Look for generic request error logs."
+  },
+  "dev_a~PORT_MISCONFIG~k1~d2": {
+   "guide": "Sudden surge in service timeouts and 500 errors causing cascading failures, while CPU, memory, disk, and JVM metrics remain stable. Evidence: Spans show status=500/14 and high timeout counts. Logs report generic 'request error'. Weak signal: Normal latency decreases as traffic drops during failure.",
+   "card": "applies when: When error rates spike but resource utilization stays normal.\n  1. Check span status for 500 or 14 errors.\n  2. Verify ServiceTraffic.Timeout and Error spikes.\n  3. Search logs for generic request error messages.\n  4. Confirm CPU and Memory metrics are stable.\n  5. Ensure no disk or JVM anomalies exist."
+  },
+  "dev_a~PORT_MISCONFIG~k3~d1": {
+   "guide": "A cascade of 500 errors triggered by downstream timeouts, evidenced by high server error rates, failed spans with timeout status, and logs reporting generic request errors without specific resource exhaustion.",
+   "card": "applies when: Multiple services show elevated 5xx errors alongside timeout spans and generic request failure logs.\n  1. Check for high ServerError or Error traffic z-scores.\n  2. Verify spans contain status=13 or status=14.\n  3. Confirm elevated duration in downstream callee spans.\n  4. Look for generic request error logs with 500 status."
+  },
+  "dev_a~PORT_MISCONFIG~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed dependency failure where a healthy service cannot reach a specific backend, causing timeouts and user-side errors despite normal system resources. Strong evidence includes logs reporting 'connection refused' or RPC unavailability to a specific peer, and metrics showing zero response volume to that target while upstream latency spikes. Weak evidence includes sporadic span failures and minor latency deviations on other healthy nodes.",
+   "card": "applies when: A specific backend is unreachable causing cascading timeouts without resource exhaustion.\n  1. Logs report connection refused or RPC unavailable to a specific peer.\n  2. Spans show high latency and failures calling a single backend.\n  3. Metrics show zero response volume and timeouts for a specific target.\n  4. System resource metrics like CPU and memory remain normal.\n  5. Upstream services exhibit increased latency due to downstream unavailability."
+  },
+  "dev_a~PORT_MISCONFIG~k5~d0": {
+   "guide": "A cascading backend service failure causing upstream timeouts and 5xx errors, distinct from resource saturation. Strong evidence: repeated 'request error' or 'failed to retrieve' logs; high ServiceTraffic.Error/ServerError counts; deep trace spans showing 500 status and high latency at non-resource layers. Weak evidence: sporadic latency spikes and minor memory/CPU shifts in backend pods without exhaustion.",
+   "card": "applies when: When logs show application-level request failures and metrics indicate error rate spikes while resources remain stable.\n  1. Logs contain 'request error' or 'failed to retrieve' messages.\n  2. Traces show 500 status codes with high latency.\n  3. ServiceTraffic.Error or ServerError metrics spike significantly.\n  4. CPU and memory metrics remain within normal ranges.\n  5. Logs indicate upstream service unreachability rather than resource exhaustion."
+  },
+  "dev_a~PORT_MISCONFIG~k5~d1": {
+   "guide": "A sudden, global service-wide stop caused by a single entity crashing and exhausting shared resources. Strong evidence: extreme metric spikes (e.g., memory working set >50x) followed by massive latency drops. Weak evidence: generic request errors and timeouts across unrelated services.",
+   "card": "applies when: Shared resource exhaustion triggers a cascade failure affecting multiple downstream consumers.\n  1. Identify one entity with extreme metric spike.\n  2. Verify downstream services show timeouts.\n  3. Confirm root service spans stop or fail.\n  4. Check for generic request error logs.\n  5. Ensure other entities remain stable."
+  },
+  "dev_a~PORT_MISCONFIG~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or livelock causing cascading latency spikes and request timeouts across unrelated services without local resource pressure. Strong evidence includes widespread increased RRTMax across multiple services, clusters of 5xx or 14 (Unavailable) status codes in traces, and logs citing 'connection refused' or 'transport' errors. Weak evidence includes minor metric deviations in CPU/Memory that do not indicate exhaustion.",
+   "card": "applies when: multiple services show simultaneous timeouts and transport errors while system resources remain stable\n  1. Check for 5xx or 14 status codes across services\n  2. Verify significant increase in ServiceLatency.RRTMax\n  3. Search for 'connection refused' or transport errors\n  4. Confirm CPU and Memory metrics remain stable\n  5. Correlate trace failures with connection log errors"
+  },
+  "dev_a~CODE_ERROR~k1~d0": {
+   "guide": "A sudden, massive spike in response time (RRT) coinciding with a sharp drop in request volume and transient HTTP 500 errors. Evidence: Extreme RRT max/z-scores, negative request count deviation, and generic 'request error' logs. Weak: Minor latency or traffic shifts without the extreme outlier.",
+   "card": "applies when: When extreme latency spikes correlate with request volume drops and 500 errors.\n  1. ServiceLatency.RRTMax shows extreme spike (z>100).\n  2. ServiceTraffic.Request drops sharply (z<-5).\n  3. ServiceTraffic.Response drops sharply (z<-5).\n  4. Traces show status=500 for failed calls.\n  5. Logs report generic request error messages."
+  },
+  "dev_a~CODE_ERROR~k1~d1": {
+   "guide": "A sudden, global service-wide timeout storm where requests hang indefinitely, characterized by massive latency spikes and 100% timeout rates across multiple services. This contrasts with CPU/Memory/Disk faults which show resource exhaustion, or JVM faults showing GC issues. Traces show status 302 (hangs) rather than 5xx errors; metrics show timeouts rising to 63 while CPU/Memory remain stable.",
+   "card": "applies when: Multiple services simultaneously report 100% timeouts with stable underlying resources.\n  1. Check span status for mass 302 errors indicating hangs.\n  2. Verify ServiceTraffic.Timeout metric spikes to maximum values.\n  3. Confirm ServiceLatency.RRTMax shows extreme positive z-scores.\n  4. Ensure PodResource CPU and Memory remain stable and low.\n  5. Verify absence of OOMKilled, GC, or CPU error logs."
+  },
+  "dev_a~CODE_ERROR~k1~d2": {
+   "guide": "A sudden, global spike in timeout counts across multiple services despite stable resource utilization and normal traces. Strong evidence is a massive z-score (>100) increase in 'ServiceTraffic.Timeout' metrics. Weak evidence includes minor or negative deviations in CPU, memory, disk, and latency metrics alongside healthy trace durations.",
+   "card": "applies when: When timeouts surge globally while infrastructure and execution metrics remain stable\n  1. Verify trace durations are normal and no failures exist\n  2. Check for massive positive deviation in ServiceTraffic.Timeout\n  3. Confirm CPU, memory, and disk metrics show no significant rise\n  4. Ensure latency and request rate metrics do not spike\n  5. Verify no application error logs or warnings are present\n  6. Confirm no service hangs or deep call chain failures"
+  },
+  "dev_a~CODE_ERROR~k3~d0": {
+   "guide": "A sudden, global surge in HTTP 500 errors and timeouts across multiple services without local resource saturation. Strong evidence includes a massive spike in ServiceTraffic.Error and ServiceTraffic.Timeout metrics alongside pervasive 5xx span statuses. Weak evidence shows minimal CPU/Memory usage changes and logs reporting generic request failures or upstream access denials rather than OOM or I/O errors.",
+   "card": "applies when: when system-wide request failures spike but underlying resources remain stable\n  1. Check for massive spikes in ServiceTraffic.Error and ServiceTraffic.Timeout metrics\n  2. Verify presence of widespread 500 status codes in distributed traces\n  3. Search logs for generic upstream access failures or request errors\n  4. Confirm CPU and Memory usage remain within normal stable ranges\n  5. Ensure logs lack specific OOM, I/O wait, or connection dead errors"
+  },
+  "dev_a~CODE_ERROR~k3~d1": {
+   "guide": "StackOverflow fault is deep recursion causing process hangs. Strong: Logs show 'Maximum call stack size exceeded'; Traces show single-step deep calls turning into massive timeouts. Weak: Metrics spike in latency/errors but lack CPU/Memory exhaustion.",
+   "card": "applies when: Recursion depth exceeds runtime limits causing thread starvation.\n  1. Logs contain 'Maximum call stack size exceeded'.\n  2. Traces show deep single calls with massive duration spikes.\n  3. Latency spikes without corresponding CPU or memory exhaustion.\n  4. Logs confirm stack overflow while traces show hung threads."
+  },
+  "dev_a~CODE_ERROR~k3~d2": {
+   "guide": "A sudden, global service-wide stoppage where requests hang indefinitely without processing. Strong evidence includes traces showing maximum latency spikes (>500x) with zero self-time, indicating the caller waits for a callee that never responds or returns. Weak evidence includes trace counts dropping to near zero while upstream request metrics remain high, and logs containing generic 'request error' messages rather than specific runtime exceptions. This distinguishes from CPU/Memory/Disk faults which show resource exhaustion metrics, and Network faults which show specific connection timeouts or resolution failures.",
+   "card": "applies when: when traces show extreme latency with zero self-execution time and upstream requests pile up without processing\n  1. Identify traces with latency >500x normal but zero self-time.\n  2. Confirm requests are queued upstream with no downstream execution.\n  3. Check for high request counts without corresponding response counts.\n  4. Look for generic request error logs without specific codes.\n  5. Ensure CPU, Memory, and Disk metrics are not exhausted."
+  },
+  "dev_a~CODE_ERROR~k5~d0": {
+   "guide": "A novel fault is deep-stack recursion or stack overflow caused by unbounded retry loops or infinite loops. Strong evidence includes logs mentioning 'Maximum call stack size exceeded' or 'RangeError', traces showing deep depth levels with many zero-duration shallow calls, and metrics displaying massive latency spikes alongside a sudden, sharp drop in request throughput. Weak evidence includes generic 'request error' logs without specific stack details.",
+   "card": "applies when: Recursion depth exceeds limits causing stack overflow and service cascade failure.\n  1. Logs contain 'Maximum call stack size exceeded' or similar stack overflow messages.\n  2. Traces show unusually deep call stacks with numerous zero-duration shallow spans.\n  3. Latency metrics spike massively while request throughput drops sharply.\n  4. Error logs indicate specific range errors or conversion request failures."
+  },
+  "dev_a~CODE_ERROR~k5~d1": {
+   "guide": "NOVEL_FAULT is a distributed timeout storm where requests hang indefinitely due to callee timeouts masking as local latency spikes, with no resource pressure or errors. Strong evidence shows ServiceLatency.RRTMax hitting 6e+07 (hard timeout) and ServiceTraffic.Timeout surging. Weak evidence includes slight local latency bumps before the hard timeout and normal CPU/Memory/Disk levels.",
+   "card": "applies when: When high RRTMax coincides with high Timeout counts but resources remain stable.\n  1. Check if RRTMax equals hard timeout constant.\n  2. Verify ServiceTraffic.Timeout count increases.\n  3. Ensure CPU, Memory, and Disk are normal.\n  4. Confirm no ServiceTraffic.ServerError spike.\n  5. Verify no warning or error logs exist."
+  },
+  "dev_a~CODE_ERROR~k5~d2": {
+   "guide": "Widespread global service timeouts and massive latency spikes caused by a single dependent service becoming unavailable. Evidence: Saturated ServiceTraffic.Timeout metrics across multiple callers, extreme RRTMax deviations, and cascading 500 or 0-status spans to the same deep callees. Weak: Normal CPU/memory usage and lack of specific application error logs.",
+   "card": "applies when: Multiple services time out simultaneously due to a shared backend failure.\n  1. Spans show high latency and 500/0 status to same callee.\n  2. ServiceTraffic.Timeout metrics spike significantly across callers.\n  3. RRTMax and RRT metrics deviate strongly from baseline.\n  4. Resource metrics like CPU and memory remain normal.\n  5. No specific application error logs regarding the service."
+  },
+  "dev_b~JVM~k1~d0": {
+   "guide": "Widespread latency spike across multiple services with healthy spans, no CPU/memory pressure, and zero error logs. Strong evidence: metrics show massive RRT deviations. Weak evidence: slight request count variance.",
+   "card": "applies when: distributed latency surge with healthy underlying resources and no exceptions.\n  1. Check span status codes for failures.\n  2. Observe self-timings for latency increase.\n  3. Identify elevated ServiceLatency metrics.\n  4. Verify CPU and memory remain stable.\n  5. Confirm absence of error logs.\n  6. Check for timeout metric anomalies."
+  },
+  "dev_b~JVM~k1~d1": {
+   "guide": "Widespread latency spike across multiple services with healthy status codes, high z-scores in RRT metrics, no CPU/memory pressure, and zero error logs. Evidence: massive RRT increases, timeouts. Weak: minor traffic fluctuations.",
+   "card": "applies when: System-wide latency surge without resource exhaustion or application errors.\n  1. Check ServiceLatency.RRT for high z-scores\n  2. Verify spans show status 0 despite slow duration\n  3. Confirm CPU and memory metrics remain normal\n  4. Ensure no application error logs exist\n  5. Look for ServiceTraffic.Timeout anomalies"
+  },
+  "dev_b~JVM~k1~d2": {
+   "guide": "Sudden, extreme latency spike in deep backend services caused by a single dependent service failure, visible as massive z-score in RRT metrics and trace timeouts, while CPU/memory remain stable and logs are silent.",
+   "card": "applies when: Deep service latency explodes with no resource saturation or logs.\n  1. RRT metric z-score exceeds 10.\n  2. Deep callee returns status 200 but high duration.\n  3. Timeout metric z-score is very high.\n  4. CPU and Memory usage remain near baseline.\n  5. No warning or error logs present."
+  },
+  "dev_b~JVM~k3~d0": {
+   "guide": "NOVEL_FAULT is a distributed timeout cascade triggered by a single slow downstream call, causing broad latency spikes without CPU/Memory strain or application errors. Strong evidence shows one span with duration >> others; weak evidence includes moderate latency z-scores and zero logs/errors.",
+   "card": "applies when: when a single slow trace causes widespread latency spikes with no resource exhaustion or code errors\n  1. Find one span with duration 10x normal peers\n  2. Observe ServiceLatency.RRT z-score > +10\n  3. Confirm CPUUsage and MemoryWorkingSet are stable\n  4. Ensure zero error or warning logs exist\n  5. Check ServiceTraffic.Timeout remains low"
+  },
+  "dev_b~JVM~k3~d1": {
+   "guide": "NOVEL_FAULT is a distributed timeout cascade triggered by a specific downstream service failure, causing broad latency spikes and request timeouts in callers while other resources remain stable. Strong evidence includes span status codes indicating timeout failures (e.g., status=2, 4) for deep callees and extreme z-score spikes (>10) in caller latency metrics. Weak evidence includes minor memory fluctuations and warnings about retrieval failures without full system outages.",
+   "card": "applies when: A specific downstream call path times out, causing a cascade of elevated latency and timeouts in upstream callers.\n  1. Deep callee spans show timeout status codes like 2 or 4.\n  2. Upstream caller latency metrics show extreme positive z-scores.\n  3. Request counts or timeouts rise while CPU and memory stay stable.\n  4. Logs report specific retrieval failures for the affected downstream path.\n  5. No single service CPU or memory shows critical pressure."
+  },
+  "dev_b~JVM~k3~d2": {
+   "guide": "A sudden, global service-wide latency spike affecting multiple independent services simultaneously without local CPU/Memory pressure or application errors. Strong evidence includes massive z-score (>5.0) latency deviations across diverse services in metrics. Weak evidence includes stable CPU/memory metrics and absence of error logs or failed traces.",
+   "card": "applies when: Latency degrades across multiple unrelated services while infrastructure resources remain stable.\n  1. Observe high z-score latency spikes in multiple services.\n  2. Verify CPU and memory metrics remain near baseline.\n  3. Check trace status codes for absence of failures.\n  4. Confirm no warning or error logs are generated.\n  5. Ensure network packet loss metrics are normal."
+  },
+  "dev_b~JVM~k5~d0": {
+   "guide": "A sudden, global service-wide latency spike caused by a specific downstream dependency failure, typically 'ads', leading to widespread timeouts. Strong evidence includes massive latency deviations (z>10) across all clusters, a single dominant downstream service showing failure or extreme latency in traces, and logs reporting generic retrieval failures for that specific dependency. Weak evidence includes minor CPU/memory fluctuations and occasional upstream timeouts.",
+   "card": "applies when: When a specific backend dependency fails, causing a cascade of high-latency errors across the entire system.\n  1. Identify a single downstream service with high latency or errors.\n  2. Confirm the upstream service shows extreme latency but not high error rates.\n  3. Observe massive latency deviations (z-score > 10) system-wide.\n  4. Find logs reporting generic retrieval failures for the specific dependency.\n  5. Verify minimal changes in CPU, memory, or network availability metrics."
+  },
+  "dev_b~JVM~k5~d1": {
+   "guide": "Transient network latency spike caused by upstream dependency overload or intermittent connectivity loss. Evidence shows isolated deep-call latency jumps (traces) and corresponding high RRT deviations (metrics) without CPU/memory pressure, application errors, or connection failures. Logs often report 'failed to retrieve' warnings for specific downstream paths.",
+   "card": "applies when: Upstream service latency spikes with no local resource contention or code errors.\n  1. Identify isolated high-duration spans in deep call chains.\n  2. Confirm elevated RRT or RRTMax metrics for upstream services.\n  3. Verify CPU, memory, and network error metrics remain normal.\n  4. Look for 'failed to retrieve' or timeout warnings.\n  5. Ensure trace status codes indicate success or timeout, not failure."
+  },
+  "dev_b~JVM~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed service degradation caused by upstream dependency timeouts or failures, evidenced by high-latency spans to specific backends without local CPU/memory spikes. Strong evidence includes extreme latency spikes in metrics for a specific downstream service (e.g., ads) and 'failed to retrieve' warnings. Weak evidence includes minor latency increases in other services and occasional span failures. This differs from CODE_ERROR as no application exceptions occur, and from CPU/MEMORY as resource utilization remains stable.",
+   "card": "applies when: When a specific backend service exhibits sudden, extreme latency or failures while the caller and system resources remain stable.\n  1. Identify one span with significantly high duration to a specific backend.\n  2. Verify that latency metrics for that specific backend show extreme positive deviation.\n  3. Check for application-level warnings about retrieval failures to that backend.\n  4. Confirm CPU and memory utilization metrics remain near baseline levels.\n  5. Ensure no application-level exceptions or error codes appear in the trace."
+  },
+  "dev_b~DISK~k1~d0": {
+   "guide": "Sudden, extreme, one-off metric spikes (e.g., disk I/O or filesystem usage) with normal traces and logs, indicating transient infrastructure saturation rather than process failure or misconfiguration.",
+   "card": "applies when: Metric shows massive z-score spike while traces remain healthy and logs are silent.\n  1. Identify a single metric with extreme positive z-score spike.\n  2. Verify all trace spans show status=0 and normal durations.\n  3. Confirm absence of application error logs or stack traces.\n  4. Ensure spike is isolated to infrastructure metrics like disk or filesystem.\n  5. Rule out sustained CPU/Memory pressure or network path failures."
+  },
+  "dev_b~DISK~k1~d1": {
+   "guide": "A sudden, global spike in service latency across multiple independent paths without corresponding CPU, memory, network, or code errors. Weak evidence includes stable resource utilization and absence of stack traces; strong evidence is widespread latency deviation in traces and metrics.",
+   "card": "applies when: System-wide latency degrades while local resources and logs remain normal.\n  1. Check for widespread latency increase across diverse service paths.\n  2. Verify CPU, memory, and network metrics show no abnormal pressure.\n  3. Confirm request rates remain stable despite latency spikes.\n  4. Ensure no application exceptions, errors, or warnings appear in logs.\n  5. Cross-check that latency rise precedes any resource exhaustion."
+  },
+  "dev_b~DISK~k1~d2": {
+   "guide": "Widespread latency degradation across multiple services with healthy spans, driven by resource saturation or downstream bottlenecks rather than local code errors or isolated failures. Evidence shows high RRTMax and timeout spikes alongside normal CPU/memory baselines and zero log errors.",
+   "card": "applies when: System-wide slow performance exists without specific error logs or local resource exhaustion.\n  1. Multiple services show high duration but status=0.\n  2. No stack traces or explicit exception messages present.\n  3. Service latency metrics (RRTMax) spike significantly.\n  4. Timeout counts increase while CPU usage remains low.\n  5. Memory and CPU metrics show no critical exhaustion.\n  6. Warning and error logs remain completely empty."
+  },
+  "dev_b~DISK~k3~d0": {
+   "guide": "A sudden, sharp spike in filesystem usage rate (UsageRate) on a specific node, often accompanied by high disk write bytes, while trace spans show no failures and logs remain empty. This indicates a storage saturation event distinct from CPU, memory, or network faults.",
+   "card": "applies when: Filesystem UsageRate metric shows extreme positive deviation (z > +40) with concurrent disk I/O increases.\n  1. Check NodeFilesystem.UsageRate for sudden high spike.\n  2. Verify NodeDiskIO.WrittenBytesTotal also increases.\n  3. Confirm trace spans have zero failures.\n  4. Ensure no warning or error logs appear.\n  5. Rule out CPU or Memory anomalies as primary cause."
+  },
+  "dev_b~DISK~k3~d1": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe thread starvation causing massive end-to-end latency spikes across services while individual operations remain internally successful (status=0) and generate no application-level errors. Strong evidence includes extreme z-scores (>5.0) in filesystem usage rates and sustained high latency in service traces. Weak evidence includes minor memory fluctuations and stable CPU usage.",
+   "card": "applies when: Latency is high, logs are clean, and memory/CPU are stable\n  1. Check for high latency with successful status 0\n  2. Verify extreme deviations in filesystem usage metrics\n  3. Confirm CPU usage remains stable and low\n  4. Ensure memory usage shows no exhaustion patterns\n  5. Confirm absence of application error logs"
+  },
+  "dev_b~DISK~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed latency spike caused by a sudden, extreme surge in disk filesystem usage rate, despite normal CPU, memory, and network metrics, with zero log errors. Strong evidence is a z-score >50 on NodeFilesystem.UsageRate. Weak evidence includes minor latency deviations in callers without upstream failures.",
+   "card": "applies when: Disk usage rate spikes massively while CPU, memory, and network remain stable.\n  1. Check NodeFilesystem.UsageRate z-score exceeds 50.\n  2. Verify no spans show status failures or high error rates.\n  3. Confirm absence of warning or error log messages.\n  4. Ensure CPU usage and memory pressure remain within normal bounds.\n  5. Check NodeMemory and NodeCPU z-scores are negative or low."
+  },
+  "dev_b~DISK~k5~d0": {
+   "guide": "A sudden, extreme spike in filesystem usage rate (e.g., >40x normal) or disk I/O bytes, coinciding with trace slowdowns. Evidence includes massive z-scores (>15) in disk metrics and elevated file system usage rates. Weak evidence includes minor latency deviations and zero log errors.",
+   "card": "applies when: Disk subsystem saturation occurs without process-level failures.\n  1. Check for extreme disk I/O or usage spikes.\n  2. Verify z-score exceeds 15 for disk metrics.\n  3. Look for increased latency in traces.\n  4. Confirm file system usage rate rise.\n  5. Note absence of application error logs."
+  },
+  "dev_b~DISK~k5~d1": {
+   "guide": "A novel fault is a sudden, massive single-point I/O spike (disk usage or write bytes) causing broad service latency degradation with healthy CPU/Memory and no application errors. Strong evidence: one metric shows extreme z-score (>10) in disk usage/writes. Weak evidence: widespread latency increase across multiple services without CPU/memory exhaustion.",
+   "card": "applies when: Single node disk metric spikes while system resources and logs remain normal.\n  1. Check node filesystem usage rate.\n  2. Verify z-score exceeds ten standard deviations.\n  3. Confirm service latency increases significantly.\n  4. Ensure CPU usage remains low and stable.\n  5. Confirm memory working set stays normal.\n  6. Verify no application warning or error logs."
+  },
+  "dev_b~DISK~k5~d2": {
+   "guide": "A sudden, global spike in service latency and request volume across multiple microservices without CPU/Memory exhaustion or application errors. Strong evidence includes massive latency jumps (z>10) and high request counts (z>4) in metrics. Weak evidence includes slight memory fluctuations and stable CPU usage. Traces show zero failures despite high duration.",
+   "card": "applies when: System-wide latency surge with elevated traffic but no resource saturation or code errors.\n  1. Latency and request count spikes (z>4) across services.\n  2. Verify CPU and memory usage remain within normal bounds.\n  3. Confirm all traces report status=0 (no failures).\n  4. Check for disk I/O write spikes correlating with latency.\n  5. Ensure no application error or stack trace logs exist."
+  },
+  "nezha_cpu~CPU~k1~d0": {
+   "guide": "Sudden, isolated CPU spike in a backend service caused by a single dependent service's latency surge, with no application errors or log messages. Evidence: High z-score CPU metric; deep trace shows slow callee; normal status; no logs.",
+   "card": "applies when: When a specific service shows a sharp CPU increase during a single long trace call from another service.\n  1. Detect sudden CPU z-score spike in specific service.\n  2. Verify one deep trace call has high duration.\n  3. Confirm all spans in trace report status=OK.\n  4. Ensure no error logs or warnings exist.\n  5. Check that other services show normal CPU usage."
+  },
+  "nezha_cpu~CPU~k1~d1": {
+   "guide": "A sudden, extreme latency spike in deep backend services caused by a minor dependent service slowdown, with normal span status and no CPU/log anomalies. Strong evidence includes massive z-scores on source/destination latency metrics. Weak evidence includes negligible CPU usage drops in callers.",
+   "card": "applies when: when deep service latency spikes despite healthy span status and absent logs\n  1. Identify extreme z-score spikes in destination or source latency metrics.\n  2. Verify that all span statuses are OK despite high duration.\n  3. Check that CPU usage does not show corresponding spikes.\n  4. Confirm absence of error or warning log messages.\n  5. Trace calls to find a single deep service with anomalous duration."
+  },
+  "nezha_cpu~CPU~k1~d2": {
+   "guide": "A sudden, isolated latency spike in deep backend calls caused by a brief resource contention burst, lacking network errors, application exceptions, or log warnings. Strong evidence shows extreme z-scores (>30) in edge latency metrics for specific service pairs. Weak evidence includes moderate CPU spikes and higher quantile latencies without status failures.",
+   "card": "applies when: when traces show deep call latency outliers but logs and status are healthy\n  1. Identify deep call latency spikes with OK status.\n  2. Verify extreme z-score (>30) in edge latency metrics.\n  3. Confirm brief, isolated CPU usage increase.\n  4. Ensure no network, code, or error logs exist.\n  5. Rule out shallow call or connection failures.\n  6. Check if only specific high-latency quantiles rise."
+  },
+  "nezha_cpu~CPU~k3~d0": {
+   "guide": "Sudden, massive latency spike in deep backend services caused by resource exhaustion, visible as extreme z-scores in CPU or edge metrics, elevated trace depths, and zero error logs.",
+   "card": "applies when: Deep service latency explodes with high CPU but no application errors.\n  1. Find extreme z-score (>10) in CPU or edge latency metrics.\n  2. Verify trace depth increases and response durations spike.\n  3. Confirm absence of distinct warning or error logs.\n  4. Ensure all spans report status OK despite high latency.\n  5. Check if other services show inverse or minor metric deviations."
+  },
+  "nezha_cpu~CPU~k3~d1": {
+   "guide": "A sudden, severe latency spike in a specific downstream dependency causing end-to-end timeout or slow responses, while the failed span itself reports status=OK. Evidence includes extreme z-scores (>30) in the dependent service's edge latency and CPU spikes, often with minimal or no application logs.",
+   "card": "applies when: High latency occurs in a specific dependency despite healthy span status codes.\n  1. Identify one span with status=OK but duration >10x normal.\n  2. Verify extreme z-score (>30) for that service's EdgeLatency.\n  3. Check for corresponding CPU spike in the high-latency service.\n  4. Confirm absence of specific error logs for the spike."
+  },
+  "nezha_cpu~CPU~k3~d2": {
+   "guide": "NOVEL_FAULT is a sudden, massive latency spike caused by a specific dependent service becoming unavailable, evidenced by extreme z-scores in edge latency metrics between the caller and that specific service, while the service's own CPU and internal traces remain normal.",
+   "card": "applies when: Latency spikes occur without code errors, network failures, or local CPU increases.\n  1. Identify extreme z-score (>10) in edge latency metrics.\n  2. Verify the upstream service CPU usage is normal.\n  3. Confirm the downstream service CPU usage is normal.\n  4. Check that all spans show status=OK.\n  5. Ensure no error or warning logs are present."
+  },
+  "nezha_cpu~CPU~k5~d0": {
+   "guide": "NOVEL_FAULT is a distributed resource contention causing cascading latency spikes across dependent services without application errors. Strong evidence includes massive metric deviations (z>100) in edge or server latency for multiple services. Weak evidence includes moderate CPU spikes (z>5) and normal span statuses.",
+   "card": "applies when: Latency spikes exist across multiple services with no errors\n  1. Verify all spans show status OK despite high duration.\n  2. Detect extreme latency deviations (z > 100) in edge metrics.\n  3. Confirm correlated CPU spikes (z > 5) in affected services.\n  4. Ensure no distinct warning or error logs are present.\n  5. Observe latency spikes propagating through the service chain."
+  },
+  "nezha_cpu~CPU~k5~d1": {
+   "guide": "A sudden, severe latency spike in deep backend services caused by resource exhaustion, occurring without any application errors or log warnings. Strong evidence includes massive z-score deviations (>10) in CPU usage and edge latency for the affected service. Weak evidence includes elevated latency in upstream callers and minor metric shifts in other services.",
+   "card": "applies when: Latency spikes coincide with CPU saturation but lack application errors\n  1. All spans show OK status with high duration\n  2. Affected service CPU usage exceeds 80%\n  3. Edge latency for affected service spikes >10 sigma\n  4. No error or warning logs present\n  5. Upstream calls show increased edge latency"
+  },
+  "nezha_cpu~CPU~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or resource starvation caused by a specific dependent service becoming unresponsive, leading to cascading latency spikes across multiple unrelated callers. Strong evidence includes extreme latency deviations (z > 30) in edge metrics between the blocked service and its callees, while the service itself shows high CPU usage without errors. Weak evidence includes widespread span duration increases in diverse service paths, but notably zero failed spans, zero error logs, and no network-level failures.",
+   "card": "applies when: Service remains healthy (status OK) but hangs callers due to internal resource exhaustion.\n  1. Check if failed spans are zero despite high latency.\n  2. Verify extreme latency spikes in edge metrics between services.\n  3. Confirm high CPU usage on the hanging service instance.\n  4. Ensure no warning or error logs are present.\n  5. Distinguish from network faults by checking for OK status."
+  },
+  "nezha_network~NETWORK~k1~d0": {
+   "guide": "Sudden, isolated latency spike in deep backend spans caused by a minor dependent delay, without application errors or CPU load changes. Strong evidence: trace shows 'status=OK' at deep depths with high duration; metrics show extreme z-score only at the deepest service level. Weak evidence: shallow service latencies rise slightly due to propagation.",
+   "card": "applies when: Deep backend latency spikes occur with healthy spans and no code errors.\n  1. Identify deep span with high duration and OK status.\n  2. Verify extreme metric z-score matches the deepest service name.\n  3. Confirm absence of application error logs.\n  4. Ensure upper-level spans show propagation delay without failure.\n  5. Rule out CPU spikes by checking load metrics.\n  6. Trace chain must show healthy upstream callers."
+  },
+  "nezha_network~NETWORK~k1~d1": {
+   "guide": "A novel fault is a sudden, deep latency spike caused by a logic error returning empty data. Strong evidence is high-severity log messages explicitly stating 'empty' results for specific business queries. Weak evidence is a corresponding latency spike in downstream services while CPU remains stable and no application exceptions occur.",
+   "card": "applies when: Latency spikes correlate with logs reporting empty query results without exceptions.\n  1. Search logs for 'empty' in business query contexts.\n  2. Verify high latency persists despite successful HTTP status.\n  3. Confirm CPU usage remains normal during the spike.\n  4. Ensure no stack traces or exception errors appear.\n  5. Check downstream services for matching latency increases."
+  },
+  "nezha_network~NETWORK~k1~d2": {
+   "guide": "Sudden, sharp latency spike in deep backend services with stable CPU and no errors; signals transient external dependency failure rather than resource pressure or code bugs. Evidence: T shows isolated deep-span timeouts; M shows P90/P50 jumps while CPU remains flat; L is silent.",
+   "card": "applies when: deep backend latency spikes with flat CPU and no logs\n  1. Find a single deep span with OK status but high duration.\n  2. Verify upstream P90 latency jumps while CPU usage stays flat.\n  3. Confirm absence of application error logs or exceptions.\n  4. Ensure the spike is isolated to specific backend services.\n  5. Check that the root callee does not report errors."
+  },
+  "nezha_network~NETWORK~k3~d0": {
+   "guide": "A sudden, sharp spike in end-to-end latency caused by a single dependent service becoming slow, with all spans remaining healthy and no errors logged.",
+   "card": "applies when: Latency metrics show a massive z-score jump while CPU and logs remain normal.\n  1. Latency metrics spike sharply in z-scores.\n  2. All spans show OK status with no failures.\n  3. No warning or error logs appear.\n  4. CPU usage remains stable or unchanged.\n  5. Deep callee spans exhibit extreme duration."
+  },
+  "nezha_network~NETWORK~k3~d1": {
+   "guide": "A sudden, sharp spike in end-to-end latency caused by a downstream dependent becoming completely unavailable. Evidence: Traces show deep call chains with OK status but extreme durations; metrics show massive latency jumps (z>10) in client latencies; logs contain 'No instances available' or dependency lookup failures.",
+   "card": "applies when: Latency spikes occur without CPU overload or application exceptions but with dependency failure logs.\n  1. Identify deep call chains with OK status but extreme durations.\n  2. Detect massive latency spikes (z-score > 10) in client latency metrics.\n  3. Search logs for 'No instances available' or dependency lookup failures.\n  4. Confirm no application exceptions or stack traces in the trace.\n  5. Verify CPU usage remains stable or decreases despite the latency spike."
+  },
+  "nezha_network~NETWORK~k3~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe resource contention causing massive end-to-end latency spikes across unrelated services despite healthy CPU and zero errors. Strong evidence includes extreme deviations in client or server latency metrics (z > 10) and traces spanning dozens of hops with high self-time. Weak evidence includes normal CPU usage and absence of application error logs.",
+   "card": "applies when: Latency is high but CPU and logs remain normal across multiple services\n  1. Identify extreme latency spikes (z > 10) in any service\n  2. Verify traces show high depth with high self-time\n  3. Confirm CPU usage remains within normal baseline\n  4. Check for absence of error or warning logs\n  5. Ensure no pronounced CPU rise at window start"
+  },
+  "nezha_network~NETWORK~k5~d0": {
+   "guide": "NOVEL_FAULT is a sudden, deep latency spike caused by resource contention or blocking, where traces show high self-time in deep call chains but no application errors. Evidence includes massive latency increases in P50/P90 metrics and CPU usage anomalies without any error logs or status failures.",
+   "card": "applies when: deep call chains exhibit high self-time latency with zero errors and no application exceptions\n  1. Identify deep spans with high self-time duration and OK status.\n  2. Detect sudden spikes in P50 or P90 latency metrics.\n  3. Observe CPU usage deviations indicating resource contention.\n  4. Confirm absence of error logs or WARN messages.\n  5. Verify no application exceptions or stack traces exist."
+  },
+  "nezha_network~NETWORK~k5~d1": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe resource contention causing widespread multi-service latency spikes without local CPU saturation or application errors. Strong evidence includes multiple services showing extreme P95/P99 latency outliers (z>10) simultaneously. Weak evidence includes stable or slightly decreased CPU metrics across affected pods and absence of error logs or stack traces.",
+   "card": "applies when: Latency spikes across multiple services with high z-scores but no corresponding CPU increase or error logs.\n  1. Check for high latency z-scores (>10) in multiple services.\n  2. Verify CPU usage remains stable or decreases globally.\n  3. Confirm all span statuses are OK despite high durations.\n  4. Ensure no ERROR logs or exception stack traces exist.\n  5. Look for correlated latency bursts across different tiers."
+  },
+  "nezha_network~NETWORK~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or severe resource contention causing massive end-to-end latency spikes across unrelated services despite zero failures and healthy CPU. Strong evidence includes extreme P95/P99 latency outliers (z>10) and long-duration spans with status=OK. Weak evidence includes minor CPU fluctuations and absence of error logs.",
+   "card": "applies when: High latency with success status but no errors\n  1. Identify long-duration spans with status=OK.\n  2. Verify latency spread across multiple unrelated services.\n  3. Check for extreme latency percentiles (z-score > 10).\n  4. Confirm CPU usage remains within normal bounds.\n  5. Ensure no application error logs or exceptions exist."
+  },
+  "nezha_code_error~CODE_ERROR~k1~d0": {
+   "guide": "Sudden, severe latency spike in a single service caused by a sharp drop in success rate, with no CPU load increase and no error logs.",
+   "card": "applies when: Latency surges while success rate crashes\n  1. Identify a specific span showing extreme duration increase.\n  2. Confirm success rate metric drops significantly to near zero.\n  3. Verify CPU usage remains low or unchanged.\n  4. Ensure no network latency or packet error metrics rise.\n  5. Check logs are empty of errors or warnings."
+  },
+  "nezha_code_error~CODE_ERROR~k1~d1": {
+   "guide": "A distributed transaction failure caused by downstream service unreachability despite healthy upstream clients. Strong evidence: logs report explicit connection failures to a specific dependency; traces show high end-to-end duration with intermediate spans timing out or returning errors; metrics reveal sharp latency spikes in edge-to-service paths. Weak evidence: CPU remains stable; server internal latencies may show slight deviations but do not dominate.",
+   "card": "applies when: Logs indicate a connection error to a child service while the caller experiences elevated latency.\n  1. Logs show explicit connection failure to a downstream dependency.\n  2. Traces reveal high end-to-end duration with intermediate errors.\n  3. Metrics display sharp latency spikes in edge-to-service paths.\n  4. Root cause span shows status OK but high self-duration.\n  5. Error logs confirm the specific missing service name."
+  },
+  "nezha_code_error~CODE_ERROR~k1~d2": {
+   "guide": "A distributed failure where deep span calls succeed but hang, causing massive end-to-end latency spikes. Evidence: Logs show specific downstream connection errors (e.g., payment) while traces show deep call trees with high durations. Metrics reveal massive end-user latency (z>10) despite low CPU and server-side tail latencies.",
+   "card": "applies when: Downstream connectivity fails causing upstream hangs without local resource saturation.\n  1. Logs report specific downstream connection failures.\n  2. Traces show deep call trees hanging with high duration.\n  3. End-user latency spikes massively while server CPU remains low.\n  4. Logs indicate connection errors while traces confirm successful but slow deep calls."
+  },
+  "nezha_code_error~CODE_ERROR~k3~d0": {
+   "guide": "A cascade of high-latency requests across multiple service depths where downstream calls remain healthy but upstream aggregation timing fails. Evidence includes extreme metric deviations in total latency (z > 10) with stable per-call self-timing, successful span statuses, and absence of error logs.",
+   "card": "applies when: Upstream latency spikes while downstream self-times remain normal\n  1. Check if all spans show status=OK\n  2. Verify deep calls have low self-duration\n  3. Confirm total latency metrics spike significantly\n  4. Ensure self-timing metrics do not spike\n  5. Verify no error logs are present"
+  },
+  "nezha_code_error~CODE_ERROR~k3~d1": {
+   "guide": "NOVEL_FAULT is a distributed transaction failure caused by a specific downstream service error, masking as high latency. Strong evidence: logs show explicit connection failures to a payment or external service; traces reveal the failure point is in a called service, not the caller. Weak evidence: upstream metrics show latency spikes while local CPU remains stable.",
+   "card": "applies when: when traces show a deep call chain but error logs pinpoint a specific callee failure.\n  1. Search logs for explicit connection or request failures in called services.\n  2. Inspect spans to locate the exact operation where the error status occurs.\n  3. Verify upstream latency is high while local CPU usage remains normal.\n  4. Confirm logs attribute the failure to a specific dependency, not system overload."
+  },
+  "nezha_code_error~CODE_ERROR~k3~d2": {
+   "guide": "Sudden, severe service-wide success rate collapse accompanied by massive latency spikes in specific downstream dependencies, despite healthy CPU utilization and absence of error logs.",
+   "card": "applies when: When success rate drops drastically while CPU remains stable and logs are silent.\n  1. Verify success rate metric drops below 60%.\n  2. Confirm CPU usage remains within normal ranges.\n  3. Identify extreme latency spikes in upstream callers.\n  4. Ensure no error or warning logs are present.\n  5. Check if specific downstream services show high latency."
+  },
+  "nezha_code_error~CODE_ERROR~k5~d0": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or resource starvation caused by a specific dependent service becoming unavailable. Strong evidence includes traces showing deep call chains terminating in SQL operations with OK status but high latency, coupled with metrics revealing a sudden, massive spike in end-to-end user latency (z > +10) while upstream CPU usage remains stable or drops. Weak evidence includes minor latency increases without the extreme z-score deviation or the specific pattern of successful but slow SQL traces at the chain's deepest level.",
+   "card": "applies when: Service A calls Service B which stalls on a database call that returns OK but takes milliseconds instead of microseconds.\n  1. Identify deepest trace spans showing successful SQL operations.\n  2. Confirm SQL spans have high duration despite OK status.\n  3. Verify extreme positive z-score (>10) in end-user latency metrics.\n  4. Ensure upstream service CPU usage does not spike drastically.\n  5. Check for sudden drop in success rate if retries occur."
+  },
+  "nezha_code_error~CODE_ERROR~k5~d1": {
+   "guide": "A sudden, extreme spike in end-to-end latency caused by a single dependent service instance stalling, while most other components and the stalling service's own CPU remain stable. Strong evidence includes massive metric z-scores (>10) for client-side latency and specific 'No product' or service failure logs. Weak evidence includes minor CPU fluctuations and absence of widespread errors.",
+   "card": "applies when: Single dependent service instance causes extreme client-side latency spike with selective logging.\n  1. Identify one slow span with extremely high duration.\n  2. Verify other spans in the same trace are normal.\n  3. Detect extreme z-score (>10) in client latency metrics.\n  4. Confirm CPU metrics for affected services are normal.\n  5. Search for specific service error or 'Not found' logs."
+  },
+  "nezha_code_error~CODE_ERROR~k5~d2": {
+   "guide": "NOVEL_FAULT is a distributed deadlock or resource starvation caused by a specific dependent service becoming unavailable. Strong evidence includes failed requests (status=ERROR) to a key backend service, high latency in dependent chains, and corresponding connect errors in logs. Weak evidence shows slight metric fluctuations without full service failure.",
+   "card": "applies when: when dependent service calls fail with connect errors\n  1. Find logs reporting failed connection to a specific backend service.\n  2. Verify top traces show high latency or errors in calls to that backend.\n  3. Check if success rates for calls to that backend drop sharply.\n  4. Ensure no CPU spikes or network interface failures are present."
+  }
+ },
+ "report": {
+  "22_cpu~CPU~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_cpu~CPU~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_cpu~CPU~k1~d2": {
+   "accepted": true,
+   "rejected_first": [
+    "names the entity frontend"
+   ]
+  },
+  "22_cpu~CPU~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_cpu~CPU~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_cpu~CPU~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_cpu~CPU~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_cpu~CPU~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_cpu~CPU~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_memory~MEMORY~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_network~NETWORK~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "22_disk~DISK~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_cpu~CPU~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_memory~MEMORY~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_network~NETWORK~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "21_disk~DISK~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_c~JVM~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k1~d0": {
+   "accepted": true,
+   "rejected_first": [
+    "names the entity frontend"
+   ]
+  },
+  "25_cpu~CPU~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_cpu~CPU~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k1~d2": {
+   "accepted": true,
+   "rejected_first": [
+    "names the entity frontend"
+   ]
+  },
+  "25_memory~MEMORY~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_memory~MEMORY~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "25_network~NETWORK~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~PORT_MISCONFIG~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~PORT_MISCONFIG~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~PORT_MISCONFIG~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~PORT_MISCONFIG~k3~d0": {
+   "accepted": false,
+   "rejected_first": [
+    "names the entity frontend",
+    "unknown modality 'L, T'",
+    "names the entity frontend",
+    "names the entity frontend"
+   ]
+  },
+  "dev_a~PORT_MISCONFIG~k3~d1": {
+   "accepted": true,
+   "rejected_first": [
+    "names the entity frontend"
+   ]
+  },
+  "dev_a~PORT_MISCONFIG~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~PORT_MISCONFIG~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~PORT_MISCONFIG~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~PORT_MISCONFIG~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_a~CODE_ERROR~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~JVM~k5~d1": {
+   "accepted": true,
+   "rejected_first": [
+    "names the entity adservice",
+    "names the entity frontend"
+   ]
+  },
+  "dev_b~JVM~k5~d2": {
+   "accepted": true,
+   "rejected_first": [
+    "names the entity adservice",
+    "names the entity adservice",
+    "names the entity adservice"
+   ]
+  },
+  "dev_b~DISK~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "dev_b~DISK~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_cpu~CPU~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k3~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_network~NETWORK~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k1~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k1~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k1~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k3~d0": {
+   "accepted": true,
+   "rejected_first": [
+    "names the entity frontend"
+   ]
+  },
+  "nezha_code_error~CODE_ERROR~k3~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k3~d2": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k5~d0": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k5~d1": {
+   "accepted": true,
+   "rejected_first": []
+  },
+  "nezha_code_error~CODE_ERROR~k5~d2": {
+   "accepted": true,
+   "rejected_first": []
+  }
+ }
+}

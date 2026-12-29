@@ -1,0 +1,252 @@
+{
+ "25_cpu": {
+  "2025-06-06": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.0625,
+   "gate_fpr": 0.1825
+  },
+  "2025-06-07": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.05,
+   "gate_fpr": 0.19
+  },
+  "2025-06-08": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0125,
+   "gate_fpr": 0.115
+  },
+  "2025-06-10": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.055,
+   "gate_fpr": 0.275
+  },
+  "2025-06-14": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0475,
+   "gate_fpr": 0.14
+  },
+  "2025-06-18": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0425,
+   "gate_fpr": 0.1525
+  },
+  "2025-06-21": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0625,
+   "gate_fpr": 0.2125
+  },
+  "2025-06-28": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.11,
+   "gate_fpr": 0.1975
+  }
+ },
+ "25_memory": {
+  "2025-06-06": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.1,
+   "gate_fpr": 0.305
+  },
+  "2025-06-07": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.09,
+   "gate_fpr": 0.2575
+  },
+  "2025-06-08": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0225,
+   "gate_fpr": 0.175
+  },
+  "2025-06-10": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0975,
+   "gate_fpr": 0.455
+  },
+  "2025-06-14": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0625,
+   "gate_fpr": 0.185
+  },
+  "2025-06-18": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0775,
+   "gate_fpr": 0.225
+  },
+  "2025-06-21": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.065,
+   "gate_fpr": 0.23
+  },
+  "2025-06-28": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.1225,
+   "gate_fpr": 0.325
+  }
+ },
+ "25_network": {
+  "2025-06-06": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.0775,
+   "gate_fpr": 0.1925
+  },
+  "2025-06-07": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.055,
+   "gate_fpr": 0.215
+  },
+  "2025-06-08": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.025,
+   "gate_fpr": 0.1225
+  },
+  "2025-06-10": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.075,
+   "gate_fpr": 0.3625
+  },
+  "2025-06-14": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.06,
+   "gate_fpr": 0.1625
+  },
+  "2025-06-18": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.05,
+   "gate_fpr": 0.155
+  },
+  "2025-06-21": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0725,
+   "gate_fpr": 0.215
+  },
+  "2025-06-28": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.1075,
+   "gate_fpr": 0.2275
+  }
+ },
+ "dev_a": {
+  "2025-06-06": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.1,
+   "gate_fpr": 0.2475
+  },
+  "2025-06-07": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.105,
+   "gate_fpr": 0.3225
+  },
+  "2025-06-08": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0625,
+   "gate_fpr": 0.2125
+  },
+  "2025-06-10": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.225,
+   "gate_fpr": 0.485
+  },
+  "2025-06-14": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.095,
+   "gate_fpr": 0.275
+  },
+  "2025-06-18": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.2025,
+   "gate_fpr": 0.435
+  },
+  "2025-06-21": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.1725,
+   "gate_fpr": 0.3575
+  },
+  "2025-06-28": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.17,
+   "gate_fpr": 0.355
+  }
+ },
+ "dev_b": {
+  "2025-06-06": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.0325,
+   "gate_fpr": 0.11
+  },
+  "2025-06-07": {
+   "n": 400,
+   "benchmark_day": true,
+   "router_fpr": 0.015,
+   "gate_fpr": 0.0775
+  },
+  "2025-06-08": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.01,
+   "gate_fpr": 0.065
+  },
+  "2025-06-10": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.045,
+   "gate_fpr": 0.15
+  },
+  "2025-06-14": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.0375,
+   "gate_fpr": 0.0775
+  },
+  "2025-06-18": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.02,
+   "gate_fpr": 0.1025
+  },
+  "2025-06-21": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.02,
+   "gate_fpr": 0.1025
+  },
+  "2025-06-28": {
+   "n": 400,
+   "benchmark_day": false,
+   "router_fpr": 0.065,
+   "gate_fpr": 0.1325
+  }
+ }
+}

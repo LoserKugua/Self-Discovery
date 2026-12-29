@@ -1,0 +1,30 @@
+{
+ "rule": "max pseudo-unseen type accuracy, seen loss <= 0.02",
+ "arm": "compact-card-cot.base",
+ "setting": [
+  "stack1",
+  0.8
+ ],
+ "chosen": {
+  "seen": 0.8944563492063492,
+  "unseen": 0.5301412916478215,
+  "all": 0.792519067218731,
+  "saved": 0.8645526269000062
+ },
+ "router": {
+  "seen": 0.9092867063492063,
+  "unseen": 0.0,
+  "all": 0.6214624321219716,
+  "saved": 1.0
+ },
+ "best_without_model": {
+  "setting": [
+   "stack0",
+   0.8
+  ],
+  "seen": 0.8902837301587302,
+  "unseen": 0.5037122760117163,
+  "all": 0.7788772280514719,
+  "saved": 1.0
+ }
+}

@@ -1,0 +1,706 @@
+{
+ "max-z": {
+  "aiops2022": {
+   "entity_acc": 0.391304347826087
+  },
+  "aiops2021": {
+   "entity_acc": 0.7832167832167832
+  },
+  "aiops2025": {
+   "entity_acc": 0.496
+  },
+  "nezha": {
+   "entity_acc": 0.2727272727272727
+  }
+ },
+ "slowest-span": {
+  "aiops2022": {
+   "entity_acc": 0.26956521739130435
+  },
+  "aiops2021": {
+   "entity_acc": 0.2867132867132867
+  },
+  "aiops2025": {
+   "entity_acc": 0.056
+  },
+  "nezha": {
+   "entity_acc": 0.23776223776223776
+  }
+ },
+ "compact-card-cot [base]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 0,
+   "prompt_tokens": 4686.320987654321,
+   "predicted": {
+    "CPU": 57,
+    "MEMORY": 27,
+    "DISK": 17,
+    "NETWORK": 14
+   },
+   "type_acc": 0.6071428571428571,
+   "per_type": {
+    "DISK": 0.429,
+    "MEMORY": 0.621,
+    "NETWORK": 0.448,
+    "CPU": 0.931
+   },
+   "entity_acc": 0.6695652173913044,
+   "both_acc": 0.4
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2933.714,
+   "predicted": {
+    "DISK": 76,
+    "CPU": 43,
+    "JVM": 14,
+    "MEMORY": 10
+   },
+   "type_acc": 0.42167487684729066,
+   "per_type": {
+    "JVM": 0.357,
+    "DISK": 0.786,
+    "CPU": 0.655,
+    "MEMORY": 0.31,
+    "NETWORK": 0.0
+   },
+   "entity_acc": 0.7622377622377622,
+   "both_acc": 0.38461538461538464
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 0,
+   "prompt_tokens": 3784.950101832994,
+   "predicted": {
+    "MEMORY": 55,
+    "DISK": 27,
+    "CPU": 16,
+    "PORT_MISCONFIG": 15,
+    "CODE_ERROR": 5,
+    "NETWORK": 4,
+    "JVM": 3
+   },
+   "cites": 0.75,
+   "type_acc": 0.4052287581699346,
+   "per_type": {
+    "CPU": 0.444,
+    "NETWORK": 0.056,
+    "JVM": 0.059,
+    "MEMORY": 0.667,
+    "DISK": 0.778,
+    "CODE_ERROR": 0.056,
+    "PORT_MISCONFIG": 0.778
+   },
+   "entity_acc": 0.336,
+   "both_acc": 0.24
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2719.315,
+   "predicted": {
+    "CPU": 79,
+    "CODE_ERROR": 33,
+    "NETWORK": 31
+   },
+   "cites": 0.9390243902439024,
+   "type_acc": 0.6910460992907801,
+   "per_type": {
+    "NETWORK": 0.646,
+    "CODE_ERROR": 0.511,
+    "CPU": 0.917
+   },
+   "entity_acc": 0.8041958041958042,
+   "both_acc": 0.5874125874125874
+  }
+ },
+ "compact-card-direct [base]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 0,
+   "prompt_tokens": 4635.320987654321,
+   "predicted": {
+    "MEMORY": 51,
+    "NETWORK": 40,
+    "DISK": 24
+   },
+   "type_acc": 0.6009852216748768,
+   "per_type": {
+    "DISK": 0.714,
+    "MEMORY": 0.862,
+    "NETWORK": 0.828,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.5826086956521739,
+   "both_acc": 0.30434782608695654
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2882.714,
+   "predicted": {
+    "DISK": 104,
+    "MEMORY": 31,
+    "NETWORK": 5,
+    "CPU": 3
+   },
+   "type_acc": 0.2894088669950739,
+   "per_type": {
+    "JVM": 0.0,
+    "DISK": 0.964,
+    "CPU": 0.0,
+    "MEMORY": 0.414,
+    "NETWORK": 0.069
+   },
+   "entity_acc": 0.6153846153846154,
+   "both_acc": 0.23776223776223776
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 0,
+   "prompt_tokens": 3733.950101832994,
+   "predicted": {
+    "MEMORY": 68,
+    "DISK": 26,
+    "CODE_ERROR": 16,
+    "PORT_MISCONFIG": 13,
+    "NETWORK": 2
+   },
+   "type_acc": 0.3333333333333333,
+   "per_type": {
+    "CPU": 0.0,
+    "NETWORK": 0.056,
+    "JVM": 0.0,
+    "MEMORY": 0.667,
+    "DISK": 0.667,
+    "CODE_ERROR": 0.278,
+    "PORT_MISCONFIG": 0.667
+   },
+   "entity_acc": 0.28,
+   "both_acc": 0.176
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2668.315,
+   "predicted": {
+    "CODE_ERROR": 109,
+    "NETWORK": 34
+   },
+   "type_acc": 0.5347222222222222,
+   "per_type": {
+    "NETWORK": 0.604,
+    "CODE_ERROR": 1.0,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.6713286713286714,
+   "both_acc": 0.32167832167832167
+  }
+ },
+ "compact-card-direct [sft_CODE_ERROR-PORT_MISCONFIG_named]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 0,
+   "prompt_tokens": 4635.320987654321,
+   "predicted": {
+    "MEMORY": 62,
+    "NETWORK": 27,
+    "DISK": 26
+   },
+   "type_acc": 0.6191502463054187,
+   "per_type": {
+    "DISK": 0.821,
+    "MEMORY": 0.931,
+    "NETWORK": 0.724,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.8869565217391304,
+   "both_acc": 0.5826086956521739
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2882.714,
+   "predicted": {
+    "MEMORY": 74,
+    "DISK": 42,
+    "NETWORK": 24,
+    "CPU": 3
+   },
+   "type_acc": 0.5172413793103449,
+   "per_type": {
+    "JVM": 0.0,
+    "DISK": 1.0,
+    "CPU": 0.034,
+    "MEMORY": 0.862,
+    "NETWORK": 0.69
+   },
+   "entity_acc": 0.8741258741258742,
+   "both_acc": 0.46853146853146854
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 0,
+   "prompt_tokens": 3733.950101832994,
+   "predicted": {
+    "NETWORK": 44,
+    "CODE_ERROR": 33,
+    "MEMORY": 29,
+    "DISK": 18,
+    "PORT_MISCONFIG": 1
+   },
+   "type_acc": 0.46825396825396826,
+   "per_type": {
+    "CPU": 0.0,
+    "NETWORK": 0.889,
+    "JVM": 0.0,
+    "MEMORY": 0.889,
+    "DISK": 1.0,
+    "CODE_ERROR": 0.444,
+    "PORT_MISCONFIG": 0.056
+   },
+   "entity_acc": 0.544,
+   "both_acc": 0.304
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2668.315,
+   "predicted": {
+    "CODE_ERROR": 97,
+    "NETWORK": 46
+   },
+   "type_acc": 0.6527777777777778,
+   "per_type": {
+    "NETWORK": 0.958,
+    "CODE_ERROR": 1.0,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.916083916083916,
+   "both_acc": 0.5804195804195804
+  }
+ },
+ "compact-card-direct [sft_CPU_named]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 0,
+   "prompt_tokens": 4635.320987654321,
+   "predicted": {
+    "MEMORY": 51,
+    "NETWORK": 34,
+    "DISK": 30
+   },
+   "type_acc": 0.5932881773399015,
+   "per_type": {
+    "DISK": 0.821,
+    "MEMORY": 0.793,
+    "NETWORK": 0.759,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.8695652173913043,
+   "both_acc": 0.5391304347826087
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2882.714,
+   "predicted": {
+    "MEMORY": 53,
+    "DISK": 42,
+    "NETWORK": 26,
+    "CPU": 22
+   },
+   "type_acc": 0.5793103448275863,
+   "per_type": {
+    "JVM": 0.0,
+    "DISK": 1.0,
+    "CPU": 0.345,
+    "MEMORY": 0.828,
+    "NETWORK": 0.724
+   },
+   "entity_acc": 0.8881118881118881,
+   "both_acc": 0.5384615384615384
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 0,
+   "prompt_tokens": 3733.950101832994,
+   "predicted": {
+    "CODE_ERROR": 34,
+    "NETWORK": 28,
+    "MEMORY": 27,
+    "DISK": 18,
+    "PORT_MISCONFIG": 18
+   },
+   "type_acc": 0.6666666666666667,
+   "per_type": {
+    "CPU": 0.0,
+    "NETWORK": 0.833,
+    "JVM": 0.0,
+    "MEMORY": 0.833,
+    "DISK": 1.0,
+    "CODE_ERROR": 1.0,
+    "PORT_MISCONFIG": 1.0
+   },
+   "entity_acc": 0.64,
+   "both_acc": 0.464
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2668.315,
+   "predicted": {
+    "CODE_ERROR": 78,
+    "NETWORK": 64,
+    "CPU": 1
+   },
+   "type_acc": 0.6736111111111112,
+   "per_type": {
+    "NETWORK": 1.0,
+    "CODE_ERROR": 1.0,
+    "CPU": 0.021
+   },
+   "entity_acc": 0.9090909090909091,
+   "both_acc": 0.6013986013986014
+  }
+ },
+ "compact-card-direct [sft_DISK-JVM_named]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 0,
+   "prompt_tokens": 4635.320987654321,
+   "predicted": {
+    "MEMORY": 87,
+    "NETWORK": 18,
+    "DISK": 9,
+    "CPU": 1
+   },
+   "type_acc": 0.43318965517241387,
+   "per_type": {
+    "DISK": 0.25,
+    "MEMORY": 0.966,
+    "NETWORK": 0.483,
+    "CPU": 0.034
+   },
+   "entity_acc": 0.7652173913043478,
+   "both_acc": 0.3217391304347826
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2882.714,
+   "predicted": {
+    "DISK": 72,
+    "MEMORY": 51,
+    "NETWORK": 12,
+    "CPU": 8
+   },
+   "type_acc": 0.4125615763546798,
+   "per_type": {
+    "JVM": 0.0,
+    "DISK": 0.821,
+    "CPU": 0.034,
+    "MEMORY": 0.828,
+    "NETWORK": 0.379
+   },
+   "entity_acc": 0.7552447552447552,
+   "both_acc": 0.40559440559440557
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 0,
+   "prompt_tokens": 3733.950101832994,
+   "predicted": {
+    "MEMORY": 31,
+    "NETWORK": 30,
+    "CODE_ERROR": 28,
+    "DISK": 18,
+    "PORT_MISCONFIG": 18
+   },
+   "type_acc": 0.634920634920635,
+   "per_type": {
+    "CPU": 0.0,
+    "NETWORK": 0.722,
+    "JVM": 0.0,
+    "MEMORY": 0.833,
+    "DISK": 1.0,
+    "CODE_ERROR": 0.889,
+    "PORT_MISCONFIG": 1.0
+   },
+   "entity_acc": 0.632,
+   "both_acc": 0.448
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2668.315,
+   "predicted": {
+    "CODE_ERROR": 99,
+    "NETWORK": 44
+   },
+   "type_acc": 0.6319444444444445,
+   "per_type": {
+    "NETWORK": 0.896,
+    "CODE_ERROR": 1.0,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.7412587412587412,
+   "both_acc": 0.5034965034965035
+  }
+ },
+ "compact-card-direct [sft_MEMORY_named]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 0,
+   "prompt_tokens": 4635.320987654321,
+   "predicted": {
+    "MEMORY": 71,
+    "NETWORK": 24,
+    "DISK": 20
+   },
+   "type_acc": 0.5218596059113301,
+   "per_type": {
+    "DISK": 0.536,
+    "MEMORY": 0.966,
+    "NETWORK": 0.586,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.8608695652173913,
+   "both_acc": 0.4608695652173913
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2882.714,
+   "predicted": {
+    "DISK": 59,
+    "MEMORY": 58,
+    "NETWORK": 17,
+    "CPU": 9
+   },
+   "type_acc": 0.48251231527093597,
+   "per_type": {
+    "JVM": 0.0,
+    "DISK": 0.964,
+    "CPU": 0.138,
+    "MEMORY": 0.828,
+    "NETWORK": 0.483
+   },
+   "entity_acc": 0.8741258741258742,
+   "both_acc": 0.45454545454545453
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 0,
+   "prompt_tokens": 3733.950101832994,
+   "predicted": {
+    "CODE_ERROR": 31,
+    "NETWORK": 29,
+    "MEMORY": 29,
+    "DISK": 18,
+    "PORT_MISCONFIG": 18
+   },
+   "type_acc": 0.6507936507936508,
+   "per_type": {
+    "CPU": 0.0,
+    "NETWORK": 0.722,
+    "JVM": 0.0,
+    "MEMORY": 0.833,
+    "DISK": 1.0,
+    "CODE_ERROR": 1.0,
+    "PORT_MISCONFIG": 1.0
+   },
+   "entity_acc": 0.608,
+   "both_acc": 0.464
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2668.315,
+   "predicted": {
+    "CODE_ERROR": 92,
+    "NETWORK": 51
+   },
+   "type_acc": 0.6527777777777778,
+   "per_type": {
+    "NETWORK": 0.958,
+    "CODE_ERROR": 1.0,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.965034965034965,
+   "both_acc": 0.6223776223776224
+  }
+ },
+ "compact-card-direct [sft_NETWORK_named]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 0,
+   "prompt_tokens": 4635.320987654321,
+   "predicted": {
+    "MEMORY": 62,
+    "DISK": 30,
+    "NETWORK": 23
+   },
+   "type_acc": 0.5674261083743842,
+   "per_type": {
+    "DISK": 0.821,
+    "MEMORY": 0.862,
+    "NETWORK": 0.586,
+    "CPU": 0.0
+   },
+   "entity_acc": 0.8608695652173913,
+   "both_acc": 0.5043478260869565
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2882.714,
+   "predicted": {
+    "MEMORY": 72,
+    "DISK": 69,
+    "CPU": 2
+   },
+   "type_acc": 0.31724137931034485,
+   "per_type": {
+    "JVM": 0.0,
+    "DISK": 1.0,
+    "CPU": 0.0,
+    "MEMORY": 0.586,
+    "NETWORK": 0.0
+   },
+   "entity_acc": 0.8461538461538461,
+   "both_acc": 0.3076923076923077
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 0,
+   "prompt_tokens": 3733.950101832994,
+   "predicted": {
+    "CODE_ERROR": 45,
+    "MEMORY": 24,
+    "PORT_MISCONFIG": 20,
+    "DISK": 19,
+    "NETWORK": 17
+   },
+   "type_acc": 0.5555555555555556,
+   "per_type": {
+    "CPU": 0.0,
+    "NETWORK": 0.056,
+    "JVM": 0.0,
+    "MEMORY": 0.833,
+    "DISK": 1.0,
+    "CODE_ERROR": 1.0,
+    "PORT_MISCONFIG": 1.0
+   },
+   "entity_acc": 0.768,
+   "both_acc": 0.488
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 0,
+   "prompt_tokens": 2668.315,
+   "predicted": {
+    "CODE_ERROR": 110,
+    "NETWORK": 31,
+    "CPU": 2
+   },
+   "type_acc": 0.5625000000000001,
+   "per_type": {
+    "NETWORK": 0.646,
+    "CODE_ERROR": 1.0,
+    "CPU": 0.042
+   },
+   "entity_acc": 0.8671328671328671,
+   "both_acc": 0.46153846153846156
+  }
+ },
+ "deploy [base]": {
+  "aiops2022": {
+   "n": 115,
+   "invalid": 6,
+   "prompt_tokens": 14867.020576131687,
+   "predicted": {
+    "CPU": 66,
+    "NETWORK": 22,
+    "DISK": 14,
+    "MEMORY": 7,
+    "None": 6
+   },
+   "normal_flagged": 0.7619603267211202,
+   "type_acc": 0.49445812807881767,
+   "per_type": {
+    "DISK": 0.357,
+    "MEMORY": 0.172,
+    "NETWORK": 0.586,
+    "CPU": 0.862
+   }
+  },
+  "aiops2021": {
+   "n": 143,
+   "invalid": 5,
+   "prompt_tokens": 9324.0,
+   "predicted": {
+    "DISK": 68,
+    "CPU": 51,
+    "MEMORY": 11,
+    "JVM": 8,
+    "NETWORK": 3,
+    "None": 2
+   },
+   "normal_flagged": 0.9579929988331388,
+   "type_acc": 0.3990147783251231,
+   "per_type": {
+    "JVM": 0.214,
+    "DISK": 0.643,
+    "CPU": 0.655,
+    "MEMORY": 0.379,
+    "NETWORK": 0.103
+   }
+  },
+  "aiops2025": {
+   "n": 125,
+   "invalid": 3,
+   "prompt_tokens": 17059.974541751526,
+   "predicted": {
+    "MEMORY": 42,
+    "DISK": 30,
+    "CPU": 19,
+    "CODE_ERROR": 14,
+    "None": 11,
+    "PORT_MISCONFIG": 6,
+    "NETWORK": 3
+   },
+   "normal_flagged": 0.8039673278879813,
+   "type_acc": 0.3174603174603175,
+   "per_type": {
+    "CPU": 0.5,
+    "NETWORK": 0.111,
+    "JVM": 0.0,
+    "MEMORY": 0.444,
+    "DISK": 0.778,
+    "CODE_ERROR": 0.056,
+    "PORT_MISCONFIG": 0.333
+   }
+  },
+  "nezha": {
+   "n": 143,
+   "invalid": 16,
+   "prompt_tokens": 15217.799,
+   "predicted": {
+    "CPU": 74,
+    "NETWORK": 39,
+    "CODE_ERROR": 27,
+    "None": 3
+   },
+   "normal_flagged": 0.852975495915986,
+   "type_acc": 0.7535460992907801,
+   "per_type": {
+    "NETWORK": 0.771,
+    "CODE_ERROR": 0.511,
+    "CPU": 0.979
+   }
+  }
+ }
+}

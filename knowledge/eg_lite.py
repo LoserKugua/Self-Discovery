@@ -965,7 +965,9 @@ _INJECTION_LOG_RE = re.compile(
     r"|AdService-[\w-]*-(?:exception|latency|gc|stress)-\d|AdService--\w+-\d"
     r"|TransformListener\(\)|retransforming |Agent failed to start|Attach Listener"
     r"|HelperManager|helper class|helper activated|Installed rule"
-    r"|^\s*at (?:java|org)\.|^\s*\.\.\. \d+ more",
+    r"|caught ThrowException"
+    # Frames of the injected exception; without its header they still mark the window.
+    r"|^\s*at (?:java|org|io\.grpc|hipstershop|com\.nbs)\.|^\s*\.\.\. \d+ more",
     re.I,
 )
 

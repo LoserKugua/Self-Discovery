@@ -113,6 +113,17 @@ python -m library.eval_variants --stage two-call --split val --model <merged> --
 python -m library.eval_variants --stage summarize --split val
 ```
 
+## 开放世界 Route 2
+
+`results/open_world_route2/` 是干净折实验的结果包，报告见 [../docs/analysis/open_world_route2_exploration.md](../docs/analysis/open_world_route2_exploration.md)：
+
+- `frozen.json`：测试前写定的门控、融合规则、实体模型和卡片方案。
+- `final.json`：每折、每个数据集和汇总的点估计、置信区间与配对差。
+- `gate_selection*.json`、`system_selection*.json`：选择依据；`_gcv` 是按注入分组的口径。
+- `arms_*.json`、`sft_*.json`、`cards/`、`crossday/`：提示词对比、微调、自动卡片全文与得分、换天误报。
+- `preds/`：逐样本预测，以及测试集的路由概率与新颖度，只有样本号、标签和数值。
+- `slurm/`：作业脚本，运行前替换 `<user>` 与 `<account>`。LoRA 权重和模型原始回答不入库。
+
 ## 交接时注意
 
 - 数据、权重、checkpoint、`results/`、`logs/` 在 `.gitignore` 里；只有本目录与 `docs/analysis/` 的精选结果进 git。

@@ -323,4 +323,6 @@
 - [ ] `report.md`、`gate_b.md`、`gate_b_verdict.json`、`test_metrics.json`、`checks/v*.md`
 - [ ] **开放世界门控** — `python -m library.open_world_gate --selftest` 通过；`NormalEnvelope` 只用 `D_tr` 正常窗口拟合，默认 `q=99.5, tau_norm=0.85, tau_seen=0.85, tau_ent=0.35, tau_ood=0.50`；S4 正常窗口过滤与推理的 `guard_normal` 使用同一条件，含 `knowledge_rules.json` 的判别规则
 - [ ] **开放世界评测** — 报告检测收益时同时给出“门控未拦即判异常”的对照（`scripts/analysis/open_world_bootstrap.py` 的 `escalate_all`），区分门控与大模型的贡献
+- [ ] **新颖度门控** — `python -m library.novelty_gate --selftest` 通过；分数只在 `D_tr` 上拟合，放行条件 `p_norm < 0.5` 或 `mix_env_knn > 0.95`；融合阈值 `0.85`，第二工作点 `0.75`（`handoff/results/open_world_route2/frozen.json`）
+- [ ] **注入分组** — `D_val` 与 `D_tr` 共用故障注入，选方案用 `open_world_route2.py gcv` 的分组折外结果；同一注入为同类型、同实体、间隔 ≤ `1200 s`；bootstrap 按注入重采样
 - [ ] **注入日志** — aiops2025 的 `JVM` 窗口含 Byteman / Chaos Mesh 日志；报告该类结果时用 `LIB_DROP_INJECTION_LOGS=1` 重测或并列给出。开关打开后 `eg_lite.strip_injection_logs` 只改动 `JVM` 窗口：训练集 100 条、测试集 9 条

@@ -312,6 +312,38 @@ python scripts/analysis/open_world_v2_diag.py              # CPU：门控组合�
 | `open_world_gate --max-dim-oof-fpr` | `0.02` | 正常包络丢弃跨日期块超标率高于此值的维度；`1.0` 关闭裁剪 |
 | `LIB_DROP_INJECTION_LOGS` | `0` | 设为 `1` 时读取证据即删掉故障注入工具写的日志，摘要与提示词都看不到；`base_v2 --drop-injection-logs` 会设置它，输出到 `ow_v2_noinj_<tag>` |
 
+#### 1.1.3 Route 2：干净折、新门控、归因与根因实体
+
+环境变量由脚本设置（去注入日志、去日期、不含路由信息与 P1 规则卡）。输出在 `results/lib/r2/`，已有结果会跳过，删除对应输出即可重跑。`TAG` 是 `<数据集>__<留出类型>`，由 `routers` 列出。
+
+```bash
+P=scripts/pipeline/open_world_route2.py; A=scripts/analysis
+python $P data aiops2022                     # CPU：证据图与归一化统计，四个数据集各一次
+python $P router aiops2022__CPU              # CPU：不含留出类的路由器，约 20 s
+python $P audit                              # CPU：注入残留、划分重叠、留出类泄漏
+python $P scores val aiops2022__CPU          # CPU：路由概率与新颖度
+python $P gcv aiops2022__CPU                 # CPU：按注入分组的折外结果，约 2 min
+python $P arms val aiops2022                 # CPU：慢通道提示词；分组口径另需 arms train
+python -m library.open_world_infer results/lib/r2/arms/val/aiops2022   # GPU：作答
+python $P second val aiops2022               # CPU：成对比较与投票的第二轮提示词
+python $P sft CPU named                      # CPU：归因训练文本
+python $P cards-gen                          # CPU：自动卡片请求，作答后运行 cards-eval
+python $P cards-eval val aiops2022
+python $A/open_world_route2_gate.py --source gcv      # 选门控
+python $A/open_world_route2_system.py select --source gcv   # 选融合规则
+python $A/open_world_route2_final.py         # 冻结后的测试集对比与 bootstrap
+python $A/open_world_route2_crossday.py extract aiops2021 2021-03-09   # 换天误报：抽取、score、multiday
+```
+
+注意：测试集提示词与分数只有在 `results/lib/r2/frozen.json` 写好选定方案后才会生成。样例见 `handoff/results/open_world_route2/frozen.json`。
+
+| 参数 | 默认值 | 作用 |
+|---|---|---|
+| `open_world_route2_gate.py --source` | `val` | `gcv` 用按注入分组的折外结果，选方案用它 |
+| `open_world_route2_gate.py --max-loss` | `0.015` | 每个数据集允许的 AD F1 损失 |
+| `open_world_route2_system.py --max-seen-loss` | `0.02` | 允许的已见类型正确率损失 |
+| `open_world_infer --chunk / --stall-seconds` | `200 / 900` | 每多少行落盘一次；多久没有进展就以状态码 75 退出，重新运行会续跑 |
+
 ### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

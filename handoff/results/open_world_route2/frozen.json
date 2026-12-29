@@ -1,0 +1,34 @@
+{
+ "arms": [
+  "compact-card-cot",
+  "compact-card-direct",
+  "cards"
+ ],
+ "gate": {
+  "score": "mix_env_knn",
+  "quantile": 0.95,
+  "router_rule": 0.5
+ },
+ "arm": "compact-card-cot.base",
+ "rule": [
+  "stack1",
+  0.85
+ ],
+ "loose_cut": 0.75,
+ "entity": {
+  "arm": "compact-card-direct",
+  "model": "sft_<group>_named"
+ },
+ "cards": {
+  "primary": "k3",
+  "evaluated": [
+   "blank",
+   "name",
+   "k1",
+   "k3",
+   "k5",
+   "human"
+  ]
+ },
+ "chosen_on": "grouped D_tr+D_val rows (gate, rule) and D_val (entity model, cards)"
+}

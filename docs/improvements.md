@@ -2146,3 +2146,122 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
 - 三组 LOFO 均值，基座插卡、完整门控：AD F1 `79.0 → 77.9`，未见类型正确 `25.4 → 31.9`；无门控误报率 aiops2025 `94.6% → 80.6%`、aiops2021 `100% → 96.3%`。
 - 跨系统 AD F1：aiops2025 → aiops2021 `26.8 → 44.8`，aiops2022 → aiops2025 `19.3 → 27.7`。
 - 完整结果见 `docs/analysis/open_world_route1_1_v2_diag.md`，来源 `results/lib/ow_v2_diag.json`。
+
+---
+
+## IMP-033：正常包络按时间切块、注入日志正则补全
+
+- **编号**：IMP-033
+- **状态**：validated
+- **作用域**：`library/open_world_gate.py`、`knowledge/eg_lite.py`。
+
+### 1. 问题与证据
+
+- `NormalEnvelope.fit` 在正常样本只有一个日期时按输入行顺序切 5 块。aiops2021 上按时间排列的输入裁剪 3 维、跨块超标率 `6.75%`；12 种随机行序都裁剪 0 维、`3.6%`–`4.8%`。这解释了 IMP-032 中两台机器的差异。
+- `_INJECTION_LOG_RE` 删掉 Byteman 规则行后留下孤立的异常堆栈，涉及 aiops2025 的 35 条 `JVM` 训练窗口。
+
+### 2. 机制
+
+- 拟合时先按 `window_start` 稳定排序再切块，结果与行序无关。
+- 正则增加 `caught ThrowException` 和以 `at java|org|io.grpc|hipstershop|com.nbs` 开头的堆栈行。
+
+### 3. 兼容与回退
+
+- 输入本来按时间排列时门控文件逐位不变。正则只在 `LIB_DROP_INJECTION_LOGS=1` 时生效，被改动的窗口仍是训练集 100 条、测试集 9 条 `JVM`。
+
+### 4. 验证证据
+
+- `python -m library.open_world_gate --selftest` 覆盖乱序输入。`open_world_route2.py audit` 四个数据集残留命中 0，结果在 `handoff/results/open_world_route2/audit.json`。
+
+### 5. 已知限制
+
+- Route 1.1 的“去掉注入日志”对照用旧正则，仍含部分堆栈行。
+
+---
+
+## IMP-034：新颖度门控与按注入分组的选择口径
+
+- **编号**：IMP-034
+- **状态**：validated（未见召回与省调用达标，AD F1 损失 `2.0 pp`，超过 1.5 pp 上限）
+- **作用域**：`library/novelty_gate.py`、`scripts/pipeline/open_world_route2.py`、`scripts/analysis/open_world_route2_gate.py`。
+
+### 1. 问题与证据
+
+- 仅路由器门控在 14 个干净折 `D_test` 上只放行 `50.8%` 的未见故障。
+- `D_val` 有 89%–100% 的故障窗口与 `D_tr` 同属一次注入，已见类型正确率比新注入高 `1.2`–`13.0 pp`。
+
+### 2. 机制
+
+- 特征为证据图 signature 与 `p1_features`，取 `sign(x)·log(1+|x|)`。分数有包络、马氏距离、PCA 残差、Isolation Forest、第 5 近邻和二分类器，全部只在 `D_tr` 上拟合，用按时间分 5 块的折外正常样本换算成分位秩。
+- 放行条件：路由器判异常，或 `p_norm < 0.5`，或 `mix_env_knn > 0.95`。
+- `familiarity`：到最近已见故障的距离，按不同注入之间的训练故障距离校准。
+- `gcv` 阶段把 `D_tr + D_val` 按注入分 5 折、正常窗口按时间块分折，每折重拟合路由器和全部分数。同一注入的定义为同类型、同实体、相邻窗口间隔不超过 `1200 s`。
+
+### 3. 兼容与回退
+
+- 新增模块，不改变既有门控与闭集流水线。
+
+### 4. 验证证据
+
+- 单元测试：`python -m library.novelty_gate --selftest`。重复计算 23250 行逐位一致。
+- 端到端 `D_test`：未见召回 `+20.2 [+14.0, +26.3]`，AD F1 `-2.0 [-3.4, -0.5]`，省调用 `84.9%`。来源 `handoff/results/open_world_route2/final.json`。
+
+### 5. 已知限制
+
+- 分位数阈值不保证误报率：aiops2022 `D_test` 误报 `13.7%`。换天误报见 IMP-036。
+
+---
+
+## IMP-035：慢通道归因、未见类融合与根因实体微调
+
+- **编号**：IMP-035
+- **状态**：validated（融合与实体保留；匿名符号、类型微调、多轮推理弃用；自动卡片有条件保留）
+- **作用域**：`library/open_world_attrib.py`、`library/open_world_infer.py`、`library/open_world_cards.py`、`scripts/analysis/open_world_route2_{arms,system,sft,cards,final}.py`。
+
+### 1. 问题与证据
+
+- 大模型对放行窗口全部作答时，已见类型正确率从路由器的 `76.9` 掉到 `49.9`；路由器则无法命名未见类。
+
+### 2. 机制
+
+- 压缩证据：失败或偏慢的 span 按最深调用优先，指标按相对正常波动的偏离排序，提示词由约 14.0k 降到 3.9k token。提示词没有 `NORMAL` 选项，输出排序、类型和实体。
+- 融合：逻辑回归输入为路由器最高已见概率的 logit、`familiarity`、`p_norm`、新颖度，以及大模型答案是否未见类、是否与路由器一致、两者在排序中的位置。每个数据集用另外三个数据集的伪留出案例训练，概率大于 `0.85` 判为未见类；第二工作点 `0.75`。
+- 实体微调：只用异常窗口，每个数据集×类型最多 100 条，2 份增强，只输出 `<type>` 和 `<entity>`，1 epoch。
+- 自动卡片：k 条样本生成 `guide` 与 `card`，新类型用中性名；校验长度、模态标签和实体名泄漏。
+
+### 3. 接口
+
+- `open_world_infer` 每 200 行写一次 `.partial`，重启后续跑；超过 `--stall-seconds` 没有新进展时以状态码 75 退出，由 Slurm 脚本重启。vLLM 引擎会在两个文件之间空转，GPU 利用率显示 100% 但没有输出。
+
+### 4. 验证证据
+
+- 单元测试：两个模块的 `--selftest`。
+- 端到端 `D_test`：未见类型正确比 Route 1.1 高 `+9.0 [+1.4, +16.0]`，第二工作点 `+21.4 [+14.6, +28.3]`；未见类型 Entity@1 `75.5`，比最大偏离启发式高 `+26.9 [+19.8, +33.8]`。
+
+### 5. 已知限制
+
+- 开发折上未见类型正确与 Route 1.1 持平。自动卡片使已见类型正确比人工卡片低 `15.6 pp`。
+
+---
+
+## IMP-036：从多天取正常样本
+
+- **编号**：IMP-036
+- **状态**：validated（离线实验，没有接入默认训练集）
+- **作用域**：`scripts/analysis/open_world_route2_crossday.py`。
+
+### 1. 问题与证据
+
+- 四个数据集的正常窗口来自 1–4 天，故障来自 4–17 天。用原正常样本训练，aiops2021 其他 6 天的路由器误报为 `40.9%`，基准日期为 `1.5%`。
+
+### 2. 机制
+
+- 从原始数据每天抽取 400 条无故障窗口；训练时保持 800 条总量，在被测日期之外的各天平均取样，留一天评测。
+
+### 3. 验证证据
+
+- 其他日期误报，路由器 / 新门控：aiops2021 `40.9 / 55.9 → 2.3 / 4.7`，aiops2025 `7.6 / 22.3 → 2.2 / 8.1`。来源 `handoff/results/open_world_route2/crossday/`。
+
+### 4. 已知限制
+
+- 重抽的正常窗口没有经过一致性过滤。aiops2021 `NETWORK` 未见召回在多数日期降到 `2.5`–`10`。

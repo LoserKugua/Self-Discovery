@@ -62,6 +62,7 @@ SCORE_FIELD_ALLOWED = {
     "score_indices", "draw_scores", "score_rationale_candidate_dummy", "f1_scores",
     "mmr_relevance_score_weight", "mmr_min_score",
     "score_sample_size", "score_totals", "score_weight",
+    "score_samples",        # scikit-learn IsolationForest method
 }
 
 DIAGNOSTIC_ONLY_MARKER = "diagnostic_only"

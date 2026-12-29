@@ -1,0 +1,74 @@
+{
+ "2025-06-08": {
+  "router": {
+   "fpr": 0.0025,
+   "seen_recall": 0.864,
+   "unseen_recall": 0.46
+  },
+  "gate": {
+   "fpr": 0.0425,
+   "seen_recall": 0.928,
+   "unseen_recall": 0.96
+  }
+ },
+ "2025-06-10": {
+  "router": {
+   "fpr": 0.02,
+   "seen_recall": 0.872,
+   "unseen_recall": 0.46
+  },
+  "gate": {
+   "fpr": 0.1325,
+   "seen_recall": 0.944,
+   "unseen_recall": 0.94
+  }
+ },
+ "2025-06-14": {
+  "router": {
+   "fpr": 0.0175,
+   "seen_recall": 0.904,
+   "unseen_recall": 0.66
+  },
+  "gate": {
+   "fpr": 0.0825,
+   "seen_recall": 0.936,
+   "unseen_recall": 0.94
+  }
+ },
+ "2025-06-18": {
+  "router": {
+   "fpr": 0.01,
+   "seen_recall": 0.904,
+   "unseen_recall": 0.46
+  },
+  "gate": {
+   "fpr": 0.0575,
+   "seen_recall": 0.944,
+   "unseen_recall": 0.96
+  }
+ },
+ "2025-06-21": {
+  "router": {
+   "fpr": 0.0225,
+   "seen_recall": 0.888,
+   "unseen_recall": 0.46
+  },
+  "gate": {
+   "fpr": 0.0675,
+   "seen_recall": 0.936,
+   "unseen_recall": 0.96
+  }
+ },
+ "2025-06-28": {
+  "router": {
+   "fpr": 0.0375,
+   "seen_recall": 0.872,
+   "unseen_recall": 0.44
+  },
+  "gate": {
+   "fpr": 0.1075,
+   "seen_recall": 0.936,
+   "unseen_recall": 0.94
+  }
+ }
+}
