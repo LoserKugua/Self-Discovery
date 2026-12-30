@@ -2265,3 +2265,94 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
 ### 4. 已知限制
 
 - 重抽的正常窗口没有经过一致性过滤。aiops2021 `NETWORK` 未见召回在多数日期降到 `2.5`–`10`。
+
+---
+
+## IMP-037：多天正常样本与按数据集选择的门控
+
+- **编号**：IMP-037
+- **状态**：validated（新日期误报大幅下降；原测试集 AD F1 下降 `8.2 pp`，未达到 1.5 pp 上限）
+- **作用域**：`scripts/pipeline/open_world_route3.py`、`scripts/analysis/open_world_route2_gate.py`、`library/novelty_gate.py`。
+
+### 1. 问题与证据
+
+- aiops2021 的正常窗口全部来自一天。单天训练的路由器在 `D_test` 上检出其他日期已见故障的 `85.8%`、同日故障的 `61.4%`，对其他日期的正常窗口误报 `42.2%`，说明它部分依赖日期差异。
+
+### 2. 机制
+
+- `open_world_route3.py data`：aiops2021 取 7 天、aiops2025 取 8 天，每天等量，`D_tr` 800 条、`D_val` 200 条总量不变。新增窗口写入 `extra_records.jsonl`，由 `load_split` 合并。
+- `LIB_OW_ROOT` 指定 `results/lib/` 下的结果目录，默认 `r2`。
+- `open_world_route2_gate.py --per-dataset`：每个数据集选 AD F1 最高、未见召回至少高 `0.08`、省调用至少 `0.80` 的门控。
+- `<混合分>_blocks`：窗口须超过训练正常样本每个时间块的分位数。交叉验证没有选中它。
+
+### 3. 兼容与回退
+
+- 不设 `LIB_OW_ROOT` 且不加 `--per-dataset` 时，Route 2 的行为不变。
+
+### 4. 验证证据
+
+- 单元测试：`python -m library.novelty_gate --selftest`。
+- 新日期误报，Route 2 门控 / Route 3 门控：aiops2021 `48.3 / 1.6`，aiops2025 `14.2 / 2.1`。来源 `handoff/results/open_world_route3/final.json` 的 `folds.*.fresh`。
+
+### 5. 已知限制
+
+- aiops2022 没有其他日期的原始遥测。归一化统计沿用单天样本。
+
+---
+
+## IMP-038：先融合后归因，并使用样例相似度
+
+- **编号**：IMP-038
+- **状态**：validated（样例相似度保留；自动策略卡无可测增益）
+- **作用域**：`scripts/analysis/open_world_route3_system.py`。
+
+### 1. 问题与证据
+
+- 自动策略卡直接归因时，已见类型正确率只有 `28.1`。
+
+### 2. 机制
+
+- 逻辑回归输入在 Route 2 的基础上增加 `log((到最近已知故障的距离 + 0.1) / (到最近样例的距离 + 0.1))`，截断到 ±3。距离在 `D_tr` 正常与已知故障的 5%–95% 分位尺度上计算，同一次注入不计入。
+- 概率超过 `0.80` 判为未见类，第二工作点 `0.70`。同时有多个新类型时由大模型排序，不用大模型时取最近的样例。
+
+### 3. 兼容与回退
+
+- 独立脚本，不影响既有流水线。`gate+stack0nn` 是不调用大模型的版本。
+
+### 4. 验证证据
+
+- 端到端 `D_test`：样例相似度使未见类型正确率 `+13.9 [+9.7, +17.9]`，再加自动卡片 `+0.5 [-1.8, +3.0]`。已见类型损失 `0.6 pp`。
+
+### 5. 已知限制
+
+- 需要新类型的 3 条已标注样例。开发折上样例相似度的增益为 `+5.0 [+0.0, +12.1]`。
+
+---
+
+## IMP-039：只定位组件的微调与 Entity@3
+
+- **编号**：IMP-039
+- **状态**：validated
+- **作用域**：`library/open_world_attrib.py`、`scripts/analysis/open_world_route3_entity.py`。
+
+### 1. 问题与证据
+
+- Route 2 的“类型 + 组件”微调在 5 个开发单元上 Entity@1 为 `46.2`，低于最大偏离启发式的 `59.2`。
+
+### 2. 机制
+
+- `build_entity_request`：证据、组件列表和偏离最大的 8 个组件，没有故障类型。每个数据集×类型最多 160 条窗口，2 份打乱组件顺序的副本，1 epoch。
+- Entity@3：贪心答案、偏离最大的组件、20 次采样中频率最高的其余组件，按此顺序去重取 3 个。
+
+### 3. 兼容与回退
+
+- 新增函数，Route 2 的提示词与解析不变。
+
+### 4. 验证证据
+
+- 单元测试：`python -m library.open_world_attrib --selftest`。
+- `D_test` 19 个未见单元：Entity@1 `71.6`，对最大偏离 `+20.2 [+13.9, +25.7]`；Entity@3 `85.9`，对最大偏离 `+2.9 [-0.9, +6.5]`。
+
+### 5. 已知限制
+
+- 14 个干净单元的 Entity@1 为 `71.9`，Route 2 为 `75.5`，差异不显著。

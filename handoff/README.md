@@ -124,6 +124,16 @@ python -m library.eval_variants --stage summarize --split val
 - `preds/`：逐样本预测，以及测试集的路由概率与新颖度，只有样本号、标签和数值。
 - `slurm/`：作业脚本，运行前替换 `<user>` 与 `<account>`。LoRA 权重和模型原始回答不入库。
 
+## 开放世界 Route 3
+
+`results/open_world_route3/` 是结果包，报告见 [../docs/analysis/open_world_route3.md](../docs/analysis/open_world_route3.md)：
+
+- `frozen.json`：测试前写定的门控、融合规则与组件模型。
+- `final.json`：每折与汇总的点估计、置信区间、配对差；`folds.*.fresh` 是新日期误报。
+- `gate_selection_gcv_per_dataset.json`、`system_selection_gcv.json`、`entity_val.json`：选择依据；`entity_test.json` 是组件定位的测试结果。
+- `preds/`：逐样本预测，以及测试集和新日期的路由概率与新颖度，只有样本号、标签和数值。
+- `slurm/`：作业脚本，运行前替换 `<user>` 与 `<account>`。
+
 ## 交接时注意
 
 - 数据、权重、checkpoint、`results/`、`logs/` 在 `.gitignore` 里；只有本目录与 `docs/analysis/` 的精选结果进 git。

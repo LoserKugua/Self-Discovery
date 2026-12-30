@@ -45,7 +45,8 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "pipeline"))
 os.environ["LIB_DROP_INJECTION_LOGS"] = "1"
 import xfer_plan as plan  # noqa: E402  (sets the shared experiment environment)
 
-ROOT = plan.RESULTS / "r2"
+# Route 3 reruns the same stages on other normal windows in its own directory.
+ROOT = plan.RESULTS / os.environ.get("LIB_OW_ROOT", "r2")
 TYPES = plan.TYPES
 
 
@@ -263,6 +264,10 @@ def load_split(dataset: str, split: str) -> Tuple[Any, List[Tuple[Dict[str, Any]
                 graphs[graph.sample_id] = graph
     records = {sample_id_for(r): r
                for r in load_records(_default_evidence_path(dataset, source), source)}
+    extra = base / "extra_records.jsonl"        # normal windows of further days
+    if extra.exists():
+        with extra.open(encoding="utf-8") as handle:
+            records.update((sample_id_for(r), r) for r in map(json.loads, handle))
     return config, [(records[i], graphs[i]) for i in sorted(wanted)]
 
 
@@ -484,6 +489,7 @@ def write_group_rows(tag: str) -> None:
     _, val = load_split(dataset, "val")
     pairs = [*train, *val]
     fold_of = group_folds(pairs)
+    out.parent.mkdir(parents=True, exist_ok=True)
     rows: List[Dict[str, Any]] = []
     for fold in range(GROUP_FOLDS):
         fit = [(r, g) for r, g in train

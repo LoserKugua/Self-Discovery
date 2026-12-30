@@ -344,6 +344,35 @@ python $A/open_world_route2_crossday.py extract aiops2021 2021-03-09   # 换天�
 | `open_world_route2_system.py --max-seen-loss` | `0.02` | 允许的已见类型正确率损失 |
 | `open_world_infer --chunk / --stall-seconds` | `200 / 900` | 每多少行落盘一次；多久没有进展就以状态码 75 退出，重新运行会续跑 |
 
+#### 1.1.4 Route 3：多天正常样本、样例相似度融合、只定位组件
+
+依赖 §1.1.3 的 `results/lib/r2/` 数据、策略卡与换天抽取结果。输出在 `results/lib/r3/`，已有结果会跳过。
+
+```bash
+P=scripts/pipeline/open_world_route3.py; A=scripts/analysis
+export LIB_OW_ROOT=r3
+python $A/open_world_route2_crossday.py extract aiops2021 2021-03-07   # CPU：留作测试的新日期
+python $P data aiops2021                     # CPU：多天正常样本，四个数据集各一次
+python scripts/pipeline/open_world_route2.py router aiops2021__CPU     # CPU
+python scripts/pipeline/open_world_route2.py gcv aiops2021__CPU        # CPU
+python $P cards-eval val aiops2021           # CPU：train 与 val 各一次，再用 open_world_infer 作答
+python $P entity val aiops2021               # CPU：组件提示词
+python $P entity-sft CPU hint                # CPU：组件训练文本
+python $A/open_world_route2_gate.py --source gcv --per-dataset   # 选门控
+python $A/open_world_route3_system.py select # 选融合规则
+python $A/open_world_route3_entity.py        # 选组件模型
+python $P fresh aiops2021__CPU               # 冻结后：新日期误报；LIB_OW_ROOT=r2 再跑一次作对照
+python $A/open_world_route3_system.py final  # 冻结后：测试集对比
+```
+
+注意：`fresh`、`cards-eval test`、`entity test` 与 `scores test` 需要先写好 `results/lib/r3/frozen.json`，样例见 `handoff/results/open_world_route3/frozen.json`。
+
+| 参数 | 默认值 | 作用 |
+|---|---|---|
+| `LIB_OW_ROOT` | `r2` | `results/lib/` 下的结果目录；`open_world_route3.py` 自动设为 `r3` |
+| `open_world_route2_gate.py --per-dataset` | 关 | 每个数据集各选一个门控，以 AD F1 为目标 |
+| `open_world_route2_gate.py --min-gain` | `0.08` | 与 `--per-dataset` 合用，未见召回至少比路由器高多少 |
+
 ### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

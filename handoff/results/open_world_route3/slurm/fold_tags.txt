@@ -1,0 +1,17 @@
+aiops2021__CPU
+aiops2021__DISK
+aiops2021__JVM
+aiops2021__MEMORY
+aiops2021__NETWORK
+aiops2022__CPU
+aiops2022__DISK
+aiops2022__MEMORY
+aiops2022__NETWORK
+aiops2025__CODE_ERROR+PORT_MISCONFIG
+aiops2025__CPU
+aiops2025__DISK+JVM
+aiops2025__MEMORY
+aiops2025__NETWORK
+nezha__CODE_ERROR
+nezha__CPU
+nezha__NETWORK

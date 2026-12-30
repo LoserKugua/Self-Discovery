@@ -326,6 +326,61 @@ def build_request(
     return row
 
 
+def build_entity_request(
+    record: Mapping[str, Any], config: Any, dataset: str, sample_id: str, hint: bool,
+    salt: str = "", samples: int = 0,
+) -> Dict[str, Any]:
+    """Root-cause entity only: no fault types, so nothing ties the answer to known ones.
+
+    ``hint`` adds the entities with the largest deviations. ``samples`` asks for that many
+    draws at temperature 1, whose frequencies rank the entities behind the first answer.
+    """
+    entities = candidate_entities(record, dataset)
+    if salt:
+        _rng("entities", salt, sample_id).shuffle(entities)
+    summary = ""
+    if hint:
+        lines = [f"- {name}: {metric} z={z:+.1f}"
+                 for name, metric, z in deviating_entities(record, config, dataset)[:8]]
+        summary = ("### Entities by largest metric deviation\n"
+                   + ("\n".join(lines) or "none") + "\n\n")
+    user = (
+        "You diagnose a microservice system. A detector has already established that the window "
+        "below is abnormal. Decide which entity is the root cause. Prefer the deepest failing "
+        "component over callers that only show its symptoms.\n\n"
+        f"{summary}### Evidence\n{strip_dates(compact_evidence(record, config, dataset))}\n\n"
+        f"### Entity list\n{', '.join(entities)}\n\n"
+        "### Answer\nThe entity is the service when the whole service is affected, otherwise "
+        "the pod or node. Answer with exactly this line and nothing else:\n"
+        "<entity>one name from the entity list</entity>")
+    row: Dict[str, Any] = {"id": sample_id, "user": user, "max_tokens": 32,
+                           "prefill": "<entity>"}
+    if samples:
+        row.update(n=samples, temperature=1.0)
+    return row
+
+
+def deviating_entities(record: Mapping[str, Any], config: Any,
+                       dataset: str) -> List[Tuple[str, str, float]]:
+    """``(entity, metric, signed z)``, one row per component, largest deviation first."""
+    out: Dict[str, Tuple[str, str, float]] = {}
+    for _, z, item in ranked_series(record, config, dataset):
+        if item.entity:
+            out.setdefault(service_of(item.entity), (item.entity, item.name, z))
+    return list(out.values())
+
+
+def ranked_entities(texts: Sequence[str]) -> List[str]:
+    """Components by answer frequency; ties keep the order of appearance."""
+    counts: Dict[str, int] = {}
+    for text in texts:
+        found = ENTITY_TAG.findall(str(text))
+        if found and found[-1].strip():
+            name = service_of(found[-1])
+            counts[name] = counts.get(name, 0) + 1
+    return sorted(counts, key=lambda name: -counts[name])
+
+
 def parse_answer(text: str, names: Mapping[str, str]) -> Dict[str, Any]:
     """Type, ranking and entity of one answer; ``type`` is None when it is not offered."""
     final = str(text).split("</think>")[-1]
@@ -398,6 +453,8 @@ def selftest() -> int:
     assert scores == {"CPU": -0.1, "MEMORY": -2.0, "DISK": -20.0}
     assert sorted(option_order("x", ("A", "B", "C"))) == ["A", "B", "C"]
     assert len({tuple(option_order(str(i), ("A", "B", "C"))) for i in range(60)}) == 6
+    said = [f"<entity>{name}</entity>" for name in ("a-0", "b-1", "b-2", "")]
+    assert ranked_entities(said) == ["b", "a"]
     print("[attrib] selftest ok")
     return 0
 

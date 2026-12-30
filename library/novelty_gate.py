@@ -41,6 +41,10 @@ MIXES: Dict[str, Tuple[str, ...]] = {
 }
 
 
+# The same mixes, but a window must stand out from every time block of the training normals.
+ROBUST = tuple(f"{name}_blocks" for name in MIXES)
+
+
 def feature_names(graphs: Sequence[Any]) -> List[str]:
     names = {str(n) for g in graphs for n in g.dimension_names}
     names |= {str(n) for g in graphs for n in (g.p1_features or {})}
@@ -145,6 +149,9 @@ def fit_transform(
     for key in out:
         for mix in MIXES:
             out[key][mix] = calibrated_rank(means["oof"][mix], means[key][mix])
+            out[key][f"{mix}_blocks"] = np.min([
+                calibrated_rank(means["oof"][mix][block == b], means[key][mix])
+                for b in np.unique(block)], axis=0)
     return out
 
 
@@ -202,7 +209,7 @@ def selftest() -> int:
     stamps = [f"{i:05d}" for i in range(400)]
     table = fit_transform(normal, stamps, faults, {"novel": novel, "fresh": fresh})
     again = fit_transform(normal, stamps, faults, {"novel": novel, "fresh": fresh})
-    for name in (*SCORES, *MIXES):
+    for name in (*SCORES, *MIXES, *ROBUST):
         assert np.array_equal(table["novel"][name], again["novel"][name]), name
         false_alarm = float((table["fresh"][name] > 0.98).mean())
         assert false_alarm < 0.07, (name, false_alarm)

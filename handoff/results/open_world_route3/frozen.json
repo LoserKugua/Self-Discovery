@@ -1,0 +1,42 @@
+{
+ "arms": [
+  "cards",
+  "entity"
+ ],
+ "gates": {
+  "aiops2022": {
+   "score": "env",
+   "quantile": 0.98,
+   "router_rule": 0.5
+  },
+  "aiops2021": {
+   "score": "iforest",
+   "quantile": 0.99,
+   "router_rule": 0.5
+  },
+  "aiops2025": {
+   "score": "maha",
+   "quantile": 0.98,
+   "router_rule": "argmax"
+  },
+  "nezha": {
+   "score": "mix_unsup",
+   "quantile": 0.94,
+   "router_rule": "argmax"
+  }
+ },
+ "variant": "autonn",
+ "cut": 0.8,
+ "loose_cut": 0.7,
+ "cuts": {
+  "stack0": 0.85,
+  "stack0nn": 0.8,
+  "blank": 0.9,
+  "auto": 0.85,
+  "autonn": 0.8,
+  "human": 0.9
+ },
+ "entity": "sft hint",
+ "entity_top3": "sft hint+z",
+ "chosen_on": "grouped D_tr+D_val rows (gates, fusion) and D_val faults of unseen types (entity)"
+}

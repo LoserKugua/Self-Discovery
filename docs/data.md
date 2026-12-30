@@ -301,3 +301,7 @@ python scripts/checks/check_prepared.py --dataset aiops2021
 ```
 
 它会打印从第几步开始、缺什么、补齐命令是什么。
+
+## 正常窗口的日期分布
+
+aiops2021 的正常窗口全部来自 2021-03-04，aiops2022 全部来自 2022-05-01，aiops2025 来自 2025-06-06 与 06-07，nezha 来自 4 天；故障分布在 4–17 天。用单天正常样本训练的检测器会把“换了日期”当作异常。`results/lib/r3/data/<数据集>/` 是 aiops2021 与 aiops2025 的多天版本，生成方式见 [run.md](run.md) §1.1.4。

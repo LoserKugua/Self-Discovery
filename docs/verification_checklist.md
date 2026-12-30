@@ -325,4 +325,6 @@
 - [ ] **开放世界评测** — 报告检测收益时同时给出“门控未拦即判异常”的对照（`scripts/analysis/open_world_bootstrap.py` 的 `escalate_all`），区分门控与大模型的贡献
 - [ ] **新颖度门控** — `python -m library.novelty_gate --selftest` 通过；分数只在 `D_tr` 上拟合，放行条件 `p_norm < 0.5` 或 `mix_env_knn > 0.95`；融合阈值 `0.85`，第二工作点 `0.75`（`handoff/results/open_world_route2/frozen.json`）
 - [ ] **注入分组** — `D_val` 与 `D_tr` 共用故障注入，选方案用 `open_world_route2.py gcv` 的分组折外结果；同一注入为同类型、同实体、间隔 ≤ `1200 s`；bootstrap 按注入重采样
+- [ ] **正常样本日期** — aiops2021 与 aiops2025 报告检测结果时并列给出其他日期正常窗口的误报（`open_world_route3.py fresh`）；`FRESH_DAYS` 不参与训练和选择
+- [ ] **Route 3 融合** — 未见类阈值 `0.80`，第二工作点 `0.70`；样例相似度截断到 ±3；与样例同属一次注入的窗口不计分（`handoff/results/open_world_route3/frozen.json`）
 - [ ] **注入日志** — aiops2025 的 `JVM` 窗口含 Byteman / Chaos Mesh 日志；报告该类结果时用 `LIB_DROP_INJECTION_LOGS=1` 重测或并列给出。开关打开后 `eg_lite.strip_injection_logs` 只改动 `JVM` 窗口：训练集 100 条、测试集 9 条

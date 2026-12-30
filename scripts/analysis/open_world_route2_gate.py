@@ -65,6 +65,30 @@ def measure(flags, kinds, pseudo, ratio):
             "fpr": flags[normal].mean(), "saved": (tn + fn) / (tp + fn + fp + tn)}
 
 
+def choose_per_dataset(args, table, settings, keys) -> int:
+    out = {"rule": "per dataset: max AD F1, pseudo-unseen recall >= router + "
+                   f"{args.min_gain}, saved >= 0.80", "gates": {}, "chosen": {}, "router_alone": {}}
+    for dataset in r2.TYPES:
+        score = {s: {k: float(np.nanmean([m[k] for m in table[s][dataset]])) for k in keys}
+                 for s in settings}
+        base = score[("router", None, "argmax")]
+        ok = [s for s in settings if s[1] is not None and score[s]["saved"] >= 0.80
+              and score[s]["unseen"] >= base["unseen"] + args.min_gain]
+        best = max(ok, key=lambda s: (round(score[s]["ad_f1"], 4), score[s]["unseen"]))
+        out["gates"][dataset] = {"score": best[0], "quantile": best[1], "router_rule": best[2]}
+        out["chosen"][dataset], out["router_alone"][dataset] = score[best], base
+        for name, row in ((("router",), base), (best, score[best])):
+            print(f"{dataset} {str(name):32s} "
+                  + " ".join(f"{k}={100 * row[k]:.1f}" for k in keys))
+    for name in ("router_alone", "chosen"):
+        print(f"mean {name:12s} " + " ".join(
+            f"{k}={100 * np.mean([r[k] for r in out[name].values()]):.1f}" for k in keys))
+    path = r2.ROOT / f"gate_selection_{args.source}_per_dataset.json"
+    path.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    print(f"wrote {path}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -72,12 +96,20 @@ def main() -> int:
                         help="gcv: D_tr and D_val windows of injections absent from the fit")
     parser.add_argument("--max-loss", type=float, default=0.015)
     parser.add_argument("--top", type=int, default=12)
+    parser.add_argument("--per-dataset", action="store_true",
+                        help="choose one gate per dataset by AD F1, given --min-gain")
+    parser.add_argument("--min-gain", type=float, default=0.08,
+                        help="unseen recall over the router alone, with --per-dataset")
     args = parser.parse_args()
     os.chdir(REPO_ROOT)
-    from library.novelty_gate import MIXES, SCORES
+    from library.novelty_gate import MIXES, ROBUST, SCORES
+
+    first = next(iter(r2.pseudo_tags(next(iter(r2.FOLDS.values()))).values()))
+    stored = load_scores(args.source, first)[0]["s"]
+    names = [n for n in (*SCORES, *MIXES, *ROBUST) if n in stored]
 
     settings = [("router", None, rule) for rule in ROUTER_RULES]
-    settings += list(itertools.product((*SCORES, *MIXES), QUANTILES, ROUTER_RULES))
+    settings += list(itertools.product(names, QUANTILES, ROUTER_RULES))
     table = defaultdict(lambda: defaultdict(list))      # setting -> dataset -> metrics
     seen_tags = set()
     for fold in r2.FOLDS.values():
@@ -90,7 +122,7 @@ def main() -> int:
             kinds = np.array([r["type"] for r in rows])
             ratio = test_normal_ratio(fold.dataset)
             flags = {rule: router_flags(rows, rule) for rule in ROUTER_RULES}
-            scores = {n: np.array([r["s"][n] for r in rows]) for n in (*SCORES, *MIXES)}
+            scores = {n: np.array([r["s"][n] for r in rows]) for n in names}
             for name, q, rule in settings:
                 hit = flags[rule] if q is None else flags[rule] | (scores[name] > q)
                 table[(name, q, rule)][fold.dataset].append(measure(hit, kinds, pseudo, ratio))
@@ -128,9 +160,11 @@ def main() -> int:
     for setting in ok[: args.top]:
         show(setting)
     print("\nbest admissible per score:")
-    for name in (*SCORES, *MIXES):
+    for name in names:
         best = next((s for s in ok if s[0] == name), None)
         print(f"{name}: none") if best is None else show(best)
+    if args.per_dataset:
+        return choose_per_dataset(args, table, settings, keys)
     chosen = ok[0]
     out = r2.ROOT / ("gate_selection.json" if args.source == "val"
                      else f"gate_selection_{args.source}.json")
