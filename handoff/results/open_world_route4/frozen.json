@@ -1,0 +1,56 @@
+{
+ "arms": [
+  "xfer"
+ ],
+ "gates": {
+  "aiops2022": {
+   "score": "env",
+   "quantile": 0.98,
+   "router_rule": 0.5
+  },
+  "aiops2021": {
+   "score": "iforest",
+   "quantile": 0.98,
+   "router_rule": "argmax"
+  },
+  "aiops2025": {
+   "score": "mix_env_knn_blocks",
+   "quantile": 0.95,
+   "router_rule": "argmax"
+  },
+  "nezha": {
+   "score": "mix_unsup",
+   "quantile": 0.94,
+   "router_rule": "argmax"
+  }
+ },
+ "variant": {
+  "scratch": "e8",
+  "cont": "",
+  "rft": "e4",
+  "grpo": "lr20",
+  "both": "lr5"
+ },
+ "mode": {
+  "source": "cot",
+  "scratch": "direct",
+  "cont": "cot",
+  "rft": "cot",
+  "grpo": "cot",
+  "both": "cot"
+ },
+ "detector": [
+  "mix_all",
+  0.96,
+  true
+ ],
+ "chosen_on": "held-out injections of aiops2022 (k=3 and 5, three ticket draws); gates: grouped D_tr+D_val rows",
+ "frozen_at": "2026-12-31T01:46:08",
+ "sha256": {
+  "library/xfer_rl_reward.py": "982224e479ec7a83069f64c5894baf76dded7d6572bb1f814900bfb87f665ddc",
+  "library/xfer_rl_data.py": "787c90a5c2b6688d3a29a9c406fc96f7b8e3e7486cc48775e3955b5e14df886e",
+  "scripts/pipeline/open_world_route4_rl.py": "7caadf5c284e1940f7b39e1d79b94cdb998965f8139654643172b25f08c32472",
+  "scripts/lora/Qwen3.5-9B-swift-xfer-grpo.sh": "985b4e8be199e7794c42902e8405071b367bbe285bdba30ef4a2613343baba91",
+  "scripts/lora/Qwen3.5-9B-swift-xfer-sft.sh": "0ffe1c78441ba4e96539db0975abbca6f25e3e52450117f3d30b1c3c6515832c"
+ }
+}

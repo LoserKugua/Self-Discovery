@@ -2356,3 +2356,96 @@ JSON schema：`illegal_types = {"count": int, "rate": float, "on_anomaly_count":
 ### 5. 已知限制
 
 - 14 个干净单元的 Entity@1 为 `71.9`，Route 2 为 `75.5`，差异不显著。
+
+---
+
+## IMP-040：用多天正常样本拟合指标尺度
+
+- **编号**：IMP-040
+- **状态**：validated
+- **作用域**：`scripts/pipeline/open_world_route4_rl.py data`、`results/lib/r4/data/`。
+
+### 1. 问题与证据
+
+- Route 3 的多天路由器仍用单天正常样本拟合的 `metric_norm_stats.json`，aiops2021 对其他日期已见故障只检出 `64.7%`。
+
+### 2. 机制
+
+- `prep_data`：aiops2021 与 aiops2025 把 Route 3 的多天正常窗口并入训练记录，重算 `metric_norm_stats.json`，并重建训练集与测试集的 `eg*.jsonl`。样本、划分和路由器超参不变。
+
+### 3. 兼容与回退
+
+- 结果写在 `results/lib/r4/`，`LIB_OW_ROOT=r3` 使用原来的尺度。aiops2022 与 nezha 直接复制 Route 3 的数据。
+
+### 4. 验证证据
+
+- aiops2021，`D_test` 5 折：路由器的换日期已见召回 `64.7 → 73.3`，差 `+8.7 [+5.2, +12.2]`；门控的新日期 AD F1 `74.5 → 80.7`，误报 `1.6 → 1.3`。
+- aiops2025：路由器已见召回 `+1.6 [+0.2, +3.1]`，门控没有显著变化。
+- 复现：`python scripts/analysis/open_world_route4_detector.py`。
+
+### 5. 已知限制
+
+- aiops2021 单独使用路由器时未见召回下降 `6.4 [0.9, 11.9]`，与门控合用时上升 `9.7`。
+
+---
+
+## IMP-041：按注入抽工单的跨系统适应与可验证奖励
+
+- **编号**：IMP-041
+- **状态**：继续微调为 validated；GRPO 为实验保留
+- **作用域**：`library/xfer_rl_data.py`、`library/xfer_rl_reward.py`、`scripts/pipeline/open_world_route4_rl.py`、`scripts/lora/Qwen3.5-9B-swift-xfer-{sft,grpo}.sh`、`scripts/analysis/open_world_route4_{eval,system}.py`。
+
+### 1. 问题与证据
+
+- 新系统上线时只有少量带结论的工单，没有推理过程。
+- 同域 GRPO 只有 `13.7%` 的样本存在组内奖励差异，单步 `73.8 s`。
+
+### 2. 机制
+
+- `draw_tickets`：每类抽 `k` 次独立注入，同一种子下小 `k` 是大 `k` 的子集，与测试集共用的注入排除在外。
+- 奖励为四项之和：组件命中 `1.0`，上游调用方 `-0.2`，列表外名称 `-0.5`；类型命中 `0.5`；组件命中且引用属实 `0.2`；格式完整 `0.1`，否则 `-0.3`。
+- GRPO：每步 4 条提示词、每条 8 个回答，回答上限 384 token，KL 系数 `0.02`，学习率 `2e-4`，LoRA rank 8。
+- 同一套工单上可选 `scratch`、`cont`、`rft`、`grpo`、`dpo`、`both`、`mix` 七种方法，参数由运行名决定。
+
+### 3. 兼容与回退
+
+- 全部为新增入口，原有 RLVR 奖励与流水线不变。
+
+### 4. 验证证据
+
+- 四组迁移平均，k=5：继续微调对源域模型 Entity@1 `+5.7 [+1.2, +10.3]`，类型与组件同时正确 `+14.4 [+9.4, +19.4]`。
+- GRPO 对继续微调：Entity@1 `-0.8 [-3.5, +2.0]`，类型与组件同时正确 `-6.9 [-9.9, -3.9]`。
+- 单元测试：`python -m library.xfer_rl_reward --selftest`、`python -m library.xfer_rl_data --selftest`；泄漏检查：`open_world_route4_rl.py audit`。
+
+### 5. 已知限制
+
+- 工单集中在少数组件时，继续微调会偏向这些组件。nezha 上继续微调低于源域模型，差异不显著。
+- 标注充足时从基座微调与继续微调持平。
+
+---
+
+## IMP-042：两端组件标签的兼容判等
+
+- **编号**：IMP-042
+- **状态**：validated
+- **作用域**：`library/open_world_attrib.py::entity_match`、`library/xfer_rl_reward.py::is_true_entity`。
+
+### 1. 问题与证据
+
+- aiops2025 的部分网络故障标签写了边的两端，例如 `checkoutservice, shippingservice`，训练集有 81 条。模型只输出一个组件，按完整标签判等必然算错。
+
+### 2. 机制
+
+- `entity_match(..., either_end=True)`：命中任意一端即为正确。Route 4 的奖励与评测用同样的规则。
+
+### 3. 兼容与回退
+
+- 默认 `either_end=False`，Route 2 与 Route 3 的口径不变。Route 4 评测同时输出完整标签口径 `strict1`。
+
+### 4. 验证证据
+
+- `python -m library.open_world_attrib --selftest`。22→aiops2025、k=5 的继续微调，Entity@1 为 `74.2`，完整标签口径为 `69.2`。
+
+### 5. 已知限制
+
+- 命中一端不能区分故障发生在边的哪一侧。

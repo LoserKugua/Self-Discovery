@@ -1,0 +1,18 @@
+25-22-grpo-k5-s0
+25-22-grpo-k5-s0-lr5
+25-22-grpo-k5-s0-lr10
+25-22-scratch-k5-s0 25-22-scratch-k5-s0-e8 25-22-cont-k5-s0
+25-22-cont-k5-s0-e8 25-22-rft-k5-s0
+25-22-rft-k5-s0-e4 25-22-dpo-k5-s0
+25-22-grpo-k5-s1
+25-22-grpo-k5-s1-lr5
+25-22-grpo-k5-s1-lr10
+25-22-scratch-k5-s1 25-22-scratch-k5-s1-e8 25-22-cont-k5-s1
+25-22-cont-k5-s1-e8 25-22-rft-k5-s1
+25-22-rft-k5-s1-e4 25-22-dpo-k5-s1
+25-22-grpo-k5-s2
+25-22-grpo-k5-s2-lr5
+25-22-grpo-k5-s2-lr10
+25-22-scratch-k5-s2 25-22-scratch-k5-s2-e8 25-22-cont-k5-s2
+25-22-cont-k5-s2-e8 25-22-rft-k5-s2
+25-22-rft-k5-s2-e4 25-22-dpo-k5-s2

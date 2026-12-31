@@ -1,0 +1,454 @@
+{
+ "aiops2021": {
+  "folds": 5,
+  "r3 router": {
+   "ad_f1": 65.5,
+   "seen": 66.4,
+   "seen_other": 64.7,
+   "unseen": 47.1,
+   "fpr": 4.8,
+   "fresh_fpr": 1.4,
+   "fresh_ad_f1": 73.1
+  },
+  "r3 gate": {
+   "ad_f1": 64.7,
+   "seen": 67.8,
+   "seen_other": 65.7,
+   "unseen": 54.2,
+   "fpr": 6.0,
+   "fresh_fpr": 1.6,
+   "fresh_ad_f1": 74.5
+  },
+  "r4 router": {
+   "ad_f1": 68.8,
+   "seen": 74.0,
+   "seen_other": 73.3,
+   "unseen": 40.7,
+   "fpr": 4.7,
+   "fresh_fpr": 1.2,
+   "fresh_ad_f1": 77.0
+  },
+  "r4 gate": {
+   "ad_f1": 67.6,
+   "seen": 75.2,
+   "seen_other": 73.3,
+   "unseen": 63.9,
+   "fpr": 7.1,
+   "fresh_fpr": 1.3,
+   "fresh_ad_f1": 80.7
+  },
+  "router: r4 - r3": {
+   "ad_f1": [
+    3.2,
+    0.1,
+    6.6
+   ],
+   "seen": [
+    7.5,
+    4.3,
+    10.9
+   ],
+   "seen_other": [
+    8.7,
+    5.2,
+    12.2
+   ],
+   "unseen": [
+    -6.4,
+    -11.9,
+    -0.9
+   ],
+   "fpr": [
+    -0.0,
+    -1.6,
+    1.2
+   ],
+   "fresh_fpr": [
+    -0.2,
+    -0.4,
+    0.1
+   ],
+   "fresh_ad_f1": [
+    3.8,
+    1.7,
+    6.1
+   ]
+  },
+  "gate: r4 - r3": {
+   "ad_f1": [
+    2.9,
+    0.3,
+    6.0
+   ],
+   "seen": [
+    7.3,
+    4.7,
+    10.2
+   ],
+   "seen_other": [
+    7.7,
+    4.6,
+    10.9
+   ],
+   "unseen": [
+    9.7,
+    5.7,
+    14.3
+   ],
+   "fpr": [
+    1.1,
+    -0.3,
+    2.5
+   ],
+   "fresh_fpr": [
+    -0.3,
+    -0.6,
+    -0.0
+   ],
+   "fresh_ad_f1": [
+    6.2,
+    4.5,
+    8.2
+   ]
+  }
+ },
+ "aiops2022": {
+  "folds": 4,
+  "r3 router": {
+   "ad_f1": 74.0,
+   "seen": 81.2,
+   "seen_other": 82.1,
+   "unseen": 69.8,
+   "fpr": 4.5,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "r3 gate": {
+   "ad_f1": 68.2,
+   "seen": 84.1,
+   "seen_other": 83.6,
+   "unseen": 81.0,
+   "fpr": 8.2,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "r4 router": {
+   "ad_f1": 74.0,
+   "seen": 81.2,
+   "seen_other": 82.1,
+   "unseen": 69.8,
+   "fpr": 4.5,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "r4 gate": {
+   "ad_f1": 68.2,
+   "seen": 84.1,
+   "seen_other": 83.6,
+   "unseen": 81.0,
+   "fpr": 8.2,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "router: r4 - r3": {
+   "ad_f1": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen_other": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "unseen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fpr": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fresh_fpr": [
+    null,
+    null,
+    null
+   ],
+   "fresh_ad_f1": [
+    null,
+    null,
+    null
+   ]
+  },
+  "gate: r4 - r3": {
+   "ad_f1": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen_other": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "unseen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fpr": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fresh_fpr": [
+    null,
+    null,
+    null
+   ],
+   "fresh_ad_f1": [
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ "aiops2025": {
+  "folds": 5,
+  "r3 router": {
+   "ad_f1": 78.7,
+   "seen": 77.4,
+   "seen_other": 79.6,
+   "unseen": 36.2,
+   "fpr": 0.7,
+   "fresh_fpr": 1.4,
+   "fresh_ad_f1": 76.5
+  },
+  "r3 gate": {
+   "ad_f1": 84.1,
+   "seen": 78.4,
+   "seen_other": 80.5,
+   "unseen": 62.5,
+   "fpr": 0.7,
+   "fresh_fpr": 2.1,
+   "fresh_ad_f1": 79.8
+  },
+  "r4 router": {
+   "ad_f1": 80.0,
+   "seen": 79.0,
+   "seen_other": 81.2,
+   "unseen": 43.3,
+   "fpr": 0.7,
+   "fresh_fpr": 1.6,
+   "fresh_ad_f1": 77.4
+  },
+  "r4 gate": {
+   "ad_f1": 82.9,
+   "seen": 79.0,
+   "seen_other": 81.2,
+   "unseen": 62.0,
+   "fpr": 0.8,
+   "fresh_fpr": 2.0,
+   "fresh_ad_f1": 79.2
+  },
+  "router: r4 - r3": {
+   "ad_f1": [
+    1.3,
+    -0.1,
+    2.6
+   ],
+   "seen": [
+    1.6,
+    0.2,
+    3.1
+   ],
+   "seen_other": [
+    1.6,
+    0.1,
+    3.3
+   ],
+   "unseen": [
+    7.2,
+    0.5,
+    13.5
+   ],
+   "fpr": [
+    0.0,
+    -0.2,
+    0.3
+   ],
+   "fresh_fpr": [
+    0.2,
+    -0.0,
+    0.4
+   ],
+   "fresh_ad_f1": [
+    0.9,
+    -0.3,
+    2.1
+   ]
+  },
+  "gate: r4 - r3": {
+   "ad_f1": [
+    -1.2,
+    -3.2,
+    0.3
+   ],
+   "seen": [
+    0.6,
+    -0.7,
+    2.1
+   ],
+   "seen_other": [
+    0.7,
+    -0.8,
+    2.3
+   ],
+   "unseen": [
+    -0.6,
+    -9.8,
+    8.3
+   ],
+   "fpr": [
+    0.1,
+    -0.2,
+    0.6
+   ],
+   "fresh_fpr": [
+    -0.1,
+    -0.3,
+    0.1
+   ],
+   "fresh_ad_f1": [
+    -0.5,
+    -2.1,
+    0.9
+   ]
+  }
+ },
+ "nezha": {
+  "folds": 3,
+  "r3 router": {
+   "ad_f1": 73.0,
+   "seen": 88.4,
+   "seen_other": null,
+   "unseen": 8.3,
+   "fpr": 1.2,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "r3 gate": {
+   "ad_f1": 73.3,
+   "seen": 90.2,
+   "seen_other": null,
+   "unseen": 72.6,
+   "fpr": 7.6,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "r4 router": {
+   "ad_f1": 73.0,
+   "seen": 88.4,
+   "seen_other": null,
+   "unseen": 8.3,
+   "fpr": 1.2,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "r4 gate": {
+   "ad_f1": 73.3,
+   "seen": 90.2,
+   "seen_other": null,
+   "unseen": 72.6,
+   "fpr": 7.6,
+   "fresh_fpr": null,
+   "fresh_ad_f1": null
+  },
+  "router: r4 - r3": {
+   "ad_f1": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen_other": [
+    null,
+    null,
+    null
+   ],
+   "unseen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fpr": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fresh_fpr": [
+    null,
+    null,
+    null
+   ],
+   "fresh_ad_f1": [
+    null,
+    null,
+    null
+   ]
+  },
+  "gate: r4 - r3": {
+   "ad_f1": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "seen_other": [
+    null,
+    null,
+    null
+   ],
+   "unseen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fpr": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "fresh_fpr": [
+    null,
+    null,
+    null
+   ],
+   "fresh_ad_f1": [
+    null,
+    null,
+    null
+   ]
+  }
+ }
+}

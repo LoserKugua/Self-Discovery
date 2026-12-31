@@ -134,6 +134,18 @@ python -m library.eval_variants --stage summarize --split val
 - `preds/`：逐样本预测，以及测试集和新日期的路由概率与新颖度，只有样本号、标签和数值。
 - `slurm/`：作业脚本，运行前替换 `<user>` 与 `<account>`。
 
+## 开放世界 Route 4
+
+`results/open_world_route4/` 是跨系统小样本适应的结果包，报告见 [../docs/analysis/open_world_route4_xfer_rl.md](../docs/analysis/open_world_route4_xfer_rl.md)：
+
+- `frozen.json`：测试前写定的门控、各方法变体和作答方式。
+- `eval_dev.json`、`eval_test.json`：各方法的点估计、置信区间、各套工单分数、配对差、按组件和按应用的拆分；`k0` 表示全部注入。
+- `system_dev.json`、`system_test.json`：端到端结果。`detector.json`：单天与多天指标尺度的检测对比。`reward_spread.json`：组内奖励差异。
+- `gate_selection_gcv_per_dataset.json`：门控的选择依据。
+- `grpo_training.json`：每次 GRPO 的步数、单步秒数、截断率和奖励。
+- `preds/`：逐样本的类型与前三个组件，以及各套工单检测器的分数，只有样本号、标签和数值。`tickets.json` 是每次适应所用工单的窗口编号。
+- `slurm/`：作业脚本与运行清单，运行前替换 `<user>` 与 `<account>`。LoRA 权重和模型原始回答不入库。
+
 ## 交接时注意
 
 - 数据、权重、checkpoint、`results/`、`logs/` 在 `.gitignore` 里；只有本目录与 `docs/analysis/` 的精选结果进 git。

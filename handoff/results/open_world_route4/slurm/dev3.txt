@@ -1,0 +1,21 @@
+25-22-grpo-k3-s0-lr20
+25-22-grpo-k3-s0-lr10b0
+25-22-grpo-k3-s0-lr10nc
+25-22-grpo-k3-s0-ent
+25-22-both-k3-s0-lr5
+25-22-both-k3-s0-lr10
+25-22-mix-k3-s0 25-22-mix-k5-s0
+25-22-grpo-k3-s1-lr20
+25-22-grpo-k3-s1-lr10b0
+25-22-grpo-k3-s1-lr10nc
+25-22-grpo-k3-s1-ent
+25-22-both-k3-s1-lr5
+25-22-both-k3-s1-lr10
+25-22-mix-k3-s1 25-22-mix-k5-s1
+25-22-grpo-k3-s2-lr20
+25-22-grpo-k3-s2-lr10b0
+25-22-grpo-k3-s2-lr10nc
+25-22-grpo-k3-s2-ent
+25-22-both-k3-s2-lr5
+25-22-both-k3-s2-lr10
+25-22-mix-k3-s2 25-22-mix-k5-s2

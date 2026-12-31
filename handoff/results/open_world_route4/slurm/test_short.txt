@@ -1,0 +1,44 @@
+25-21-grpo-k1-s0-lr20
+25-21-scratch-k1-s0-e8 25-21-cont-k1-s0 25-21-rft-k1-s0-e4
+25-21-grpo-k3-s0-lr20
+25-21-scratch-k3-s0-e8 25-21-cont-k3-s0 25-21-rft-k3-s0-e4
+25-21-grpo-k3-s1-lr20
+25-21-scratch-k3-s1-e8 25-21-cont-k3-s1 25-21-rft-k3-s1-e4
+25-21-grpo-k3-s2-lr20
+25-21-scratch-k3-s2-e8 25-21-cont-k3-s2 25-21-rft-k3-s2-e4
+25-21-scratch-k5-s0-e8 25-21-cont-k5-s0 25-21-rft-k5-s0-e4
+25-21-scratch-k5-s1-e8 25-21-cont-k5-s1 25-21-rft-k5-s1-e4
+25-21-scratch-k5-s2-e8 25-21-cont-k5-s2 25-21-rft-k5-s2-e4
+25-nz-grpo-k1-s0-lr20
+25-nz-scratch-k1-s0-e8 25-nz-cont-k1-s0 25-nz-rft-k1-s0-e4
+25-nz-grpo-k3-s0-lr20
+25-nz-scratch-k3-s0-e8 25-nz-cont-k3-s0 25-nz-rft-k3-s0-e4
+25-nz-grpo-k3-s1-lr20
+25-nz-scratch-k3-s1-e8 25-nz-cont-k3-s1 25-nz-rft-k3-s1-e4
+25-nz-grpo-k3-s2-lr20
+25-nz-scratch-k3-s2-e8 25-nz-cont-k3-s2 25-nz-rft-k3-s2-e4
+25-nz-scratch-k5-s0-e8 25-nz-cont-k5-s0 25-nz-rft-k5-s0-e4
+25-nz-scratch-k5-s1-e8 25-nz-cont-k5-s1 25-nz-rft-k5-s1-e4
+25-nz-scratch-k5-s2-e8 25-nz-cont-k5-s2 25-nz-rft-k5-s2-e4
+22-21-grpo-k1-s0-lr20
+22-21-scratch-k1-s0-e8 22-21-cont-k1-s0 22-21-rft-k1-s0-e4
+22-21-grpo-k3-s0-lr20
+22-21-scratch-k3-s0-e8 22-21-cont-k3-s0 22-21-rft-k3-s0-e4
+22-21-grpo-k3-s1-lr20
+22-21-scratch-k3-s1-e8 22-21-cont-k3-s1 22-21-rft-k3-s1-e4
+22-21-grpo-k3-s2-lr20
+22-21-scratch-k3-s2-e8 22-21-cont-k3-s2 22-21-rft-k3-s2-e4
+22-21-scratch-k5-s0-e8 22-21-cont-k5-s0 22-21-rft-k5-s0-e4
+22-21-scratch-k5-s1-e8 22-21-cont-k5-s1 22-21-rft-k5-s1-e4
+22-21-scratch-k5-s2-e8 22-21-cont-k5-s2 22-21-rft-k5-s2-e4
+22-25-grpo-k1-s0-lr20
+22-25-scratch-k1-s0-e8 22-25-cont-k1-s0 22-25-rft-k1-s0-e4
+22-25-grpo-k3-s0-lr20
+22-25-scratch-k3-s0-e8 22-25-cont-k3-s0 22-25-rft-k3-s0-e4
+22-25-grpo-k3-s1-lr20
+22-25-scratch-k3-s1-e8 22-25-cont-k3-s1 22-25-rft-k3-s1-e4
+22-25-grpo-k3-s2-lr20
+22-25-scratch-k3-s2-e8 22-25-cont-k3-s2 22-25-rft-k3-s2-e4
+22-25-scratch-k5-s0-e8 22-25-cont-k5-s0 22-25-rft-k5-s0-e4
+22-25-scratch-k5-s1-e8 22-25-cont-k5-s1 22-25-rft-k5-s1-e4
+22-25-scratch-k5-s2-e8 22-25-cont-k5-s2 22-25-rft-k5-s2-e4

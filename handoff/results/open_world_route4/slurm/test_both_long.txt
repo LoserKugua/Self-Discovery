@@ -1,0 +1,8 @@
+25-21-both-k10-s0-lr5
+25-21-both-k0-s0-lr5
+25-nz-both-k10-s0-lr5
+25-nz-both-k0-s0-lr5
+22-21-both-k10-s0-lr5
+22-21-both-k0-s0-lr5
+22-25-both-k10-s0-lr5
+22-25-both-k0-s0-lr5

@@ -373,6 +373,41 @@ python $A/open_world_route3_system.py final  # 冻结后：测试集对比
 | `open_world_route2_gate.py --per-dataset` | 关 | 每个数据集各选一个门控，以 AD F1 为目标 |
 | `open_world_route2_gate.py --min-gain` | `0.08` | 与 `--per-dataset` 合用，未见召回至少比路由器高多少 |
 
+#### 1.1.5 Route 4：跨系统小样本适应与 GRPO
+
+依赖 §1.1.4 的 `results/lib/r3/data/`。输出在 `results/lib/r4/`，已有结果会跳过。`RUN` 的格式是 `<源>-<目标>-<方法>-k<次数>-s<种子>[-<变体>]`，例如 `25-21-grpo-k5-s0-lr20`；源与目标取 `25`、`22`、`21`、`nz`，`k0` 表示全部注入。
+
+```bash
+P=scripts/pipeline/open_world_route4_rl.py; A=scripts/analysis
+RUN=25-21-grpo-k5-s0-lr20
+python $P data aiops2021            # CPU：多天指标尺度，四个数据集各一次
+python $P prompts aiops2021 pool    # CPU：工单提示词；dev 用于 aiops2022，test 需要 frozen.json
+python $P source aiops2025          # CPU：源域训练文本，再用 xfer-sft.sh 训练
+python $P stats                     # CPU：组内奖励差异
+python $P adapt $RUN                # CPU：一次适应的训练文本
+eval "$(python $P settings $RUN)"   # 起点模型、步数、学习率等变量
+MODEL_PATH=$START GRPO_DATA=results/lib/r4/adapt/$RUN/train.jsonl MAX_STEPS=$STEPS \
+  BETA=$BETA_KL LEARNING_RATE=$LR XFER_CALLER_PENALTY=$CALLER \
+  bash scripts/lora/Qwen3.5-9B-swift-xfer-grpo.sh r4_$RUN    # GPU，swift 环境
+python $P detect aiops2021 5 0 test # CPU：同一套工单的检测器
+python $P audit                     # CPU：泄漏检查
+python $A/open_world_route4_eval.py test      # 样本效率与配对差
+python $A/open_world_route4_system.py test    # 端到端
+python $A/open_world_route4_detector.py       # 指标尺度对比
+```
+
+注意：vLLM 与训练共用一张卡时推理引擎偶尔停住，日志长时间没有新步时需要重启该次训练。`handoff/results/open_world_route4/slurm/run.slurm` 会自动处理，并串起训练、合并和测试集作答。
+
+| 参数 | 默认值 | 作用 |
+|---|---|---|
+| `MAX_STEPS` | `60` | GRPO 步数；`settings` 按 k 给出 30、60、100、150、300 |
+| `GROUP_SIZE` | `8` | 每条提示词的回答数 |
+| `BETA` | `0.02` | KL 系数 |
+| `LEARNING_RATE` | `1e-5` | GRPO 学习率；测试用变体 `lr20`，即 `2e-4` |
+| `MAX_COMPLETION` | `384` | 回答 token 上限 |
+| `XFER_CALLER_PENALTY` | `0.2` | 选中上游调用方的扣分 |
+| `XFER_TYPE_REWARD` | `0.5` | 类型正确的得分 |
+
 ### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

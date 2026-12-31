@@ -327,4 +327,8 @@
 - [ ] **注入分组** — `D_val` 与 `D_tr` 共用故障注入，选方案用 `open_world_route2.py gcv` 的分组折外结果；同一注入为同类型、同实体、间隔 ≤ `1200 s`；bootstrap 按注入重采样
 - [ ] **正常样本日期** — aiops2021 与 aiops2025 报告检测结果时并列给出其他日期正常窗口的误报（`open_world_route3.py fresh`）；`FRESH_DAYS` 不参与训练和选择
 - [ ] **Route 3 融合** — 未见类阈值 `0.80`，第二工作点 `0.70`；样例相似度截断到 ±3；与样例同属一次注入的窗口不计分（`handoff/results/open_world_route3/frozen.json`）
+- [ ] **跨系统工单** — `python -m library.xfer_rl_data --selftest` 通过；工单按注入抽取，与测试集共用的注入不进训练；`open_world_route4_rl.py audit` 输出 `none`
+- [ ] **跨系统奖励** — `python -m library.xfer_rl_reward --selftest` 通过；组件 `1.0 / -0.2 / -0.5`，类型 `0.5`，引用 `0.2`，格式 `0.1 / -0.3`，分析上限 120 词
+- [ ] **Route 4 冻结参数** — 从基座微调 8 轮直接作答，继续微调 4 轮，离线筛选再微调 4 轮，GRPO 学习率 `2e-4`、KL `0.02`，继续微调后接 GRPO 学习率 `5e-5`（`handoff/results/open_world_route4/frozen.json`）
+- [ ] **两端组件标签** — `entity_match` 默认要求完整标签；报告 aiops2025 的 Entity@1 时写明是否用命中一端的口径
 - [ ] **注入日志** — aiops2025 的 `JVM` 窗口含 Byteman / Chaos Mesh 日志；报告该类结果时用 `LIB_DROP_INJECTION_LOGS=1` 重测或并列给出。开关打开后 `eg_lite.strip_injection_logs` 只改动 `JVM` 窗口：训练集 100 条、测试集 9 条

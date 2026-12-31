@@ -1,0 +1,68 @@
+{
+ "aiops2021 by src22": {
+  "windows": 539,
+  "groups with reward spread": 79.2,
+  "entity all": 34.9,
+  "entity mixed": 54.7,
+  "entity none": 10.4,
+  "entity right": 68.4,
+  "bad format": 0.8,
+  "cut off": 0.4,
+  "windows with a good chain": 70.9
+ },
+ "aiops2021 by src25": {
+  "windows": 539,
+  "groups with reward spread": 77.6,
+  "entity all": 40.3,
+  "entity mixed": 42.1,
+  "entity none": 17.6,
+  "entity right": 69.2,
+  "bad format": 1.0,
+  "cut off": 0.3,
+  "windows with a good chain": 71.8
+ },
+ "aiops2022 by base": {
+  "windows": 800,
+  "groups with reward spread": 89.0,
+  "entity all": 13.0,
+  "entity mixed": 69.1,
+  "entity none": 17.9,
+  "entity right": 53.6,
+  "bad format": 7.0,
+  "cut off": 1.9,
+  "windows with a good chain": 62.5
+ },
+ "aiops2022 by src25": {
+  "windows": 214,
+  "groups with reward spread": 81.3,
+  "entity all": 25.7,
+  "entity mixed": 63.6,
+  "entity none": 10.7,
+  "entity right": 62.9,
+  "bad format": 1.8,
+  "cut off": 0.6,
+  "windows with a good chain": 76.2
+ },
+ "aiops2025 by base": {
+  "windows": 875,
+  "groups with reward spread": 85.8,
+  "entity all": 20.3,
+  "entity mixed": 58.6,
+  "entity none": 21.0,
+  "entity right": 57.0,
+  "bad format": 7.6,
+  "cut off": 2.2,
+  "windows with a good chain": 55.1
+ },
+ "nezha by src25": {
+  "windows": 274,
+  "groups with reward spread": 89.1,
+  "entity all": 32.5,
+  "entity mixed": 51.5,
+  "entity none": 16.1,
+  "entity right": 62.4,
+  "bad format": 1.4,
+  "cut off": 0.6,
+  "windows with a good chain": 71.9
+ }
+}

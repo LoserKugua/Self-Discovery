@@ -423,8 +423,14 @@ def gold_entity(label: Mapping[str, Any]) -> Tuple[Optional[str], str]:
     return None, ""
 
 
-def entity_match(predicted: Optional[str], gold: Optional[str]) -> bool:
-    """Same node, or same service: pods of one service are replicas of the same component."""
+def entity_match(predicted: Optional[str], gold: Optional[str], either_end: bool = False) -> bool:
+    """Same node, or same service: pods of one service are replicas of the same component.
+
+    Network faults of aiops2025 name both ends of an edge, "a, b". With ``either_end`` one end
+    is enough; the default asks for the whole label, as in Route 2 and Route 3.
+    """
+    if either_end and gold:
+        return any(entity_match(predicted, end.strip()) for end in gold.split(","))
     return bool(predicted and gold) and service_of(predicted) == service_of(gold)
 
 
@@ -448,6 +454,9 @@ def selftest() -> int:
     assert entity_match("cartservice-1", "cartservice") and not entity_match("node-5", "node-6")
     assert entity_match("MG01", "MG01") and not entity_match("MG01", "MG02")
     assert not entity_match(None, "MG02")
+    edge = "checkoutservice, shippingservice"
+    assert not entity_match("shippingservice-0", edge) and entity_match("shippingservice-0", edge, True)
+    assert not entity_match("cartservice", edge, True) and not entity_match("", edge, True)
     scores = type_logprobs({"C": -0.1, "MEM": -2.0},
                          {"CPU": "CPU", "MEMORY": "MEMORY", "DISK": "DISK"})
     assert scores == {"CPU": -0.1, "MEMORY": -2.0, "DISK": -20.0}
