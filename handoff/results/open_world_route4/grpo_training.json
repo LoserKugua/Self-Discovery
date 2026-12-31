@@ -431,6 +431,14 @@
   "reward_last5": 1.222,
   "groups_without_spread": 0.435
  },
+ "25-nz-both-k0-s0-lr5": {
+  "steps": 300,
+  "seconds_per_step": 27.4,
+  "cut_off": 0.81,
+  "reward_first5": 1.686,
+  "reward_last5": 1.693,
+  "groups_without_spread": 0.616
+ },
  "25-nz-both-k1-s0-lr5": {
   "steps": 30,
   "seconds_per_step": 24.1,

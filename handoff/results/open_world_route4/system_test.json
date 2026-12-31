@@ -2026,6 +2026,26 @@
     "entity": 52.1,
     "joint": 52.1,
     "seeds": 1
+   },
+   "25-both": {
+    "ad_f1": 88.8,
+    "fpr": 0.7,
+    "detected": 83.0,
+    "saved": 87.5,
+    "type": 81.6,
+    "entity": 51.4,
+    "joint": 51.4,
+    "seeds": 1
+   },
+   "router + 25-both": {
+    "ad_f1": 88.8,
+    "fpr": 0.7,
+    "detected": 83.0,
+    "saved": 87.5,
+    "type": 81.6,
+    "entity": 51.4,
+    "joint": 50.7,
+    "seeds": 1
    }
   }
  },
