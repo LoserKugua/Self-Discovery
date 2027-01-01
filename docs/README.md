@@ -17,7 +17,7 @@ Self-Discovery 用 LLM 从 metrics / logs / traces 中完成微服务异常检�
 | [setup.md](setup.md) | 机器、磁盘、环境、模型、数据准备 | 新机器 / 重装环境 |
 | [run.md](run.md) | 七阶段 pipeline、库版 pipeline、参数、训练、评测 | 每次做实验 |
 | [library.md](library.md) | 库版 P0 lite：profile、划分、指标、消融、产物、验证边界 | 跑库版 / 改库方法 |
-| [verification_checklist.md](verification_checklist.md) | 整套方法的技术细节核验清单：229 条，按组件给代码位置、期望值与验证命令 | 改代码 / 复现 / 评审前逐条核验 |
+| [verification_checklist.md](verification_checklist.md) | 整套方法的技术细节核验清单：231 条，按组件给代码位置、期望值与验证命令 | 改代码 / 复现 / 评审前逐条核验 |
 | [data.md](data.md) | 数据目录、文件格式、模式矩阵、预处理 | 找文件 / 加数据集 |
 | [operations.md](operations.md) | 排错、资产保留、缩容、恢复 | 出问题 / 收尾 |
 | [hf_data_upload.md](hf_data_upload.md) | 把非公开数据打包传到私有 Hugging Face 库的执行步骤和备用传输方式 | 向合作者交付数据 |
@@ -33,6 +33,7 @@ Self-Discovery 用 LLM 从 metrics / logs / traces 中完成微服务异常检�
 | [analysis/open_world_route2_exploration.md](analysis/open_world_route2_exploration.md) | 开放世界 Route 2：14 个干净折上的新门控、未见类归因、自动策略卡、根因实体，以及验证集共用注入与换天误报的实测 | 查开放世界最终系统与各方向的留弃判决、选方案或用 `D_val` 前 |
 | [analysis/open_world_route3.md](analysis/open_world_route3.md) | 开放世界 Route 3：多天正常样本、样例相似度融合、只定位组件的微调，以及原测试集日期捷径的实测 | 训练或评测检测模块前、选未见类归因与根因组件方案时 |
 | [analysis/open_world_route4_xfer_rl.md](analysis/open_world_route4_xfer_rl.md) | 开放世界 Route 4：跨系统小样本适应的五方对比与样本效率曲线、GRPO 的得失、多天指标尺度、端到端结果 | 把诊断模型搬到新系统、决定标注多少工单、考虑用 GRPO 前 |
+| [analysis/open_world_route5_cont_repair.md](analysis/open_world_route5_cont_repair.md) | 开放世界 Route 5：改名训练与多路融合对继续微调的改进、两个更强基线的配对比较、没有入选的训练配方 | 把诊断模型搬到新系统、决定类型由谁判断、改融合权重前 |
 | [analysis/grpo_framework_survey.md](analysis/grpo_framework_survey.md) | P3.0 RLVR 框架调研与 2 卡 dry-run 基准：`ms-swift 4.5.0 GRPO` 选型、非守卫采样池与 ORM 奖励规格 | 查 P3 RLVR 框架与工程规格 |
 | [analysis/lib_p3_rlvr_grpo.md](analysis/lib_p3_rlvr_grpo.md) | P3 RLVR 两轮 2 卡 GRPO 实测（`lam1` / `lam2_v2`）、6 个 checkpoint `D_val` 判决、诊断 `D_test` 与回滚归因 | 查 P3 RLVR 完整实验结论与收官口径 |
 | [analysis/dataset_audit_and_b8_fix.md](analysis/dataset_audit_and_b8_fix.md) | B8 特征选择性漂移修复（`--drop-unanchored-trace-dur`）、B9 `Tomcat_*` 物理归因、`aiops2025` 7 分类诊断与四数据集去日期审计 | 查跨数据集审计结论、B8 优化与 `LIB_STRIP_DATES=1` 用法 |

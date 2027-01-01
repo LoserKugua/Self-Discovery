@@ -1,0 +1,782 @@
+{
+ "aiops2021 k=1": {
+  "no LLM": {
+   "ad_f1": 59.2,
+   "fpr": 5.3,
+   "detected": 55.5,
+   "saved": 87.6,
+   "type": 39.9,
+   "entity": 55.5,
+   "joint": 39.9,
+   "draws": 1
+  },
+  "25-cont|greedy": {
+   "ad_f1": 59.2,
+   "fpr": 5.3,
+   "detected": 55.5,
+   "saved": 87.6,
+   "type": 39.9,
+   "entity": 55.5,
+   "joint": 39.9,
+   "draws": 1
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 59.2,
+   "fpr": 5.3,
+   "detected": 55.5,
+   "saved": 87.6,
+   "type": 44.1,
+   "entity": 55.5,
+   "joint": 44.1,
+   "draws": 1
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 59.2,
+   "fpr": 5.3,
+   "detected": 55.5,
+   "saved": 87.6,
+   "type": 42.7,
+   "entity": 55.5,
+   "joint": 42.7,
+   "draws": 1
+  },
+  "22-cont|greedy": {
+   "ad_f1": 59.2,
+   "fpr": 5.3,
+   "detected": 55.5,
+   "saved": 87.6,
+   "type": 37.9,
+   "entity": 55.5,
+   "joint": 37.9,
+   "draws": 1
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 59.2,
+   "fpr": 5.3,
+   "detected": 55.5,
+   "saved": 87.6,
+   "type": 43.4,
+   "entity": 55.5,
+   "joint": 43.4,
+   "draws": 1
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 59.2,
+   "fpr": 5.3,
+   "detected": 55.5,
+   "saved": 87.6,
+   "type": 43.4,
+   "entity": 55.5,
+   "joint": 43.4,
+   "draws": 1
+  }
+ },
+ "aiops2021 k=3": {
+  "no LLM": {
+   "ad_f1": 63.6,
+   "fpr": 3.2,
+   "detected": 55.7,
+   "saved": 89.4,
+   "type": 40.5,
+   "entity": 55.3,
+   "joint": 40.1,
+   "draws": 3
+  },
+  "25-cont|greedy": {
+   "ad_f1": 63.6,
+   "fpr": 3.2,
+   "detected": 55.7,
+   "saved": 89.4,
+   "type": 41.4,
+   "entity": 54.8,
+   "joint": 41.2,
+   "draws": 3
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 63.6,
+   "fpr": 3.2,
+   "detected": 55.7,
+   "saved": 89.4,
+   "type": 44.3,
+   "entity": 55.3,
+   "joint": 43.9,
+   "draws": 3
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 63.6,
+   "fpr": 3.2,
+   "detected": 55.7,
+   "saved": 89.4,
+   "type": 44.8,
+   "entity": 55.3,
+   "joint": 44.3,
+   "draws": 3
+  },
+  "22-cont|greedy": {
+   "ad_f1": 63.6,
+   "fpr": 3.2,
+   "detected": 55.7,
+   "saved": 89.4,
+   "type": 40.5,
+   "entity": 54.8,
+   "joint": 40.0,
+   "draws": 3
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 63.6,
+   "fpr": 3.2,
+   "detected": 55.7,
+   "saved": 89.4,
+   "type": 44.1,
+   "entity": 55.3,
+   "joint": 43.6,
+   "draws": 3
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 63.6,
+   "fpr": 3.2,
+   "detected": 55.7,
+   "saved": 89.4,
+   "type": 43.9,
+   "entity": 55.3,
+   "joint": 43.4,
+   "draws": 3
+  }
+ },
+ "aiops2021 k=5": {
+  "no LLM": {
+   "ad_f1": 65.1,
+   "fpr": 4.0,
+   "detected": 60.1,
+   "saved": 88.0,
+   "type": 46.9,
+   "entity": 59.0,
+   "joint": 45.8,
+   "draws": 3
+  },
+  "25-cont|greedy": {
+   "ad_f1": 65.1,
+   "fpr": 4.0,
+   "detected": 60.1,
+   "saved": 88.0,
+   "type": 45.6,
+   "entity": 59.2,
+   "joint": 44.9,
+   "draws": 3
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 65.1,
+   "fpr": 4.0,
+   "detected": 60.1,
+   "saved": 88.0,
+   "type": 50.4,
+   "entity": 59.2,
+   "joint": 49.5,
+   "draws": 3
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 65.1,
+   "fpr": 4.0,
+   "detected": 60.1,
+   "saved": 88.0,
+   "type": 50.2,
+   "entity": 59.0,
+   "joint": 49.2,
+   "draws": 3
+  },
+  "22-cont|greedy": {
+   "ad_f1": 65.1,
+   "fpr": 4.0,
+   "detected": 60.1,
+   "saved": 88.0,
+   "type": 47.0,
+   "entity": 59.0,
+   "joint": 46.3,
+   "draws": 3
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 65.1,
+   "fpr": 4.0,
+   "detected": 60.1,
+   "saved": 88.0,
+   "type": 49.2,
+   "entity": 59.2,
+   "joint": 48.3,
+   "draws": 3
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 65.1,
+   "fpr": 4.0,
+   "detected": 60.1,
+   "saved": 88.0,
+   "type": 49.0,
+   "entity": 59.2,
+   "joint": 48.1,
+   "draws": 3
+  }
+ },
+ "aiops2021 k=10": {
+  "no LLM": {
+   "ad_f1": 72.8,
+   "fpr": 3.5,
+   "detected": 69.5,
+   "saved": 87.1,
+   "type": 59.5,
+   "entity": 67.4,
+   "joint": 57.4,
+   "draws": 1
+  },
+  "25-cont|greedy": {
+   "ad_f1": 72.8,
+   "fpr": 3.5,
+   "detected": 69.5,
+   "saved": 87.1,
+   "type": 52.6,
+   "entity": 66.7,
+   "joint": 50.5,
+   "draws": 1
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 72.8,
+   "fpr": 3.5,
+   "detected": 69.5,
+   "saved": 87.1,
+   "type": 58.1,
+   "entity": 67.4,
+   "joint": 56.0,
+   "draws": 1
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 72.8,
+   "fpr": 3.5,
+   "detected": 69.5,
+   "saved": 87.1,
+   "type": 57.4,
+   "entity": 68.8,
+   "joint": 56.7,
+   "draws": 1
+  },
+  "22-cont|greedy": {
+   "ad_f1": 72.8,
+   "fpr": 3.5,
+   "detected": 69.5,
+   "saved": 87.1,
+   "type": 54.6,
+   "entity": 68.1,
+   "joint": 53.3,
+   "draws": 1
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 72.8,
+   "fpr": 3.5,
+   "detected": 69.5,
+   "saved": 87.1,
+   "type": 59.5,
+   "entity": 68.1,
+   "joint": 58.1,
+   "draws": 1
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 72.8,
+   "fpr": 3.5,
+   "detected": 69.5,
+   "saved": 87.1,
+   "type": 57.4,
+   "entity": 68.1,
+   "joint": 56.0,
+   "draws": 1
+  }
+ },
+ "aiops2021 k=0": {
+  "no LLM": {
+   "ad_f1": 71.0,
+   "fpr": 4.3,
+   "detected": 69.5,
+   "saved": 86.4,
+   "type": 56.6,
+   "entity": 68.8,
+   "joint": 55.9,
+   "draws": 1
+  },
+  "25-cont|greedy": {
+   "ad_f1": 71.0,
+   "fpr": 4.3,
+   "detected": 69.5,
+   "saved": 86.4,
+   "type": 53.9,
+   "entity": 68.8,
+   "joint": 53.9,
+   "draws": 1
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 71.0,
+   "fpr": 4.3,
+   "detected": 69.5,
+   "saved": 86.4,
+   "type": 57.3,
+   "entity": 69.5,
+   "joint": 57.3,
+   "draws": 1
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 71.0,
+   "fpr": 4.3,
+   "detected": 69.5,
+   "saved": 86.4,
+   "type": 58.0,
+   "entity": 68.8,
+   "joint": 57.3,
+   "draws": 1
+  },
+  "22-cont|greedy": {
+   "ad_f1": 71.0,
+   "fpr": 4.3,
+   "detected": 69.5,
+   "saved": 86.4,
+   "type": 55.3,
+   "entity": 68.1,
+   "joint": 54.6,
+   "draws": 1
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 71.0,
+   "fpr": 4.3,
+   "detected": 69.5,
+   "saved": 86.4,
+   "type": 57.3,
+   "entity": 69.5,
+   "joint": 57.3,
+   "draws": 1
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 71.0,
+   "fpr": 4.3,
+   "detected": 69.5,
+   "saved": 86.4,
+   "type": 57.3,
+   "entity": 69.5,
+   "joint": 57.3,
+   "draws": 1
+  }
+ },
+ "nezha k=1": {
+  "no LLM": {
+   "ad_f1": 72.6,
+   "fpr": 1.8,
+   "detected": 62.8,
+   "saved": 89.5,
+   "type": 46.5,
+   "entity": 53.1,
+   "joint": 36.8,
+   "draws": 1
+  },
+  "25-cont|greedy": {
+   "ad_f1": 72.6,
+   "fpr": 1.8,
+   "detected": 62.8,
+   "saved": 89.5,
+   "type": 51.0,
+   "entity": 42.7,
+   "joint": 37.1,
+   "draws": 1
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 72.6,
+   "fpr": 1.8,
+   "detected": 62.8,
+   "saved": 89.5,
+   "type": 48.0,
+   "entity": 47.6,
+   "joint": 32.7,
+   "draws": 1
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 72.6,
+   "fpr": 1.8,
+   "detected": 62.8,
+   "saved": 89.5,
+   "type": 48.7,
+   "entity": 56.6,
+   "joint": 42.5,
+   "draws": 1
+  }
+ },
+ "nezha k=3": {
+  "no LLM": {
+   "ad_f1": 76.9,
+   "fpr": 1.2,
+   "detected": 66.8,
+   "saved": 89.4,
+   "type": 65.9,
+   "entity": 53.7,
+   "joint": 52.8,
+   "draws": 3
+  },
+  "25-cont|greedy": {
+   "ad_f1": 76.9,
+   "fpr": 1.2,
+   "detected": 66.8,
+   "saved": 89.4,
+   "type": 58.2,
+   "entity": 36.6,
+   "joint": 32.7,
+   "draws": 3
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 76.9,
+   "fpr": 1.2,
+   "detected": 66.8,
+   "saved": 89.4,
+   "type": 65.2,
+   "entity": 51.1,
+   "joint": 49.5,
+   "draws": 3
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 76.9,
+   "fpr": 1.2,
+   "detected": 66.8,
+   "saved": 89.4,
+   "type": 64.9,
+   "entity": 60.9,
+   "joint": 59.1,
+   "draws": 3
+  }
+ },
+ "nezha k=5": {
+  "no LLM": {
+   "ad_f1": 81.5,
+   "fpr": 1.6,
+   "detected": 75.1,
+   "saved": 87.9,
+   "type": 74.7,
+   "entity": 54.8,
+   "joint": 54.4,
+   "draws": 3
+  },
+  "25-cont|greedy": {
+   "ad_f1": 81.5,
+   "fpr": 1.6,
+   "detected": 75.1,
+   "saved": 87.9,
+   "type": 67.0,
+   "entity": 44.8,
+   "joint": 42.7,
+   "draws": 3
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 81.5,
+   "fpr": 1.6,
+   "detected": 75.1,
+   "saved": 87.9,
+   "type": 74.2,
+   "entity": 59.5,
+   "joint": 58.6,
+   "draws": 3
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 81.5,
+   "fpr": 1.6,
+   "detected": 75.1,
+   "saved": 87.9,
+   "type": 74.2,
+   "entity": 60.6,
+   "joint": 59.7,
+   "draws": 3
+  }
+ },
+ "nezha k=10": {
+  "no LLM": {
+   "ad_f1": 84.8,
+   "fpr": 1.1,
+   "detected": 78.1,
+   "saved": 87.9,
+   "type": 76.7,
+   "entity": 54.9,
+   "joint": 53.5,
+   "draws": 1
+  },
+  "25-cont|greedy": {
+   "ad_f1": 84.8,
+   "fpr": 1.1,
+   "detected": 78.1,
+   "saved": 87.9,
+   "type": 62.6,
+   "entity": 47.3,
+   "joint": 44.5,
+   "draws": 1
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 84.8,
+   "fpr": 1.1,
+   "detected": 78.1,
+   "saved": 87.9,
+   "type": 77.4,
+   "entity": 52.1,
+   "joint": 52.1,
+   "draws": 1
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 84.8,
+   "fpr": 1.1,
+   "detected": 78.1,
+   "saved": 87.9,
+   "type": 77.4,
+   "entity": 65.5,
+   "joint": 64.8,
+   "draws": 1
+  }
+ },
+ "nezha k=0": {
+  "no LLM": {
+   "ad_f1": 88.8,
+   "fpr": 0.7,
+   "detected": 83.0,
+   "saved": 87.5,
+   "type": 83.0,
+   "entity": 55.6,
+   "joint": 55.6,
+   "draws": 1
+  },
+  "25-cont|greedy": {
+   "ad_f1": 88.8,
+   "fpr": 0.7,
+   "detected": 83.0,
+   "saved": 87.5,
+   "type": 78.1,
+   "entity": 54.2,
+   "joint": 53.5,
+   "draws": 1
+  },
+  "25-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 88.8,
+   "fpr": 0.7,
+   "detected": 83.0,
+   "saved": 87.5,
+   "type": 83.0,
+   "entity": 61.2,
+   "joint": 61.2,
+   "draws": 1
+  },
+  "25-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 88.8,
+   "fpr": 0.7,
+   "detected": 83.0,
+   "saved": 87.5,
+   "type": 83.0,
+   "entity": 63.3,
+   "joint": 63.3,
+   "draws": 1
+  }
+ },
+ "aiops2025 k=1": {
+  "no LLM": {
+   "ad_f1": 76.1,
+   "fpr": 2.3,
+   "detected": 70.6,
+   "saved": 88.9,
+   "type": 38.9,
+   "entity": 46.8,
+   "joint": 27.8,
+   "draws": 1
+  },
+  "22-cont|greedy": {
+   "ad_f1": 76.1,
+   "fpr": 2.3,
+   "detected": 70.6,
+   "saved": 88.9,
+   "type": 35.7,
+   "entity": 47.6,
+   "joint": 31.0,
+   "draws": 1
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 76.1,
+   "fpr": 2.3,
+   "detected": 70.6,
+   "saved": 88.9,
+   "type": 42.9,
+   "entity": 46.0,
+   "joint": 32.5,
+   "draws": 1
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 76.1,
+   "fpr": 2.3,
+   "detected": 70.6,
+   "saved": 88.9,
+   "type": 45.2,
+   "entity": 44.4,
+   "joint": 34.1,
+   "draws": 1
+  }
+ },
+ "aiops2025 k=3": {
+  "no LLM": {
+   "ad_f1": 77.1,
+   "fpr": 2.0,
+   "detected": 70.7,
+   "saved": 89.2,
+   "type": 54.2,
+   "entity": 49.0,
+   "joint": 41.0,
+   "draws": 3
+  },
+  "22-cont|greedy": {
+   "ad_f1": 77.1,
+   "fpr": 2.0,
+   "detected": 70.7,
+   "saved": 89.2,
+   "type": 38.1,
+   "entity": 50.5,
+   "joint": 32.3,
+   "draws": 3
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 77.1,
+   "fpr": 2.0,
+   "detected": 70.7,
+   "saved": 89.2,
+   "type": 46.3,
+   "entity": 52.9,
+   "joint": 38.4,
+   "draws": 3
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 77.1,
+   "fpr": 2.0,
+   "detected": 70.7,
+   "saved": 89.2,
+   "type": 49.5,
+   "entity": 55.8,
+   "joint": 42.6,
+   "draws": 3
+  }
+ },
+ "aiops2025 k=5": {
+  "no LLM": {
+   "ad_f1": 79.3,
+   "fpr": 1.8,
+   "detected": 73.3,
+   "saved": 89.0,
+   "type": 59.8,
+   "entity": 50.3,
+   "joint": 43.9,
+   "draws": 3
+  },
+  "22-cont|greedy": {
+   "ad_f1": 79.3,
+   "fpr": 1.8,
+   "detected": 73.3,
+   "saved": 89.0,
+   "type": 44.2,
+   "entity": 59.3,
+   "joint": 39.4,
+   "draws": 3
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 79.3,
+   "fpr": 1.8,
+   "detected": 73.3,
+   "saved": 89.0,
+   "type": 52.7,
+   "entity": 61.7,
+   "joint": 47.6,
+   "draws": 3
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 79.3,
+   "fpr": 1.8,
+   "detected": 73.3,
+   "saved": 89.0,
+   "type": 52.1,
+   "entity": 62.2,
+   "joint": 46.6,
+   "draws": 3
+  }
+ },
+ "aiops2025 k=10": {
+  "no LLM": {
+   "ad_f1": 79.8,
+   "fpr": 2.1,
+   "detected": 75.4,
+   "saved": 88.5,
+   "type": 65.9,
+   "entity": 52.4,
+   "joint": 50.8,
+   "draws": 1
+  },
+  "22-cont|greedy": {
+   "ad_f1": 79.8,
+   "fpr": 2.1,
+   "detected": 75.4,
+   "saved": 88.5,
+   "type": 44.4,
+   "entity": 63.5,
+   "joint": 38.9,
+   "draws": 1
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 79.8,
+   "fpr": 2.1,
+   "detected": 75.4,
+   "saved": 88.5,
+   "type": 58.7,
+   "entity": 65.1,
+   "joint": 54.0,
+   "draws": 1
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 79.8,
+   "fpr": 2.1,
+   "detected": 75.4,
+   "saved": 88.5,
+   "type": 59.5,
+   "entity": 66.7,
+   "joint": 57.1,
+   "draws": 1
+  }
+ },
+ "aiops2025 k=0": {
+  "no LLM": {
+   "ad_f1": 84.4,
+   "fpr": 1.9,
+   "detected": 81.7,
+   "saved": 87.9,
+   "type": 69.8,
+   "entity": 57.9,
+   "joint": 53.2,
+   "draws": 1
+  },
+  "22-cont|greedy": {
+   "ad_f1": 84.4,
+   "fpr": 1.9,
+   "detected": 81.7,
+   "saved": 87.9,
+   "type": 55.6,
+   "entity": 69.0,
+   "joint": 51.6,
+   "draws": 1
+  },
+  "22-cont|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 84.4,
+   "fpr": 1.9,
+   "detected": 81.7,
+   "saved": 87.9,
+   "type": 68.3,
+   "entity": 71.4,
+   "joint": 62.7,
+   "draws": 1
+  },
+  "22-ren|all+r0.6+e0.6+t0.6": {
+   "ad_f1": 84.4,
+   "fpr": 1.9,
+   "detected": 81.7,
+   "saved": 87.9,
+   "type": 69.8,
+   "entity": 72.2,
+   "joint": 65.9,
+   "draws": 1
+  }
+ }
+}

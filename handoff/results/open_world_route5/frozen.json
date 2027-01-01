@@ -1,0 +1,48 @@
+{
+ "recipe": "ren",
+ "decoder": "all+r0.6+e0.6+t0.6",
+ "primary": {
+  "metric": "joint",
+  "tickets": 5,
+  "pairs": [
+   "25-21",
+   "22-21",
+   "25-nz",
+   "22-25"
+  ],
+  "compare_with": "cont|greedy"
+ },
+ "secondary": [
+  "entity1 and type at k=5",
+  "the same at k=1,3,10 and all tickets",
+  "cont with the same decoder",
+  "no LLM|none+t1",
+  "cont and ren without fusion"
+ ],
+ "rejected_on_held": {
+  "bal": -1.0,
+  "rep": "harmful",
+  "star": -2.3,
+  "nrm": -0.3,
+  "ren_nrm": "not clearly better than ren"
+ },
+ "held_joint": {
+  "cont|greedy": 65.3,
+  "cont|all+r0.6+e0.6+t0.6": 75.1,
+  "ren|all+r0.6+e0.6+t0.6": 76.4,
+  "no LLM|none+t1": 66.6
+ },
+ "notes": [
+  "fusion weight 0.6 was chosen on aiops2022 dev and kept",
+  "the type classifier was designed after reading the held errors",
+  "D_test was used by Route 4 before; its nezha memorisation finding motivated ren"
+ ],
+ "sha256": {
+  "library/component_ranker.py": "b30f30d96b9bd59cdaa143ed33c1104d828d9f606cbc6af5e7ddbdd378db17f0",
+  "library/diagnosis_fusion.py": "2fa08ef323e9985c06575f588da903ae69185ad4d7a95edb3297f0957ba2938e",
+  "library/entity_rename.py": "57f7e3c45ce7b52580141fe0b5015f3c6fa05d98d79601a9a7910c6bf131d7ea",
+  "library/type_head.py": "1734b736b247e2064752a7e477ec932e8984a5da6344f72457a59cce7011140c",
+  "scripts/pipeline/open_world_route5.py": "f121a4ff0789372b48d8b6e48d0c5cdb7837496a31c5513cae2a3aa941fb0f3a",
+  "scripts/analysis/open_world_route5_eval.py": "19a6cff8a264b642c688ee07e42d85472c85d9cbe3a7c13d5a53450650a3668b"
+ }
+}

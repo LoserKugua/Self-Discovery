@@ -408,6 +408,37 @@ python $A/open_world_route4_detector.py       # 指标尺度对比
 | `XFER_CALLER_PENALTY` | `0.2` | 选中上游调用方的扣分 |
 | `XFER_TYPE_REWARD` | `0.5` | 类型正确的得分 |
 
+#### 1.1.6 Route 5：改名训练与多路融合
+
+依赖 §1.1.5 的 `results/lib/r4/`，包括源域模型、`cont` 的适配器和检测器。输出在 `results/lib/r5/`，已有结果会跳过。`RUN` 的格式是 `<源>-<目标>-<配方>-k<次数>-s<种子>`，配方为 `cont` 或用 `_` 连接的 `bal`、`ren`、`star`、`rep`、`nrm`。`held` 是工单之外的留出注入，`test` 是 `D_test`，需要 `frozen.json`。
+
+```bash
+P=scripts/pipeline/open_world_route5.py; A=scripts/analysis
+RUN=25-21-ren-k5-s0
+python $P prompts aiops2021 held     # CPU：原提示词与 8 份改名副本
+python $P hints aiops2021            # CPU：只有配方 star 需要
+python $P detect aiops2021 5 0 held  # CPU：路由器得分；test 直接读 Route 4 的结果
+python $P features aiops2021 pool    # CPU：组件特征；D_test 用 test
+python $P rank aiops2021 held        # CPU：组件排序器
+python $P types aiops2021 held       # CPU：类型分类器
+python $P adapt $RUN                 # CPU：一次适应的训练文本
+eval "$(python $P settings $RUN)"    # 起点模型、轮数、学习率
+MODEL_PATH=$START DATA=results/lib/r5/adapt/$RUN/train.jsonl EPOCHS=$EPOCHS LEARNING_RATE=$LR \
+  bash scripts/lora/Qwen3.5-9B-swift-xfer-sft.sh r5_$RUN    # GPU，swift 环境
+python $P audit                      # CPU：泄漏检查
+python $A/open_world_route5_eval.py held --recipes cont,ren   # 归因
+python $A/open_world_route5_baselines.py held                 # 与两个更强的基线比较
+python $A/open_world_route5_system.py held                    # 端到端
+```
+
+| 常量 | 默认值 | 作用 |
+|---|---|---|
+| `HELD_WINDOWS` | `3` | 每次留出注入最多取的窗口数 |
+| `VIEWS` | `8` | 每个窗口的改名副本数 |
+| `RIDGE` | `30` | 组件排序器与类型分类器的岭系数 |
+| `SURE` | `0.85` | 训练排序器时工单类型的概率 |
+| 融合权重 | `0.6` | 写在解码器名里：`all+r0.6+e0.6+t0.6` |
+
 ### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

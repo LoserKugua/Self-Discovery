@@ -1,0 +1,8 @@
+25-22-star-k3-s0
+25-21-star-k3-s0
+25-nz-star-k3-s0
+22-25-star-k3-s0
+25-22-star-k3-s1
+25-21-star-k3-s1
+25-nz-star-k3-s1
+22-25-star-k3-s1

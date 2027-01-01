@@ -146,6 +146,17 @@ python -m library.eval_variants --stage summarize --split val
 - `preds/`：逐样本的类型与前三个组件，以及各套工单检测器的分数，只有样本号、标签和数值。`tickets.json` 是每次适应所用工单的窗口编号。
 - `slurm/`：作业脚本与运行清单，运行前替换 `<user>` 与 `<account>`。LoRA 权重和模型原始回答不入库。
 
+## 开放世界 Route 5
+
+`results/open_world_route5/` 是改进继续微调的结果包，报告见 [../docs/analysis/open_world_route5_cont_repair.md](../docs/analysis/open_world_route5_cont_repair.md)：
+
+- `frozen.json`：测试前写定的配方、解码器、主指标和代码哈希。
+- `eval_held.json`、`eval_test.json`：各配方与解码器的点估计、置信区间、配对差和按工单数的拆分。
+- `baselines_held.json`、`baselines_test.json`：与“路由器判类型 + 继续微调定位组件”和只用小模型的配对比较。
+- `system_held.json`、`system_test.json`：端到端结果。
+- `preds/`：五个系统逐样本的类型与前三个组件，只有样本号和标签。
+- `slurm/`：作业脚本与运行清单，运行前替换 `<user>` 与 `<account>`。LoRA 权重和模型原始回答不入库。
+
 ## 交接时注意
 
 - 数据、权重、checkpoint、`results/`、`logs/` 在 `.gitignore` 里；只有本目录与 `docs/analysis/` 的精选结果进 git。

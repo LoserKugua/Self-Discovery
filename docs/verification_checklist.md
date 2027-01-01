@@ -330,5 +330,7 @@
 - [ ] **跨系统工单** — `python -m library.xfer_rl_data --selftest` 通过；工单按注入抽取，与测试集共用的注入不进训练；`open_world_route4_rl.py audit` 输出 `none`
 - [ ] **跨系统奖励** — `python -m library.xfer_rl_reward --selftest` 通过；组件 `1.0 / -0.2 / -0.5`，类型 `0.5`，引用 `0.2`，格式 `0.1 / -0.3`，分析上限 120 词
 - [ ] **Route 4 冻结参数** — 从基座微调 8 轮直接作答，继续微调 4 轮，离线筛选再微调 4 轮，GRPO 学习率 `2e-4`、KL `0.02`，继续微调后接 GRPO 学习率 `5e-5`（`handoff/results/open_world_route4/frozen.json`）
+- [ ] **改名训练** — `python -m library.entity_rename --selftest` 通过；提示词与答案在一次替换里同时改名，数据库、缓存和网关保持原名；`open_world_route5.py audit` 输出 `none`
+- [ ] **多路融合** — `python -m library.diagnosis_fusion --selftest`、`library.component_ranker`、`library.type_head` 通过；票数平滑 `0.01`，小模型平滑 `0.02`，三路权重 `0.6`，岭系数 `30`；排序器与分类器的输入不含组件名，只在工单上拟合
 - [ ] **两端组件标签** — `entity_match` 默认要求完整标签；报告 aiops2025 的 Entity@1 时写明是否用命中一端的口径
 - [ ] **注入日志** — aiops2025 的 `JVM` 窗口含 Byteman / Chaos Mesh 日志；报告该类结果时用 `LIB_DROP_INJECTION_LOGS=1` 重测或并列给出。开关打开后 `eg_lite.strip_injection_logs` 只改动 `JVM` 窗口：训练集 100 条、测试集 9 条
