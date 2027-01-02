@@ -1,0 +1,536 @@
+{
+ "baseline": "Baseline 3: BARO (FSE 2024) + TraceRCA (IWQoS 2021)",
+ "selected_on": "aiops2022 held (window macro Entity@1, tie-break Entity@3, strict1)",
+ "baro": {
+  "config": {
+   "stat_mode": "median",
+   "use_cp": true,
+   "edge_mode": "callee",
+   "comp_agg": "max",
+   "iqr_floor_ratio": 0.001
+  },
+  "held_sanity": {
+   "aiops2022": {
+    "n_windows": 339,
+    "n_injections": 113,
+    "window": {
+     "macro": {
+      "entity1": 50.5,
+      "entity3": 89.8,
+      "strict1": 50.5
+     },
+     "micro": {
+      "entity1": 49.0,
+      "entity3": 87.3,
+      "strict1": 49.0
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 50.5,
+      "entity3": 86.1,
+      "strict1": 50.5
+     },
+     "micro": {
+      "entity1": 48.7,
+      "entity3": 84.1,
+      "strict1": 48.7
+     }
+    }
+   },
+   "aiops2021": {
+    "n_windows": 231,
+    "n_injections": 78,
+    "window": {
+     "macro": {
+      "entity1": 65.2,
+      "entity3": 99.1,
+      "strict1": 65.2
+     },
+     "micro": {
+      "entity1": 62.3,
+      "entity3": 97.8,
+      "strict1": 62.3
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 52.1,
+      "entity3": 86.8,
+      "strict1": 52.1
+     },
+     "micro": {
+      "entity1": 51.3,
+      "entity3": 83.3,
+      "strict1": 51.3
+     }
+    }
+   },
+   "aiops2025": {
+    "n_windows": 431,
+    "n_injections": 182,
+    "window": {
+     "macro": {
+      "entity1": 46.7,
+      "entity3": 71.8,
+      "strict1": 38.9
+     },
+     "micro": {
+      "entity1": 51.0,
+      "entity3": 74.7,
+      "strict1": 35.3
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 43.4,
+      "entity3": 63.6,
+      "strict1": 35.9
+     },
+     "micro": {
+      "entity1": 54.4,
+      "entity3": 73.1,
+      "strict1": 33.0
+     }
+    }
+   },
+   "nezha": {
+    "n_windows": 95,
+    "n_injections": 32,
+    "window": {
+     "macro": {
+      "entity1": 79.3,
+      "entity3": 83.3,
+      "strict1": 79.3
+     },
+     "micro": {
+      "entity1": 80.0,
+      "entity3": 84.2,
+      "strict1": 80.0
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 77.5,
+      "entity3": 83.3,
+      "strict1": 77.5
+     },
+     "micro": {
+      "entity1": 78.1,
+      "entity3": 84.4,
+      "strict1": 78.1
+     }
+    }
+   }
+  },
+  "top5_grid_aiops2022": [
+   {
+    "config": {
+     "stat_mode": "median",
+     "use_cp": true,
+     "edge_mode": "callee",
+     "comp_agg": "max",
+     "iqr_floor_ratio": 0.001
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 50.5,
+      "entity3": 89.8,
+      "strict1": 50.5
+     },
+     "micro": {
+      "entity1": 49.0,
+      "entity3": 87.3,
+      "strict1": 49.0
+     }
+    }
+   },
+   {
+    "config": {
+     "stat_mode": "median",
+     "use_cp": true,
+     "edge_mode": "callee",
+     "comp_agg": "top3_mean",
+     "iqr_floor_ratio": 0.001
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 50.0,
+      "entity3": 89.3,
+      "strict1": 50.0
+     },
+     "micro": {
+      "entity1": 48.4,
+      "entity3": 86.4,
+      "strict1": 48.4
+     }
+    }
+   },
+   {
+    "config": {
+     "stat_mode": "max",
+     "use_cp": true,
+     "edge_mode": "callee",
+     "comp_agg": "max",
+     "iqr_floor_ratio": 0.001
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 49.5,
+      "entity3": 91.7,
+      "strict1": 49.5
+     },
+     "micro": {
+      "entity1": 48.1,
+      "entity3": 90.0,
+      "strict1": 48.1
+     }
+    }
+   },
+   {
+    "config": {
+     "stat_mode": "max",
+     "use_cp": false,
+     "edge_mode": "callee",
+     "comp_agg": "max",
+     "iqr_floor_ratio": 0.001
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 49.5,
+      "entity3": 91.6,
+      "strict1": 49.5
+     },
+     "micro": {
+      "entity1": 48.1,
+      "entity3": 89.7,
+      "strict1": 48.1
+     }
+    }
+   },
+   {
+    "config": {
+     "stat_mode": "max",
+     "use_cp": true,
+     "edge_mode": "callee",
+     "comp_agg": "top3_mean",
+     "iqr_floor_ratio": 0.001
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 49.3,
+      "entity3": 91.9,
+      "strict1": 49.3
+     },
+     "micro": {
+      "entity1": 48.1,
+      "entity3": 90.3,
+      "strict1": 48.1
+     }
+    }
+   }
+  ]
+ },
+ "tracerca": {
+  "config": {
+   "lat_z_thr": 3.0,
+   "use_self_time": true,
+   "is_mode": "directed",
+   "norm_weight": 0.5
+  },
+  "held_sanity": {
+   "aiops2022": {
+    "n_windows": 339,
+    "n_injections": 113,
+    "trace_gold_cov_pct": 64.3,
+    "n_covered_windows": 218,
+    "window": {
+     "macro": {
+      "entity1": 23.4,
+      "entity3": 36.1,
+      "strict1": 23.4
+     },
+     "micro": {
+      "entity1": 31.3,
+      "entity3": 44.2,
+      "strict1": 31.3
+     }
+    },
+    "window_trace_covered": {
+     "macro": {
+      "entity1": 39.5,
+      "entity3": 63.6,
+      "strict1": 39.5
+     },
+     "micro": {
+      "entity1": 48.6,
+      "entity3": 68.8,
+      "strict1": 48.6
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 28.0,
+      "entity3": 36.6,
+      "strict1": 28.0
+     },
+     "micro": {
+      "entity1": 34.5,
+      "entity3": 43.4,
+      "strict1": 34.5
+     }
+    }
+   },
+   "aiops2021": {
+    "n_windows": 231,
+    "n_injections": 78,
+    "trace_gold_cov_pct": 100.0,
+    "n_covered_windows": 231,
+    "window": {
+     "macro": {
+      "entity1": 22.0,
+      "entity3": 54.2,
+      "strict1": 22.0
+     },
+     "micro": {
+      "entity1": 18.6,
+      "entity3": 50.6,
+      "strict1": 18.6
+     }
+    },
+    "window_trace_covered": {
+     "macro": {
+      "entity1": 22.0,
+      "entity3": 54.2,
+      "strict1": 22.0
+     },
+     "micro": {
+      "entity1": 18.6,
+      "entity3": 50.6,
+      "strict1": 18.6
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 42.0,
+      "entity3": 57.7,
+      "strict1": 42.0
+     },
+     "micro": {
+      "entity1": 33.3,
+      "entity3": 50.0,
+      "strict1": 33.3
+     }
+    }
+   },
+   "aiops2025": {
+    "n_windows": 431,
+    "n_injections": 182,
+    "trace_gold_cov_pct": 32.7,
+    "n_covered_windows": 141,
+    "window": {
+     "macro": {
+      "entity1": 14.4,
+      "entity3": 35.4,
+      "strict1": 7.4
+     },
+     "micro": {
+      "entity1": 23.7,
+      "entity3": 50.6,
+      "strict1": 9.5
+     }
+    },
+    "window_trace_covered": {
+     "macro": {
+      "entity1": 48.4,
+      "entity3": 73.1,
+      "strict1": 34.4
+     },
+     "micro": {
+      "entity1": 72.3,
+      "entity3": 87.2,
+      "strict1": 29.1
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 15.5,
+      "entity3": 35.9,
+      "strict1": 8.7
+     },
+     "micro": {
+      "entity1": 31.9,
+      "entity3": 55.5,
+      "strict1": 12.6
+     }
+    }
+   },
+   "nezha": {
+    "n_windows": 95,
+    "n_injections": 32,
+    "trace_gold_cov_pct": 100.0,
+    "n_covered_windows": 95,
+    "window": {
+     "macro": {
+      "entity1": 22.3,
+      "entity3": 52.7,
+      "strict1": 22.3
+     },
+     "micro": {
+      "entity1": 23.2,
+      "entity3": 53.7,
+      "strict1": 23.2
+     }
+    },
+    "window_trace_covered": {
+     "macro": {
+      "entity1": 22.3,
+      "entity3": 52.7,
+      "strict1": 22.3
+     },
+     "micro": {
+      "entity1": 23.2,
+      "entity3": 53.7,
+      "strict1": 23.2
+     }
+    },
+    "native_incident": {
+     "macro": {
+      "entity1": 42.7,
+      "entity3": 70.8,
+      "strict1": 42.7
+     },
+     "micro": {
+      "entity1": 43.8,
+      "entity3": 71.9,
+      "strict1": 43.8
+     }
+    }
+   }
+  },
+  "top5_grid_aiops2022": [
+   {
+    "config": {
+     "lat_z_thr": 3.0,
+     "use_self_time": true,
+     "is_mode": "directed",
+     "norm_weight": 0.5
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 23.4,
+      "entity3": 36.1,
+      "strict1": 23.4
+     },
+     "micro": {
+      "entity1": 31.3,
+      "entity3": 44.2,
+      "strict1": 31.3
+     }
+    }
+   },
+   {
+    "config": {
+     "lat_z_thr": 3.0,
+     "use_self_time": true,
+     "is_mode": "directed",
+     "norm_weight": 1.0
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 23.4,
+      "entity3": 36.1,
+      "strict1": 23.4
+     },
+     "micro": {
+      "entity1": 31.3,
+      "entity3": 44.2,
+      "strict1": 31.3
+     }
+    }
+   },
+   {
+    "config": {
+     "lat_z_thr": 3.0,
+     "use_self_time": true,
+     "is_mode": "directed",
+     "norm_weight": 2.0
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 23.4,
+      "entity3": 36.1,
+      "strict1": 23.4
+     },
+     "micro": {
+      "entity1": 31.3,
+      "entity3": 44.2,
+      "strict1": 31.3
+     }
+    }
+   },
+   {
+    "config": {
+     "lat_z_thr": 3.0,
+     "use_self_time": true,
+     "is_mode": "abs",
+     "norm_weight": 0.5
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 23.4,
+      "entity3": 36.1,
+      "strict1": 23.4
+     },
+     "micro": {
+      "entity1": 31.3,
+      "entity3": 44.2,
+      "strict1": 31.3
+     }
+    }
+   },
+   {
+    "config": {
+     "lat_z_thr": 3.0,
+     "use_self_time": true,
+     "is_mode": "abs",
+     "norm_weight": 1.0
+    },
+    "aiops2022_held": {
+     "macro": {
+      "entity1": 23.4,
+      "entity3": 36.1,
+      "strict1": 23.4
+     },
+     "micro": {
+      "entity1": 31.3,
+      "entity3": 44.2,
+      "strict1": 31.3
+     }
+    }
+   }
+  ]
+ },
+ "trace_coverage_held": {
+  "aiops2022": {
+   "n_windows": 339,
+   "has_spans_pct": 100.0,
+   "trace_gold_cov_pct": 64.3
+  },
+  "aiops2021": {
+   "n_windows": 231,
+   "has_spans_pct": 100.0,
+   "trace_gold_cov_pct": 100.0
+  },
+  "aiops2025": {
+   "n_windows": 431,
+   "has_spans_pct": 100.0,
+   "trace_gold_cov_pct": 32.7
+  },
+  "nezha": {
+   "n_windows": 95,
+   "has_spans_pct": 100.0,
+   "trace_gold_cov_pct": 100.0
+  }
+ }
+}

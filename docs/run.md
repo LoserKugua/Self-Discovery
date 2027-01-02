@@ -439,6 +439,46 @@ python $A/open_world_route5_system.py held                    # 端到端
 | `SURE` | `0.85` | 训练排序器时工单类型的概率 |
 | 融合权重 | `0.6` | 写在解码器名里：`all+r0.6+e0.6+t0.6` |
 
+#### 1.1.7 Route 6 Stage 0：采样开销、解耦融合与事件级基准（CPU）
+
+直接复用 `handoff/results/open_world_route4/` 与 `handoff/results/open_world_route5/` 归档预测运行，输出至 `handoff/results/open_world_route6/stage0_summary.json`；在持有原始 `results/lib/r5/` 的远端机器上加 `--raw-r5-root` 可补算 `N = 3, 5, 9` 精确子采样曲线。
+
+```bash
+python -m baselines.eval_utils --selftest
+python scripts/analysis/open_world_route6_stage0.py --selftest
+python scripts/analysis/open_world_route6_stage0.py \
+    --out handoff/results/open_world_route6/stage0_summary.json
+# 远端补齐 N={3,5,9}
+python scripts/analysis/open_world_route6_stage0.py \
+    --raw-r5-root results/lib/r5 \
+    --out handoff/results/open_world_route6/stage0_summary.json
+
+# Baseline 1：Nezha（ESEC/FSE 2023），独立实现在 baselines/nezha/
+python -m baselines.data_adapter --selftest
+python -m baselines.nezha --selftest
+python scripts/analysis/open_world_route6_nezha.py --all
+
+# Baseline 3：BARO（FSE 2024）与 TraceRCA（IWQoS 2021），独立实现在 baselines/baro/ 与 baselines/tracerca/
+python -m baselines.baro --selftest
+python -m baselines.tracerca --selftest
+python scripts/analysis/open_world_route6_baseline3.py --selftest
+python scripts/analysis/open_world_route6_baseline3.py --all
+
+# Baseline 4：免微调 Few-Shot RAG + SOP Agent（Qwen3.5-9B），独立实现在 baselines/rag_sop/
+python -m baselines.rag_sop --selftest
+python scripts/analysis/open_world_route6_rag_sop.py --selftest
+CUDA_VISIBLE_DEVICES=0 python scripts/analysis/open_world_route6_rag_sop.py --select-held
+python scripts/analysis/open_world_route6_rag_sop.py --prep-test
+CUDA_VISIBLE_DEVICES=0 python scripts/analysis/open_world_route6_rag_sop.py --infer-test --files cot,cot-draws --max-num-seqs 160
+CUDA_VISIBLE_DEVICES=1 python scripts/analysis/open_world_route6_rag_sop.py --infer-test --files views --max-num-seqs 160
+python scripts/analysis/open_world_route6_rag_sop.py --eval-test
+
+# Baseline 2：DiagFusion / Eadro 关系图注意力网络，独立实现在 baselines/diagfusion/
+python -m baselines.diagfusion --selftest
+python scripts/analysis/open_world_route6_diagfusion.py --selftest
+CUDA_VISIBLE_DEVICES=0 python scripts/analysis/open_world_route6_diagfusion.py --audit --select-held --eval-test --device cuda:0
+```
+
 ### 1.2 七个阶段
 
 | 阶段 | 内容 | 资源 | 何时自动跳过 |

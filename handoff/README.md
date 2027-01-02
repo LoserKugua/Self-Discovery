@@ -157,6 +157,16 @@ python -m library.eval_variants --stage summarize --split val
 - `preds/`：五个系统逐样本的类型与前三个组件，只有样本号和标签。
 - `slurm/`：作业脚本与运行清单，运行前替换 `<user>` 与 `<account>`。LoRA 权重和模型原始回答不入库。
 
+## 开放世界 Route 6
+
+`results/open_world_route6/` 存放外部基线与效率补全分析结果（基线代码独立在 `baselines/<name>/` 二级子目录，共享适配器与评测工具在 `baselines/` 根下）：
+
+- `stage0_summary.json`：本地 CPU 复算的采样预算与均摊调用数 `N_eff`、类型/组件解耦融合（`held`、`D_test` 纯归因与端到端、`aiops2025` 分类型拆解）以及事件级（`injection_id` 聚合）基准；报告见 [../docs/analysis/open_world_route6_stage0.md](../docs/analysis/open_world_route6_stage0.md)。
+- `nezha_frozen.json`、`nezha_summary.json`、`preds/nezha_test_*.jsonl.gz`：Baseline 1 `Nezha`（ESEC/FSE 2023）冻结超参、留出核查、窗口级/事件级/联合诊断/分故障类型与端到端结果；报告见 [../docs/analysis/open_world_route6_baseline1_nezha.md](../docs/analysis/open_world_route6_baseline1_nezha.md)。
+- `baseline3_frozen.json`、`baseline3_summary.json`、`preds/{baro,tracerca}_test_*.jsonl.gz`：Baseline 3 `BARO`（FSE 2024）与 `TraceRCA`（IWQoS 2021）冻结超参、留出核查、调用链覆盖率、窗口级/事件级/联合诊断/分故障类型与端到端结果；报告见 [../docs/analysis/open_world_route6_baseline3_baro_tracerca.md](../docs/analysis/open_world_route6_baseline3_baro_tracerca.md)。
+- `rag_sop_frozen.json`、`rag_sop_summary.json`、`preds/rag_sop_test_*.jsonl.gz`：Baseline 4 免微调 `Few-Shot RAG + SOP Agent`（`Qwen3.5-9B`）2×2 选型、格式/token 账本、窗口级/事件级/联合诊断/分故障类型与端到端结果；报告见 [../docs/analysis/open_world_route6_baseline4_rag_sop.md](../docs/analysis/open_world_route6_baseline4_rag_sop.md)。
+- `diagfusion_frozen.json`、`diagfusion_summary.json`、`preds/diagfusion_test_*.jsonl.gz`：Baseline 2 `DiagFusion / Eadro` 关系图注意力网络（`Target-Only` vs `Pretrain+FT` 与 `Eadro` 原生检测头）冻结超参、窗口级/事件级/联合诊断/分故障类型与端到端结果；分项报告见 [../docs/analysis/open_world_route6_baseline2_diagfusion.md](../docs/analysis/open_world_route6_baseline2_diagfusion.md)，总报告见 [../docs/analysis/open_world_route6_external_baselines.md](../docs/analysis/open_world_route6_external_baselines.md)。
+
 ## 交接时注意
 
 - 数据、权重、checkpoint、`results/`、`logs/` 在 `.gitignore` 里；只有本目录与 `docs/analysis/` 的精选结果进 git。

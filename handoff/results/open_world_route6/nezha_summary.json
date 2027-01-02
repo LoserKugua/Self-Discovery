@@ -1,0 +1,3593 @@
+{
+ "frozen_config": {
+  "z_thr": 5.0,
+  "span_z_thr": 2.0,
+  "rare_log_p": 0.05,
+  "metric_weight": 1.0,
+  "trace_weight": 1.0,
+  "log_weight": 1.0,
+  "pair_weight": 1.0,
+  "caller_discount": 0.2,
+  "edge_mode": "callee",
+  "host_link_weight": 0.5
+ },
+ "pure_by_target": {
+  "aiops2021": {
+   "n_windows": 143,
+   "n_injections": 35,
+   "window": {
+    "macro": {
+     "entity1": 76.4,
+     "entity3": 100.0,
+     "strict1": 76.4
+    },
+    "micro": {
+     "entity1": 76.2,
+     "entity3": 100.0,
+     "strict1": 76.2
+    }
+   },
+   "incident_rr": {
+    "n_injections": 35,
+    "macro": {
+     "entity1": 85.7,
+     "entity3": 98.6,
+     "strict1": 85.7
+    },
+    "micro": {
+     "entity1": 71.4,
+     "entity3": 97.1,
+     "strict1": 71.4
+    }
+   },
+   "incident_native": {
+    "n_injections": 35,
+    "macro": {
+     "entity1": 84.3,
+     "entity3": 97.1,
+     "strict1": 84.3
+    },
+    "micro": {
+     "entity1": 68.6,
+     "entity3": 94.3,
+     "strict1": 68.6
+    }
+   }
+  },
+  "aiops2025": {
+   "n_windows": 125,
+   "n_injections": 64,
+   "window": {
+    "macro": {
+     "entity1": 45.7,
+     "entity3": 68.8,
+     "strict1": 39.3
+    },
+    "micro": {
+     "entity1": 45.6,
+     "entity3": 68.8,
+     "strict1": 39.2
+    }
+   },
+   "incident_rr": {
+    "n_injections": 64,
+    "macro": {
+     "entity1": 51.3,
+     "entity3": 67.5,
+     "strict1": 44.9
+    },
+    "micro": {
+     "entity1": 57.8,
+     "entity3": 73.4,
+     "strict1": 45.3
+    }
+   },
+   "incident_native": {
+    "n_injections": 64,
+    "macro": {
+     "entity1": 48.1,
+     "entity3": 69.9,
+     "strict1": 41.7
+    },
+    "micro": {
+     "entity1": 54.7,
+     "entity3": 75.0,
+     "strict1": 42.2
+    }
+   }
+  },
+  "nezha": {
+   "n_windows": 143,
+   "n_injections": 22,
+   "window": {
+    "macro": {
+     "entity1": 65.8,
+     "entity3": 96.5,
+     "strict1": 65.8
+    },
+    "micro": {
+     "entity1": 65.7,
+     "entity3": 96.5,
+     "strict1": 65.7
+    }
+   },
+   "incident_rr": {
+    "n_injections": 22,
+    "macro": {
+     "entity1": 65.7,
+     "entity3": 96.3,
+     "strict1": 65.7
+    },
+    "micro": {
+     "entity1": 63.6,
+     "entity3": 95.5,
+     "strict1": 63.6
+    }
+   },
+   "incident_native": {
+    "n_injections": 22,
+    "macro": {
+     "entity1": 65.7,
+     "entity3": 96.3,
+     "strict1": 65.7
+    },
+    "micro": {
+     "entity1": 63.6,
+     "entity3": 95.5,
+     "strict1": 63.6
+    }
+   }
+  }
+ },
+ "native_incident_4pair_macro": {
+  "entity1": 70.6,
+  "entity3": 90.1,
+  "strict1": 69.0
+ },
+ "pooled_window_metrics": {
+  "k=1": {
+   "max-z": {
+    "entity1": [
+     62.8,
+     57.7,
+     68.8
+    ],
+    "entity3": [
+     88.4,
+     85.2,
+     92.0
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     61.8,
+     56.7,
+     67.8
+    ]
+   },
+   "Nezha": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "Nezha+router_type": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     62.1,
+     56.2,
+     68.1
+    ],
+    "joint": [
+     44.6,
+     38.5,
+     51.0
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "Nezha+stat_type": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     67.2,
+     59.7,
+     74.0
+    ],
+    "joint": [
+     49.0,
+     42.2,
+     56.0
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "no LLM": {
+    "entity1": [
+     77.3,
+     73.1,
+     81.9
+    ],
+    "entity3": [
+     94.9,
+     92.3,
+     97.3
+    ],
+    "type": [
+     67.2,
+     59.7,
+     74.0
+    ],
+    "joint": [
+     53.9,
+     47.5,
+     60.3
+    ],
+    "strict1": [
+     76.8,
+     72.4,
+     81.3
+    ]
+   },
+   "routed": {
+    "entity1": [
+     75.4,
+     71.6,
+     79.5
+    ],
+    "entity3": [
+     75.4,
+     71.6,
+     79.5
+    ],
+    "type": [
+     62.1,
+     56.2,
+     68.1
+    ],
+    "joint": [
+     49.4,
+     43.7,
+     55.1
+    ],
+    "strict1": [
+     74.2,
+     70.6,
+     78.3
+    ]
+   },
+   "cont greedy": {
+    "entity1": [
+     75.4,
+     71.6,
+     79.5
+    ],
+    "entity3": [
+     75.4,
+     71.6,
+     79.5
+    ],
+    "type": [
+     60.9,
+     53.6,
+     67.7
+    ],
+    "joint": [
+     50.0,
+     43.2,
+     56.3
+    ],
+    "strict1": [
+     74.2,
+     70.6,
+     78.3
+    ]
+   },
+   "ren fused": {
+    "entity1": [
+     79.3,
+     75.2,
+     83.8
+    ],
+    "entity3": [
+     93.8,
+     91.1,
+     96.5
+    ],
+    "type": [
+     68.4,
+     61.6,
+     74.7
+    ],
+    "joint": [
+     58.2,
+     51.7,
+     64.1
+    ],
+    "strict1": [
+     78.5,
+     74.2,
+     82.8
+    ]
+   },
+   "ren+stat_type": {
+    "entity1": [
+     79.3,
+     75.2,
+     83.8
+    ],
+    "entity3": [
+     93.8,
+     91.1,
+     96.5
+    ],
+    "type": [
+     67.2,
+     59.7,
+     74.0
+    ],
+    "joint": [
+     56.6,
+     49.9,
+     63.2
+    ],
+    "strict1": [
+     78.5,
+     74.2,
+     82.8
+    ]
+   }
+  },
+  "k=3": {
+   "max-z": {
+    "entity1": [
+     62.8,
+     59.8,
+     66.0
+    ],
+    "entity3": [
+     88.4,
+     86.4,
+     90.5
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     61.8,
+     58.9,
+     65.0
+    ]
+   },
+   "Nezha": {
+    "entity1": [
+     66.0,
+     63.1,
+     69.0
+    ],
+    "entity3": [
+     91.3,
+     89.9,
+     93.0
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     64.5,
+     61.3,
+     67.5
+    ]
+   },
+   "Nezha+router_type": {
+    "entity1": [
+     66.0,
+     63.1,
+     69.0
+    ],
+    "entity3": [
+     91.3,
+     89.9,
+     93.0
+    ],
+    "type": [
+     73.5,
+     69.9,
+     77.3
+    ],
+    "joint": [
+     49.4,
+     45.1,
+     53.6
+    ],
+    "strict1": [
+     64.5,
+     61.3,
+     67.5
+    ]
+   },
+   "Nezha+stat_type": {
+    "entity1": [
+     66.0,
+     63.1,
+     69.0
+    ],
+    "entity3": [
+     91.3,
+     89.9,
+     93.0
+    ],
+    "type": [
+     75.3,
+     72.0,
+     79.0
+    ],
+    "joint": [
+     51.2,
+     47.1,
+     55.4
+    ],
+    "strict1": [
+     64.5,
+     61.3,
+     67.5
+    ]
+   },
+   "no LLM": {
+    "entity1": [
+     78.1,
+     75.5,
+     80.6
+    ],
+    "entity3": [
+     94.4,
+     92.7,
+     95.9
+    ],
+    "type": [
+     75.3,
+     72.0,
+     79.0
+    ],
+    "joint": [
+     59.9,
+     56.1,
+     63.9
+    ],
+    "strict1": [
+     77.3,
+     74.8,
+     79.8
+    ]
+   },
+   "routed": {
+    "entity1": [
+     74.1,
+     71.4,
+     76.9
+    ],
+    "entity3": [
+     74.1,
+     71.4,
+     76.9
+    ],
+    "type": [
+     73.5,
+     69.9,
+     77.3
+    ],
+    "joint": [
+     54.1,
+     49.9,
+     58.4
+    ],
+    "strict1": [
+     73.0,
+     70.2,
+     75.7
+    ]
+   },
+   "cont greedy": {
+    "entity1": [
+     74.1,
+     71.4,
+     76.9
+    ],
+    "entity3": [
+     74.1,
+     71.4,
+     76.9
+    ],
+    "type": [
+     62.5,
+     58.6,
+     66.0
+    ],
+    "joint": [
+     48.8,
+     45.7,
+     51.9
+    ],
+    "strict1": [
+     73.0,
+     70.2,
+     75.7
+    ]
+   },
+   "ren fused": {
+    "entity1": [
+     82.8,
+     80.2,
+     85.2
+    ],
+    "entity3": [
+     95.3,
+     93.8,
+     96.7
+    ],
+    "type": [
+     75.7,
+     72.4,
+     78.9
+    ],
+    "joint": [
+     64.8,
+     61.1,
+     68.2
+    ],
+    "strict1": [
+     81.8,
+     79.1,
+     84.2
+    ]
+   },
+   "ren+stat_type": {
+    "entity1": [
+     82.8,
+     80.2,
+     85.2
+    ],
+    "entity3": [
+     95.3,
+     93.8,
+     96.7
+    ],
+    "type": [
+     75.3,
+     72.0,
+     79.0
+    ],
+    "joint": [
+     63.9,
+     60.0,
+     67.9
+    ],
+    "strict1": [
+     81.8,
+     79.1,
+     84.2
+    ]
+   }
+  },
+  "k=5": {
+   "max-z": {
+    "entity1": [
+     62.8,
+     59.8,
+     66.0
+    ],
+    "entity3": [
+     88.4,
+     86.4,
+     90.5
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     61.8,
+     58.9,
+     65.0
+    ]
+   },
+   "Nezha": {
+    "entity1": [
+     66.0,
+     63.1,
+     69.0
+    ],
+    "entity3": [
+     91.3,
+     89.9,
+     93.0
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     64.5,
+     61.3,
+     67.5
+    ]
+   },
+   "Nezha+router_type": {
+    "entity1": [
+     66.0,
+     63.1,
+     69.0
+    ],
+    "entity3": [
+     91.3,
+     89.9,
+     93.0
+    ],
+    "type": [
+     79.9,
+     76.3,
+     83.2
+    ],
+    "joint": [
+     53.8,
+     49.7,
+     57.7
+    ],
+    "strict1": [
+     64.5,
+     61.3,
+     67.5
+    ]
+   },
+   "Nezha+stat_type": {
+    "entity1": [
+     66.0,
+     63.1,
+     69.0
+    ],
+    "entity3": [
+     91.3,
+     89.9,
+     93.0
+    ],
+    "type": [
+     81.6,
+     78.1,
+     84.8
+    ],
+    "joint": [
+     55.5,
+     51.4,
+     59.6
+    ],
+    "strict1": [
+     64.5,
+     61.3,
+     67.5
+    ]
+   },
+   "no LLM": {
+    "entity1": [
+     75.4,
+     72.6,
+     78.1
+    ],
+    "entity3": [
+     94.0,
+     92.1,
+     95.7
+    ],
+    "type": [
+     81.6,
+     78.1,
+     84.8
+    ],
+    "joint": [
+     62.6,
+     58.5,
+     66.7
+    ],
+    "strict1": [
+     74.5,
+     71.6,
+     77.3
+    ]
+   },
+   "routed": {
+    "entity1": [
+     77.6,
+     75.0,
+     80.0
+    ],
+    "entity3": [
+     77.6,
+     75.0,
+     80.0
+    ],
+    "type": [
+     79.9,
+     76.3,
+     83.2
+    ],
+    "joint": [
+     61.9,
+     57.6,
+     65.8
+    ],
+    "strict1": [
+     76.2,
+     73.7,
+     78.6
+    ]
+   },
+   "cont greedy": {
+    "entity1": [
+     77.6,
+     75.0,
+     80.0
+    ],
+    "entity3": [
+     77.6,
+     75.0,
+     80.0
+    ],
+    "type": [
+     67.5,
+     64.3,
+     70.6
+    ],
+    "joint": [
+     55.4,
+     52.2,
+     58.4
+    ],
+    "strict1": [
+     76.2,
+     73.7,
+     78.6
+    ]
+   },
+   "ren fused": {
+    "entity1": [
+     83.6,
+     81.1,
+     86.0
+    ],
+    "entity3": [
+     96.3,
+     95.0,
+     97.5
+    ],
+    "type": [
+     78.2,
+     75.1,
+     81.3
+    ],
+    "joint": [
+     66.6,
+     63.1,
+     69.9
+    ],
+    "strict1": [
+     82.5,
+     80.0,
+     84.9
+    ]
+   },
+   "ren+stat_type": {
+    "entity1": [
+     83.6,
+     81.1,
+     86.0
+    ],
+    "entity3": [
+     96.3,
+     95.0,
+     97.5
+    ],
+    "type": [
+     81.6,
+     78.1,
+     84.8
+    ],
+    "joint": [
+     69.2,
+     65.2,
+     73.0
+    ],
+    "strict1": [
+     82.5,
+     80.0,
+     84.9
+    ]
+   }
+  },
+  "k=10": {
+   "max-z": {
+    "entity1": [
+     62.8,
+     57.7,
+     68.8
+    ],
+    "entity3": [
+     88.4,
+     85.2,
+     92.0
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     61.8,
+     56.7,
+     67.8
+    ]
+   },
+   "Nezha": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "Nezha+router_type": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     83.9,
+     77.1,
+     89.6
+    ],
+    "joint": [
+     56.7,
+     49.8,
+     64.0
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "Nezha+stat_type": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     87.3,
+     82.4,
+     91.8
+    ],
+    "joint": [
+     58.9,
+     52.8,
+     65.5
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "no LLM": {
+    "entity1": [
+     75.9,
+     71.3,
+     80.4
+    ],
+    "entity3": [
+     93.5,
+     90.3,
+     96.5
+    ],
+    "type": [
+     87.3,
+     82.4,
+     91.8
+    ],
+    "joint": [
+     66.6,
+     60.1,
+     72.8
+    ],
+    "strict1": [
+     75.1,
+     70.5,
+     79.6
+    ]
+   },
+   "routed": {
+    "entity1": [
+     78.6,
+     73.8,
+     83.3
+    ],
+    "entity3": [
+     78.6,
+     73.8,
+     83.3
+    ],
+    "type": [
+     83.9,
+     77.1,
+     89.6
+    ],
+    "joint": [
+     66.3,
+     58.6,
+     73.7
+    ],
+    "strict1": [
+     77.0,
+     72.1,
+     81.7
+    ]
+   },
+   "cont greedy": {
+    "entity1": [
+     78.6,
+     73.8,
+     83.3
+    ],
+    "entity3": [
+     78.6,
+     73.8,
+     83.3
+    ],
+    "type": [
+     66.5,
+     61.5,
+     71.3
+    ],
+    "joint": [
+     54.5,
+     49.2,
+     59.7
+    ],
+    "strict1": [
+     77.0,
+     72.1,
+     81.7
+    ]
+   },
+   "ren fused": {
+    "entity1": [
+     84.8,
+     80.8,
+     89.0
+    ],
+    "entity3": [
+     95.2,
+     92.9,
+     97.5
+    ],
+    "type": [
+     81.4,
+     75.7,
+     86.8
+    ],
+    "joint": [
+     70.2,
+     63.4,
+     76.9
+    ],
+    "strict1": [
+     83.6,
+     79.6,
+     87.8
+    ]
+   },
+   "ren+stat_type": {
+    "entity1": [
+     84.8,
+     80.8,
+     89.0
+    ],
+    "entity3": [
+     95.2,
+     92.9,
+     97.5
+    ],
+    "type": [
+     87.3,
+     82.4,
+     91.8
+    ],
+    "joint": [
+     75.3,
+     69.3,
+     80.9
+    ],
+    "strict1": [
+     83.6,
+     79.6,
+     87.8
+    ]
+   }
+  },
+  "all": {
+   "max-z": {
+    "entity1": [
+     62.8,
+     57.7,
+     68.8
+    ],
+    "entity3": [
+     88.4,
+     85.2,
+     92.0
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     61.8,
+     56.7,
+     67.8
+    ]
+   },
+   "Nezha": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "Nezha+router_type": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     87.8,
+     82.4,
+     92.3
+    ],
+    "joint": [
+     58.5,
+     51.8,
+     65.1
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "Nezha+stat_type": {
+    "entity1": [
+     66.0,
+     60.7,
+     71.3
+    ],
+    "entity3": [
+     91.3,
+     88.8,
+     94.2
+    ],
+    "type": [
+     87.7,
+     83.5,
+     92.2
+    ],
+    "joint": [
+     59.9,
+     53.9,
+     66.6
+    ],
+    "strict1": [
+     64.5,
+     59.2,
+     69.6
+    ]
+   },
+   "no LLM": {
+    "entity1": [
+     76.2,
+     71.5,
+     80.7
+    ],
+    "entity3": [
+     92.9,
+     89.5,
+     96.2
+    ],
+    "type": [
+     87.7,
+     83.5,
+     92.2
+    ],
+    "joint": [
+     66.6,
+     60.4,
+     72.6
+    ],
+    "strict1": [
+     74.8,
+     70.1,
+     79.2
+    ]
+   },
+   "routed": {
+    "entity1": [
+     81.8,
+     76.8,
+     86.8
+    ],
+    "entity3": [
+     81.8,
+     76.8,
+     86.8
+    ],
+    "type": [
+     87.8,
+     82.4,
+     92.3
+    ],
+    "joint": [
+     71.2,
+     64.6,
+     77.4
+    ],
+    "strict1": [
+     80.4,
+     75.4,
+     85.2
+    ]
+   },
+   "cont greedy": {
+    "entity1": [
+     81.8,
+     76.8,
+     86.8
+    ],
+    "entity3": [
+     81.8,
+     76.8,
+     86.8
+    ],
+    "type": [
+     74.1,
+     68.2,
+     80.2
+    ],
+    "joint": [
+     64.0,
+     58.5,
+     69.1
+    ],
+    "strict1": [
+     80.4,
+     75.4,
+     85.2
+    ]
+   },
+   "ren fused": {
+    "entity1": [
+     86.5,
+     82.5,
+     90.7
+    ],
+    "entity3": [
+     97.3,
+     95.4,
+     98.9
+    ],
+    "type": [
+     84.2,
+     78.5,
+     89.9
+    ],
+    "joint": [
+     73.7,
+     68.2,
+     78.8
+    ],
+    "strict1": [
+     84.9,
+     80.8,
+     88.9
+    ]
+   },
+   "ren+stat_type": {
+    "entity1": [
+     86.5,
+     82.5,
+     90.7
+    ],
+    "entity3": [
+     97.3,
+     95.4,
+     98.9
+    ],
+    "type": [
+     87.7,
+     83.5,
+     92.2
+    ],
+    "joint": [
+     76.3,
+     70.3,
+     82.2
+    ],
+    "strict1": [
+     84.9,
+     80.8,
+     88.9
+    ]
+   }
+  }
+ },
+ "pooled_window_diffs": {
+  "k=1": {
+   "Nezha - max-z": {
+    "entity1": [
+     3.2,
+     -3.1,
+     9.9
+    ],
+    "entity3": [
+     2.9,
+     -0.8,
+     6.9
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     2.6,
+     -3.7,
+     9.3
+    ]
+   },
+   "cont greedy - Nezha": {
+    "entity1": [
+     9.3,
+     3.3,
+     15.5
+    ],
+    "entity3": [
+     -15.9,
+     -20.2,
+     -11.8
+    ],
+    "type": [
+     60.9,
+     53.6,
+     67.7
+    ],
+    "joint": [
+     50.0,
+     43.2,
+     56.3
+    ],
+    "strict1": [
+     9.7,
+     3.6,
+     15.7
+    ]
+   },
+   "ren fused - Nezha": {
+    "entity1": [
+     13.2,
+     7.0,
+     19.5
+    ],
+    "entity3": [
+     2.5,
+     -0.4,
+     5.2
+    ],
+    "type": [
+     68.4,
+     61.6,
+     74.7
+    ],
+    "joint": [
+     58.2,
+     51.7,
+     64.1
+    ],
+    "strict1": [
+     14.0,
+     7.7,
+     20.1
+    ]
+   },
+   "ren fused - Nezha+router_type": {
+    "entity1": [
+     13.2,
+     7.0,
+     19.5
+    ],
+    "entity3": [
+     2.5,
+     -0.4,
+     5.2
+    ],
+    "type": [
+     6.3,
+     -1.0,
+     13.8
+    ],
+    "joint": [
+     13.6,
+     5.8,
+     21.5
+    ],
+    "strict1": [
+     14.0,
+     7.7,
+     20.1
+    ]
+   },
+   "ren fused - Nezha+stat_type": {
+    "entity1": [
+     13.2,
+     7.0,
+     19.5
+    ],
+    "entity3": [
+     2.5,
+     -0.4,
+     5.2
+    ],
+    "type": [
+     1.2,
+     -4.7,
+     7.1
+    ],
+    "joint": [
+     9.2,
+     2.3,
+     16.0
+    ],
+    "strict1": [
+     14.0,
+     7.7,
+     20.1
+    ]
+   },
+   "ren+stat_type - Nezha+stat_type": {
+    "entity1": [
+     13.2,
+     7.0,
+     19.5
+    ],
+    "entity3": [
+     2.5,
+     -0.4,
+     5.2
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     7.6,
+     3.8,
+     11.4
+    ],
+    "strict1": [
+     14.0,
+     7.7,
+     20.1
+    ]
+   }
+  },
+  "k=3": {
+   "Nezha - max-z": {
+    "entity1": [
+     3.2,
+     -0.6,
+     6.9
+    ],
+    "entity3": [
+     2.9,
+     0.7,
+     5.3
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     2.6,
+     -1.2,
+     6.3
+    ]
+   },
+   "cont greedy - Nezha": {
+    "entity1": [
+     8.1,
+     4.1,
+     11.8
+    ],
+    "entity3": [
+     -17.2,
+     -20.1,
+     -14.4
+    ],
+    "type": [
+     62.5,
+     58.6,
+     66.0
+    ],
+    "joint": [
+     48.8,
+     45.7,
+     51.9
+    ],
+    "strict1": [
+     8.5,
+     4.7,
+     12.1
+    ]
+   },
+   "ren fused - Nezha": {
+    "entity1": [
+     16.8,
+     13.1,
+     20.5
+    ],
+    "entity3": [
+     4.0,
+     2.4,
+     5.5
+    ],
+    "type": [
+     75.7,
+     72.4,
+     78.9
+    ],
+    "joint": [
+     64.8,
+     61.1,
+     68.2
+    ],
+    "strict1": [
+     17.3,
+     13.6,
+     21.0
+    ]
+   },
+   "ren fused - Nezha+router_type": {
+    "entity1": [
+     16.8,
+     13.1,
+     20.5
+    ],
+    "entity3": [
+     4.0,
+     2.4,
+     5.5
+    ],
+    "type": [
+     2.2,
+     -1.7,
+     6.0
+    ],
+    "joint": [
+     15.4,
+     10.3,
+     20.5
+    ],
+    "strict1": [
+     17.3,
+     13.6,
+     21.0
+    ]
+   },
+   "ren fused - Nezha+stat_type": {
+    "entity1": [
+     16.8,
+     13.1,
+     20.5
+    ],
+    "entity3": [
+     4.0,
+     2.4,
+     5.5
+    ],
+    "type": [
+     0.4,
+     -2.7,
+     3.8
+    ],
+    "joint": [
+     13.6,
+     8.7,
+     18.4
+    ],
+    "strict1": [
+     17.3,
+     13.6,
+     21.0
+    ]
+   },
+   "ren+stat_type - Nezha+stat_type": {
+    "entity1": [
+     16.8,
+     13.1,
+     20.5
+    ],
+    "entity3": [
+     4.0,
+     2.4,
+     5.5
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     12.7,
+     9.1,
+     16.2
+    ],
+    "strict1": [
+     17.3,
+     13.6,
+     21.0
+    ]
+   }
+  },
+  "k=5": {
+   "Nezha - max-z": {
+    "entity1": [
+     3.2,
+     -0.6,
+     6.9
+    ],
+    "entity3": [
+     2.9,
+     0.7,
+     5.3
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     2.6,
+     -1.2,
+     6.3
+    ]
+   },
+   "cont greedy - Nezha": {
+    "entity1": [
+     11.5,
+     7.5,
+     15.1
+    ],
+    "entity3": [
+     -13.8,
+     -16.5,
+     -11.3
+    ],
+    "type": [
+     67.5,
+     64.3,
+     70.6
+    ],
+    "joint": [
+     55.4,
+     52.2,
+     58.4
+    ],
+    "strict1": [
+     11.8,
+     7.8,
+     15.4
+    ]
+   },
+   "ren fused - Nezha": {
+    "entity1": [
+     17.6,
+     13.7,
+     21.0
+    ],
+    "entity3": [
+     5.0,
+     3.4,
+     6.4
+    ],
+    "type": [
+     78.2,
+     75.1,
+     81.3
+    ],
+    "joint": [
+     66.6,
+     63.1,
+     69.9
+    ],
+    "strict1": [
+     18.1,
+     14.3,
+     21.5
+    ]
+   },
+   "ren fused - Nezha+router_type": {
+    "entity1": [
+     17.6,
+     13.7,
+     21.0
+    ],
+    "entity3": [
+     5.0,
+     3.4,
+     6.4
+    ],
+    "type": [
+     -1.7,
+     -5.0,
+     1.8
+    ],
+    "joint": [
+     12.8,
+     8.5,
+     17.5
+    ],
+    "strict1": [
+     18.1,
+     14.3,
+     21.5
+    ]
+   },
+   "ren fused - Nezha+stat_type": {
+    "entity1": [
+     17.6,
+     13.7,
+     21.0
+    ],
+    "entity3": [
+     5.0,
+     3.4,
+     6.4
+    ],
+    "type": [
+     -3.5,
+     -6.4,
+     -0.2
+    ],
+    "joint": [
+     11.1,
+     6.7,
+     15.4
+    ],
+    "strict1": [
+     18.1,
+     14.3,
+     21.5
+    ]
+   },
+   "ren+stat_type - Nezha+stat_type": {
+    "entity1": [
+     17.6,
+     13.7,
+     21.0
+    ],
+    "entity3": [
+     5.0,
+     3.4,
+     6.4
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     13.7,
+     10.1,
+     17.0
+    ],
+    "strict1": [
+     18.1,
+     14.3,
+     21.5
+    ]
+   }
+  },
+  "k=10": {
+   "Nezha - max-z": {
+    "entity1": [
+     3.2,
+     -3.1,
+     9.9
+    ],
+    "entity3": [
+     2.9,
+     -0.8,
+     6.9
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     2.6,
+     -3.7,
+     9.3
+    ]
+   },
+   "cont greedy - Nezha": {
+    "entity1": [
+     12.6,
+     6.2,
+     18.2
+    ],
+    "entity3": [
+     -12.7,
+     -17.7,
+     -8.2
+    ],
+    "type": [
+     66.5,
+     61.5,
+     71.3
+    ],
+    "joint": [
+     54.5,
+     49.2,
+     59.7
+    ],
+    "strict1": [
+     12.6,
+     6.2,
+     18.2
+    ]
+   },
+   "ren fused - Nezha": {
+    "entity1": [
+     18.8,
+     12.8,
+     24.0
+    ],
+    "entity3": [
+     3.9,
+     1.2,
+     6.1
+    ],
+    "type": [
+     81.4,
+     75.7,
+     86.8
+    ],
+    "joint": [
+     70.2,
+     63.4,
+     76.9
+    ],
+    "strict1": [
+     19.2,
+     13.2,
+     24.4
+    ]
+   },
+   "ren fused - Nezha+router_type": {
+    "entity1": [
+     18.8,
+     12.8,
+     24.0
+    ],
+    "entity3": [
+     3.9,
+     1.2,
+     6.1
+    ],
+    "type": [
+     -2.5,
+     -8.9,
+     3.8
+    ],
+    "joint": [
+     13.5,
+     6.1,
+     20.7
+    ],
+    "strict1": [
+     19.2,
+     13.2,
+     24.4
+    ]
+   },
+   "ren fused - Nezha+stat_type": {
+    "entity1": [
+     18.8,
+     12.8,
+     24.0
+    ],
+    "entity3": [
+     3.9,
+     1.2,
+     6.1
+    ],
+    "type": [
+     -5.9,
+     -10.4,
+     -1.6
+    ],
+    "joint": [
+     11.3,
+     4.7,
+     17.9
+    ],
+    "strict1": [
+     19.2,
+     13.2,
+     24.4
+    ]
+   },
+   "ren+stat_type - Nezha+stat_type": {
+    "entity1": [
+     18.8,
+     12.8,
+     24.0
+    ],
+    "entity3": [
+     3.9,
+     1.2,
+     6.1
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     16.4,
+     10.8,
+     21.6
+    ],
+    "strict1": [
+     19.2,
+     13.2,
+     24.4
+    ]
+   }
+  },
+  "all": {
+   "Nezha - max-z": {
+    "entity1": [
+     3.2,
+     -3.1,
+     9.9
+    ],
+    "entity3": [
+     2.9,
+     -0.8,
+     6.9
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "strict1": [
+     2.6,
+     -3.7,
+     9.3
+    ]
+   },
+   "cont greedy - Nezha": {
+    "entity1": [
+     15.8,
+     9.2,
+     21.7
+    ],
+    "entity3": [
+     -9.5,
+     -14.5,
+     -4.7
+    ],
+    "type": [
+     74.1,
+     68.2,
+     80.2
+    ],
+    "joint": [
+     64.0,
+     58.5,
+     69.1
+    ],
+    "strict1": [
+     16.0,
+     9.8,
+     21.9
+    ]
+   },
+   "ren fused - Nezha": {
+    "entity1": [
+     20.4,
+     14.7,
+     25.6
+    ],
+    "entity3": [
+     6.0,
+     3.2,
+     8.4
+    ],
+    "type": [
+     84.2,
+     78.5,
+     89.9
+    ],
+    "joint": [
+     73.7,
+     68.2,
+     78.8
+    ],
+    "strict1": [
+     20.4,
+     14.7,
+     25.6
+    ]
+   },
+   "ren fused - Nezha+router_type": {
+    "entity1": [
+     20.4,
+     14.7,
+     25.6
+    ],
+    "entity3": [
+     6.0,
+     3.2,
+     8.4
+    ],
+    "type": [
+     -3.6,
+     -8.4,
+     1.4
+    ],
+    "joint": [
+     15.2,
+     9.4,
+     21.4
+    ],
+    "strict1": [
+     20.4,
+     14.7,
+     25.6
+    ]
+   },
+   "ren fused - Nezha+stat_type": {
+    "entity1": [
+     20.4,
+     14.7,
+     25.6
+    ],
+    "entity3": [
+     6.0,
+     3.2,
+     8.4
+    ],
+    "type": [
+     -3.5,
+     -7.4,
+     0.1
+    ],
+    "joint": [
+     13.8,
+     8.5,
+     19.0
+    ],
+    "strict1": [
+     20.4,
+     14.7,
+     25.6
+    ]
+   },
+   "ren+stat_type - Nezha+stat_type": {
+    "entity1": [
+     20.4,
+     14.7,
+     25.6
+    ],
+    "entity3": [
+     6.0,
+     3.2,
+     8.4
+    ],
+    "type": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "joint": [
+     16.4,
+     11.2,
+     21.2
+    ],
+    "strict1": [
+     20.4,
+     14.7,
+     25.6
+    ]
+   }
+  }
+ },
+ "pooled_incident_rr": {
+  "k=1": {
+   "Nezha+router_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 62.6,
+    "joint": 47.9,
+    "strict1": 70.5
+   },
+   "Nezha+stat_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 71.3,
+    "joint": 57.4,
+    "strict1": 70.5
+   },
+   "no LLM": {
+    "entity1": 78.8,
+    "entity3": 94.9,
+    "type": 71.3,
+    "joint": 59.9,
+    "strict1": 78.2
+   },
+   "ren fused": {
+    "entity1": 81.5,
+    "entity3": 95.0,
+    "type": 71.2,
+    "joint": 61.8,
+    "strict1": 80.8
+   },
+   "ren+stat_type": {
+    "entity1": 81.5,
+    "entity3": 95.0,
+    "type": 71.3,
+    "joint": 63.0,
+    "strict1": 80.8
+   }
+  },
+  "k=3": {
+   "Nezha+router_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 71.3,
+    "joint": 49.9,
+    "strict1": 70.5
+   },
+   "Nezha+stat_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 74.5,
+    "joint": 53.8,
+    "strict1": 70.5
+   },
+   "no LLM": {
+    "entity1": 80.7,
+    "entity3": 94.5,
+    "type": 74.5,
+    "joint": 62.6,
+    "strict1": 79.9
+   },
+   "ren fused": {
+    "entity1": 85.0,
+    "entity3": 95.2,
+    "type": 78.4,
+    "joint": 69.3,
+    "strict1": 83.9
+   },
+   "ren+stat_type": {
+    "entity1": 85.0,
+    "entity3": 95.2,
+    "type": 74.5,
+    "joint": 66.0,
+    "strict1": 83.9
+   }
+  },
+  "k=5": {
+   "Nezha+router_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 78.4,
+    "joint": 56.3,
+    "strict1": 70.5
+   },
+   "Nezha+stat_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 80.7,
+    "joint": 58.8,
+    "strict1": 70.5
+   },
+   "no LLM": {
+    "entity1": 77.6,
+    "entity3": 94.5,
+    "type": 80.7,
+    "joint": 64.6,
+    "strict1": 76.8
+   },
+   "ren fused": {
+    "entity1": 85.2,
+    "entity3": 96.6,
+    "type": 79.0,
+    "joint": 69.2,
+    "strict1": 84.1
+   },
+   "ren+stat_type": {
+    "entity1": 85.2,
+    "entity3": 96.6,
+    "type": 80.7,
+    "joint": 70.7,
+    "strict1": 84.1
+   }
+  },
+  "k=10": {
+   "Nezha+router_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 86.8,
+    "joint": 62.8,
+    "strict1": 70.5
+   },
+   "Nezha+stat_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 87.8,
+    "joint": 62.8,
+    "strict1": 70.5
+   },
+   "no LLM": {
+    "entity1": 79.3,
+    "entity3": 93.9,
+    "type": 87.8,
+    "joint": 70.8,
+    "strict1": 78.5
+   },
+   "ren fused": {
+    "entity1": 86.4,
+    "entity3": 95.7,
+    "type": 82.7,
+    "joint": 73.4,
+    "strict1": 85.2
+   },
+   "ren+stat_type": {
+    "entity1": 86.4,
+    "entity3": 95.7,
+    "type": 87.8,
+    "joint": 77.2,
+    "strict1": 85.2
+   }
+  },
+  "all": {
+   "Nezha+router_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 90.5,
+    "joint": 64.1,
+    "strict1": 70.5
+   },
+   "Nezha+stat_type": {
+    "entity1": 72.1,
+    "entity3": 90.2,
+    "type": 87.5,
+    "joint": 62.4,
+    "strict1": 70.5
+   },
+   "no LLM": {
+    "entity1": 78.9,
+    "entity3": 94.8,
+    "type": 87.5,
+    "joint": 69.0,
+    "strict1": 77.5
+   },
+   "ren fused": {
+    "entity1": 89.2,
+    "entity3": 97.2,
+    "type": 85.1,
+    "joint": 76.6,
+    "strict1": 87.7
+   },
+   "ren+stat_type": {
+    "entity1": 89.2,
+    "entity3": 97.2,
+    "type": 87.5,
+    "joint": 78.5,
+    "strict1": 87.7
+   }
+  }
+ },
+ "per_type_k5": {
+  "aiops2021": {
+   "CPU": {
+    "n_rows": 174,
+    "max-z": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 89.7,
+     "entity3": 100.0,
+     "type": 78.2,
+     "joint": 69.0
+    },
+    "no LLM": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 78.2,
+     "joint": 78.2
+    },
+    "ren fused": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 98.3,
+     "joint": 98.3
+    },
+    "ren+stat_type": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 78.2,
+     "joint": 78.2
+    }
+   },
+   "DISK": {
+    "n_rows": 168,
+    "max-z": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 83.3,
+     "joint": 83.3
+    },
+    "no LLM": {
+     "entity1": 95.2,
+     "entity3": 98.8,
+     "type": 83.3,
+     "joint": 83.3
+    },
+    "ren fused": {
+     "entity1": 99.4,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 99.4
+    },
+    "ren+stat_type": {
+     "entity1": 99.4,
+     "entity3": 100.0,
+     "type": 83.3,
+     "joint": 82.7
+    }
+   },
+   "JVM": {
+    "n_rows": 168,
+    "max-z": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 71.4,
+     "entity3": 100.0,
+     "type": 47.6,
+     "joint": 40.5
+    },
+    "no LLM": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 47.6,
+     "joint": 47.6
+    },
+    "ren fused": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 49.4,
+     "joint": 49.4
+    },
+    "ren+stat_type": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 47.6,
+     "joint": 47.6
+    }
+   },
+   "MEMORY": {
+    "n_rows": 174,
+    "max-z": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 95.4,
+     "joint": 95.4
+    },
+    "no LLM": {
+     "entity1": 92.0,
+     "entity3": 100.0,
+     "type": 95.4,
+     "joint": 87.4
+    },
+    "ren fused": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 81.6,
+     "joint": 81.6
+    },
+    "ren+stat_type": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 95.4,
+     "joint": 95.4
+    }
+   },
+   "NETWORK": {
+    "n_rows": 174,
+    "max-z": {
+     "entity1": 24.1,
+     "entity3": 86.2,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 20.7,
+     "entity3": 100.0,
+     "type": 73.6,
+     "joint": 16.1
+    },
+    "no LLM": {
+     "entity1": 41.4,
+     "entity3": 98.9,
+     "type": 73.6,
+     "joint": 33.3
+    },
+    "ren fused": {
+     "entity1": 52.9,
+     "entity3": 90.8,
+     "type": 54.0,
+     "joint": 25.3
+    },
+    "ren+stat_type": {
+     "entity1": 52.9,
+     "entity3": 90.8,
+     "type": 73.6,
+     "joint": 41.4
+    }
+   }
+  },
+  "aiops2025": {
+   "CODE_ERROR": {
+    "n_rows": 54,
+    "max-z": {
+     "entity1": 50.0,
+     "entity3": 88.9,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 61.1,
+     "entity3": 88.9,
+     "type": 77.8,
+     "joint": 50.0
+    },
+    "no LLM": {
+     "entity1": 50.0,
+     "entity3": 88.9,
+     "type": 77.8,
+     "joint": 35.2
+    },
+    "ren fused": {
+     "entity1": 64.8,
+     "entity3": 94.4,
+     "type": 98.1,
+     "joint": 64.8
+    },
+    "ren+stat_type": {
+     "entity1": 64.8,
+     "entity3": 94.4,
+     "type": 77.8,
+     "joint": 50.0
+    }
+   },
+   "CPU": {
+    "n_rows": 54,
+    "max-z": {
+     "entity1": 61.1,
+     "entity3": 88.9,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 61.1,
+     "entity3": 94.4,
+     "type": 33.3,
+     "joint": 27.8
+    },
+    "no LLM": {
+     "entity1": 72.2,
+     "entity3": 92.6,
+     "type": 33.3,
+     "joint": 29.6
+    },
+    "ren fused": {
+     "entity1": 79.6,
+     "entity3": 98.1,
+     "type": 1.9,
+     "joint": 0.0
+    },
+    "ren+stat_type": {
+     "entity1": 79.6,
+     "entity3": 98.1,
+     "type": 33.3,
+     "joint": 31.5
+    }
+   },
+   "DISK": {
+    "n_rows": 54,
+    "max-z": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 0.0,
+     "entity3": 50.0,
+     "type": 100.0,
+     "joint": 0.0
+    },
+    "no LLM": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 100.0
+    },
+    "ren fused": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 100.0
+    },
+    "ren+stat_type": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 100.0
+    }
+   },
+   "JVM": {
+    "n_rows": 51,
+    "max-z": {
+     "entity1": 29.4,
+     "entity3": 52.9,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 52.9,
+     "entity3": 70.6,
+     "type": 76.5,
+     "joint": 49.0
+    },
+    "no LLM": {
+     "entity1": 45.1,
+     "entity3": 94.1,
+     "type": 76.5,
+     "joint": 41.2
+    },
+    "ren fused": {
+     "entity1": 45.1,
+     "entity3": 78.4,
+     "type": 80.4,
+     "joint": 45.1
+    },
+    "ren+stat_type": {
+     "entity1": 45.1,
+     "entity3": 78.4,
+     "type": 76.5,
+     "joint": 41.2
+    }
+   },
+   "MEMORY": {
+    "n_rows": 54,
+    "max-z": {
+     "entity1": 66.7,
+     "entity3": 94.4,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 55.6,
+     "entity3": 77.8,
+     "type": 81.5,
+     "joint": 46.3
+    },
+    "no LLM": {
+     "entity1": 68.5,
+     "entity3": 77.8,
+     "type": 81.5,
+     "joint": 68.5
+    },
+    "ren fused": {
+     "entity1": 85.2,
+     "entity3": 92.6,
+     "type": 70.4,
+     "joint": 70.4
+    },
+    "ren+stat_type": {
+     "entity1": 85.2,
+     "entity3": 92.6,
+     "type": 81.5,
+     "joint": 77.8
+    }
+   },
+   "NETWORK": {
+    "n_rows": 54,
+    "max-z": {
+     "entity1": 55.6,
+     "entity3": 94.4,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 72.2,
+     "entity3": 83.3,
+     "type": 61.1,
+     "joint": 55.6
+    },
+    "no LLM": {
+     "entity1": 46.3,
+     "entity3": 77.8,
+     "type": 61.1,
+     "joint": 29.6
+    },
+    "ren fused": {
+     "entity1": 63.0,
+     "entity3": 96.3,
+     "type": 31.5,
+     "joint": 22.2
+    },
+    "ren+stat_type": {
+     "entity1": 63.0,
+     "entity3": 96.3,
+     "type": 61.1,
+     "joint": 37.0
+    }
+   },
+   "PORT_MISCONFIG": {
+    "n_rows": 54,
+    "max-z": {
+     "entity1": 16.7,
+     "entity3": 88.9,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 16.7,
+     "entity3": 16.7,
+     "type": 100.0,
+     "joint": 16.7
+    },
+    "no LLM": {
+     "entity1": 55.6,
+     "entity3": 98.1,
+     "type": 100.0,
+     "joint": 55.6
+    },
+    "ren fused": {
+     "entity1": 92.6,
+     "entity3": 100.0,
+     "type": 94.4,
+     "joint": 87.0
+    },
+    "ren+stat_type": {
+     "entity1": 92.6,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 92.6
+    }
+   }
+  },
+  "nezha": {
+   "CODE_ERROR": {
+    "n_rows": 141,
+    "max-z": {
+     "entity1": 40.4,
+     "entity3": 89.4,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 78.7,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 78.7
+    },
+    "no LLM": {
+     "entity1": 50.4,
+     "entity3": 83.7,
+     "type": 100.0,
+     "joint": 50.4
+    },
+    "ren fused": {
+     "entity1": 63.8,
+     "entity3": 95.0,
+     "type": 76.6,
+     "joint": 41.1
+    },
+    "ren+stat_type": {
+     "entity1": 63.8,
+     "entity3": 95.0,
+     "type": 100.0,
+     "joint": 63.8
+    }
+   },
+   "CPU": {
+    "n_rows": 144,
+    "max-z": {
+     "entity1": 31.2,
+     "entity3": 95.8,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 97.9,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 97.9
+    },
+    "no LLM": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 100.0
+    },
+    "ren fused": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 100.0
+    },
+    "ren+stat_type": {
+     "entity1": 100.0,
+     "entity3": 100.0,
+     "type": 100.0,
+     "joint": 100.0
+    }
+   },
+   "NETWORK": {
+    "n_rows": 144,
+    "max-z": {
+     "entity1": 10.4,
+     "entity3": 31.2,
+     "type": 0.0,
+     "joint": 0.0
+    },
+    "Nezha+stat_type": {
+     "entity1": 20.8,
+     "entity3": 89.6,
+     "type": 98.6,
+     "joint": 19.4
+    },
+    "no LLM": {
+     "entity1": 52.1,
+     "entity3": 77.1,
+     "type": 98.6,
+     "joint": 50.7
+    },
+    "ren fused": {
+     "entity1": 69.4,
+     "entity3": 88.9,
+     "type": 97.2,
+     "joint": 66.7
+    },
+    "ren+stat_type": {
+     "entity1": 69.4,
+     "entity3": 88.9,
+     "type": 98.6,
+     "joint": 68.1
+    }
+   }
+  }
+ },
+ "end_to_end": {
+  "aiops2021 k=k=1": {
+   "Nezha+router_type": {
+    "ad_f1": 59.2,
+    "fpr": 5.3,
+    "detected": 55.5,
+    "saved": 87.6,
+    "type": 33.4,
+    "entity": 49.9,
+    "joint": 32.8
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 59.2,
+    "fpr": 5.3,
+    "detected": 55.5,
+    "saved": 87.6,
+    "type": 39.9,
+    "entity": 49.9,
+    "joint": 39.2
+   },
+   "no LLM": {
+    "ad_f1": 59.2,
+    "fpr": 5.3,
+    "detected": 55.5,
+    "saved": 87.6,
+    "type": 39.9,
+    "entity": 55.5,
+    "joint": 39.9
+   },
+   "ren fused": {
+    "ad_f1": 59.2,
+    "fpr": 5.3,
+    "detected": 55.5,
+    "saved": 87.6,
+    "type": 42.7,
+    "entity": 55.5,
+    "joint": 42.7
+   },
+   "ren+stat_type": {
+    "ad_f1": 59.2,
+    "fpr": 5.3,
+    "detected": 55.5,
+    "saved": 87.6,
+    "type": 39.9,
+    "entity": 55.5,
+    "joint": 39.9
+   }
+  },
+  "aiops2021 k=k=3": {
+   "Nezha+router_type": {
+    "ad_f1": 63.6,
+    "fpr": 3.2,
+    "detected": 55.7,
+    "saved": 89.4,
+    "type": 39.1,
+    "entity": 48.4,
+    "joint": 36.3
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 63.6,
+    "fpr": 3.2,
+    "detected": 55.7,
+    "saved": 89.4,
+    "type": 40.5,
+    "entity": 48.4,
+    "joint": 38.0
+   },
+   "no LLM": {
+    "ad_f1": 63.6,
+    "fpr": 3.2,
+    "detected": 55.7,
+    "saved": 89.4,
+    "type": 40.5,
+    "entity": 55.3,
+    "joint": 40.1
+   },
+   "ren fused": {
+    "ad_f1": 63.6,
+    "fpr": 3.2,
+    "detected": 55.7,
+    "saved": 89.4,
+    "type": 44.8,
+    "entity": 55.3,
+    "joint": 44.3
+   },
+   "ren+stat_type": {
+    "ad_f1": 63.6,
+    "fpr": 3.2,
+    "detected": 55.7,
+    "saved": 89.4,
+    "type": 40.5,
+    "entity": 55.3,
+    "joint": 40.1
+   }
+  },
+  "aiops2021 k=k=5": {
+   "Nezha+router_type": {
+    "ad_f1": 65.1,
+    "fpr": 4.0,
+    "detected": 60.1,
+    "saved": 88.0,
+    "type": 46.4,
+    "entity": 51.9,
+    "joint": 42.0
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 65.1,
+    "fpr": 4.0,
+    "detected": 60.1,
+    "saved": 88.0,
+    "type": 46.9,
+    "entity": 51.9,
+    "joint": 42.5
+   },
+   "no LLM": {
+    "ad_f1": 65.1,
+    "fpr": 4.0,
+    "detected": 60.1,
+    "saved": 88.0,
+    "type": 46.9,
+    "entity": 59.0,
+    "joint": 45.8
+   },
+   "ren fused": {
+    "ad_f1": 65.1,
+    "fpr": 4.0,
+    "detected": 60.1,
+    "saved": 88.0,
+    "type": 50.2,
+    "entity": 59.0,
+    "joint": 49.2
+   },
+   "ren+stat_type": {
+    "ad_f1": 65.1,
+    "fpr": 4.0,
+    "detected": 60.1,
+    "saved": 88.0,
+    "type": 46.9,
+    "entity": 59.0,
+    "joint": 45.8
+   }
+  },
+  "aiops2021 k=k=10": {
+   "Nezha+router_type": {
+    "ad_f1": 72.8,
+    "fpr": 3.5,
+    "detected": 69.5,
+    "saved": 87.1,
+    "type": 61.0,
+    "entity": 58.9,
+    "joint": 53.3
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 72.8,
+    "fpr": 3.5,
+    "detected": 69.5,
+    "saved": 87.1,
+    "type": 59.5,
+    "entity": 58.9,
+    "joint": 53.2
+   },
+   "no LLM": {
+    "ad_f1": 72.8,
+    "fpr": 3.5,
+    "detected": 69.5,
+    "saved": 87.1,
+    "type": 59.5,
+    "entity": 67.4,
+    "joint": 57.4
+   },
+   "ren fused": {
+    "ad_f1": 72.8,
+    "fpr": 3.5,
+    "detected": 69.5,
+    "saved": 87.1,
+    "type": 57.4,
+    "entity": 68.8,
+    "joint": 56.7
+   },
+   "ren+stat_type": {
+    "ad_f1": 72.8,
+    "fpr": 3.5,
+    "detected": 69.5,
+    "saved": 87.1,
+    "type": 59.5,
+    "entity": 68.8,
+    "joint": 58.8
+   }
+  },
+  "aiops2021 k=all": {
+   "Nezha+router_type": {
+    "ad_f1": 71.0,
+    "fpr": 4.3,
+    "detected": 69.5,
+    "saved": 86.4,
+    "type": 59.5,
+    "entity": 58.9,
+    "joint": 53.9
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 71.0,
+    "fpr": 4.3,
+    "detected": 69.5,
+    "saved": 86.4,
+    "type": 56.6,
+    "entity": 58.9,
+    "joint": 51.8
+   },
+   "no LLM": {
+    "ad_f1": 71.0,
+    "fpr": 4.3,
+    "detected": 69.5,
+    "saved": 86.4,
+    "type": 56.6,
+    "entity": 68.8,
+    "joint": 55.9
+   },
+   "ren fused": {
+    "ad_f1": 71.0,
+    "fpr": 4.3,
+    "detected": 69.5,
+    "saved": 86.4,
+    "type": 58.0,
+    "entity": 68.8,
+    "joint": 57.3
+   },
+   "ren+stat_type": {
+    "ad_f1": 71.0,
+    "fpr": 4.3,
+    "detected": 69.5,
+    "saved": 86.4,
+    "type": 56.6,
+    "entity": 68.8,
+    "joint": 55.9
+   }
+  },
+  "aiops2025 k=k=1": {
+   "Nezha+router_type": {
+    "ad_f1": 76.1,
+    "fpr": 2.3,
+    "detected": 70.6,
+    "saved": 88.9,
+    "type": 38.1,
+    "entity": 25.4,
+    "joint": 12.7
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 76.1,
+    "fpr": 2.3,
+    "detected": 70.6,
+    "saved": 88.9,
+    "type": 38.9,
+    "entity": 25.4,
+    "joint": 11.1
+   },
+   "no LLM": {
+    "ad_f1": 76.1,
+    "fpr": 2.3,
+    "detected": 70.6,
+    "saved": 88.9,
+    "type": 38.9,
+    "entity": 46.8,
+    "joint": 27.8
+   },
+   "ren fused": {
+    "ad_f1": 76.1,
+    "fpr": 2.3,
+    "detected": 70.6,
+    "saved": 88.9,
+    "type": 45.2,
+    "entity": 44.4,
+    "joint": 34.1
+   },
+   "ren+stat_type": {
+    "ad_f1": 76.1,
+    "fpr": 2.3,
+    "detected": 70.6,
+    "saved": 88.9,
+    "type": 38.9,
+    "entity": 44.4,
+    "joint": 29.4
+   }
+  },
+  "aiops2025 k=k=3": {
+   "Nezha+router_type": {
+    "ad_f1": 77.1,
+    "fpr": 2.0,
+    "detected": 70.7,
+    "saved": 89.2,
+    "type": 54.5,
+    "entity": 25.9,
+    "joint": 18.3
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 77.1,
+    "fpr": 2.0,
+    "detected": 70.7,
+    "saved": 89.2,
+    "type": 54.2,
+    "entity": 25.9,
+    "joint": 16.9
+   },
+   "no LLM": {
+    "ad_f1": 77.1,
+    "fpr": 2.0,
+    "detected": 70.7,
+    "saved": 89.2,
+    "type": 54.2,
+    "entity": 49.0,
+    "joint": 41.0
+   },
+   "ren fused": {
+    "ad_f1": 77.1,
+    "fpr": 2.0,
+    "detected": 70.7,
+    "saved": 89.2,
+    "type": 49.5,
+    "entity": 55.8,
+    "joint": 42.6
+   },
+   "ren+stat_type": {
+    "ad_f1": 77.1,
+    "fpr": 2.0,
+    "detected": 70.7,
+    "saved": 89.2,
+    "type": 54.2,
+    "entity": 55.8,
+    "joint": 46.0
+   }
+  },
+  "aiops2025 k=k=5": {
+   "Nezha+router_type": {
+    "ad_f1": 79.3,
+    "fpr": 1.8,
+    "detected": 73.3,
+    "saved": 89.0,
+    "type": 59.8,
+    "entity": 28.3,
+    "joint": 22.0
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 79.3,
+    "fpr": 1.8,
+    "detected": 73.3,
+    "saved": 89.0,
+    "type": 59.8,
+    "entity": 28.3,
+    "joint": 23.3
+   },
+   "no LLM": {
+    "ad_f1": 79.3,
+    "fpr": 1.8,
+    "detected": 73.3,
+    "saved": 89.0,
+    "type": 59.8,
+    "entity": 50.3,
+    "joint": 43.9
+   },
+   "ren fused": {
+    "ad_f1": 79.3,
+    "fpr": 1.8,
+    "detected": 73.3,
+    "saved": 89.0,
+    "type": 52.1,
+    "entity": 62.2,
+    "joint": 46.6
+   },
+   "ren+stat_type": {
+    "ad_f1": 79.3,
+    "fpr": 1.8,
+    "detected": 73.3,
+    "saved": 89.0,
+    "type": 59.8,
+    "entity": 62.2,
+    "joint": 53.2
+   }
+  },
+  "aiops2025 k=k=10": {
+   "Nezha+router_type": {
+    "ad_f1": 79.8,
+    "fpr": 2.1,
+    "detected": 75.4,
+    "saved": 88.5,
+    "type": 64.3,
+    "entity": 30.2,
+    "joint": 27.8
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 79.8,
+    "fpr": 2.1,
+    "detected": 75.4,
+    "saved": 88.5,
+    "type": 65.9,
+    "entity": 30.2,
+    "joint": 28.6
+   },
+   "no LLM": {
+    "ad_f1": 79.8,
+    "fpr": 2.1,
+    "detected": 75.4,
+    "saved": 88.5,
+    "type": 65.9,
+    "entity": 52.4,
+    "joint": 50.8
+   },
+   "ren fused": {
+    "ad_f1": 79.8,
+    "fpr": 2.1,
+    "detected": 75.4,
+    "saved": 88.5,
+    "type": 59.5,
+    "entity": 66.7,
+    "joint": 57.1
+   },
+   "ren+stat_type": {
+    "ad_f1": 79.8,
+    "fpr": 2.1,
+    "detected": 75.4,
+    "saved": 88.5,
+    "type": 65.9,
+    "entity": 66.7,
+    "joint": 63.5
+   }
+  },
+  "aiops2025 k=all": {
+   "Nezha+router_type": {
+    "ad_f1": 84.4,
+    "fpr": 1.9,
+    "detected": 81.7,
+    "saved": 87.9,
+    "type": 73.0,
+    "entity": 35.7,
+    "joint": 34.1
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 84.4,
+    "fpr": 1.9,
+    "detected": 81.7,
+    "saved": 87.9,
+    "type": 69.8,
+    "entity": 35.7,
+    "joint": 33.3
+   },
+   "no LLM": {
+    "ad_f1": 84.4,
+    "fpr": 1.9,
+    "detected": 81.7,
+    "saved": 87.9,
+    "type": 69.8,
+    "entity": 57.9,
+    "joint": 53.2
+   },
+   "ren fused": {
+    "ad_f1": 84.4,
+    "fpr": 1.9,
+    "detected": 81.7,
+    "saved": 87.9,
+    "type": 69.8,
+    "entity": 72.2,
+    "joint": 65.9
+   },
+   "ren+stat_type": {
+    "ad_f1": 84.4,
+    "fpr": 1.9,
+    "detected": 81.7,
+    "saved": 87.9,
+    "type": 69.8,
+    "entity": 72.2,
+    "joint": 65.9
+   }
+  },
+  "nezha k=k=1": {
+   "Nezha+router_type": {
+    "ad_f1": 72.6,
+    "fpr": 1.8,
+    "detected": 62.8,
+    "saved": 89.5,
+    "type": 46.5,
+    "entity": 41.2,
+    "joint": 31.9
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 72.6,
+    "fpr": 1.8,
+    "detected": 62.8,
+    "saved": 89.5,
+    "type": 46.5,
+    "entity": 41.2,
+    "joint": 31.9
+   },
+   "no LLM": {
+    "ad_f1": 72.6,
+    "fpr": 1.8,
+    "detected": 62.8,
+    "saved": 89.5,
+    "type": 46.5,
+    "entity": 53.1,
+    "joint": 36.8
+   },
+   "ren fused": {
+    "ad_f1": 72.6,
+    "fpr": 1.8,
+    "detected": 62.8,
+    "saved": 89.5,
+    "type": 48.7,
+    "entity": 56.6,
+    "joint": 42.5
+   },
+   "ren+stat_type": {
+    "ad_f1": 72.6,
+    "fpr": 1.8,
+    "detected": 62.8,
+    "saved": 89.5,
+    "type": 46.5,
+    "entity": 56.6,
+    "joint": 40.3
+   }
+  },
+  "nezha k=k=3": {
+   "Nezha+router_type": {
+    "ad_f1": 76.9,
+    "fpr": 1.2,
+    "detected": 66.8,
+    "saved": 89.4,
+    "type": 65.9,
+    "entity": 42.6,
+    "joint": 41.6
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 76.9,
+    "fpr": 1.2,
+    "detected": 66.8,
+    "saved": 89.4,
+    "type": 65.9,
+    "entity": 42.6,
+    "joint": 41.6
+   },
+   "no LLM": {
+    "ad_f1": 76.9,
+    "fpr": 1.2,
+    "detected": 66.8,
+    "saved": 89.4,
+    "type": 65.9,
+    "entity": 53.7,
+    "joint": 52.8
+   },
+   "ren fused": {
+    "ad_f1": 76.9,
+    "fpr": 1.2,
+    "detected": 66.8,
+    "saved": 89.4,
+    "type": 64.9,
+    "entity": 60.9,
+    "joint": 59.1
+   },
+   "ren+stat_type": {
+    "ad_f1": 76.9,
+    "fpr": 1.2,
+    "detected": 66.8,
+    "saved": 89.4,
+    "type": 65.9,
+    "entity": 60.9,
+    "joint": 60.0
+   }
+  },
+  "nezha k=k=5": {
+   "Nezha+router_type": {
+    "ad_f1": 81.5,
+    "fpr": 1.6,
+    "detected": 75.1,
+    "saved": 87.9,
+    "type": 74.4,
+    "entity": 44.9,
+    "joint": 44.2
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 81.5,
+    "fpr": 1.6,
+    "detected": 75.1,
+    "saved": 87.9,
+    "type": 74.7,
+    "entity": 44.9,
+    "joint": 44.4
+   },
+   "no LLM": {
+    "ad_f1": 81.5,
+    "fpr": 1.6,
+    "detected": 75.1,
+    "saved": 87.9,
+    "type": 74.7,
+    "entity": 54.8,
+    "joint": 54.4
+   },
+   "ren fused": {
+    "ad_f1": 81.5,
+    "fpr": 1.6,
+    "detected": 75.1,
+    "saved": 87.9,
+    "type": 74.2,
+    "entity": 60.6,
+    "joint": 59.7
+   },
+   "ren+stat_type": {
+    "ad_f1": 81.5,
+    "fpr": 1.6,
+    "detected": 75.1,
+    "saved": 87.9,
+    "type": 74.7,
+    "entity": 60.6,
+    "joint": 60.2
+   }
+  },
+  "nezha k=k=10": {
+   "Nezha+router_type": {
+    "ad_f1": 84.8,
+    "fpr": 1.1,
+    "detected": 78.1,
+    "saved": 87.9,
+    "type": 76.7,
+    "entity": 45.3,
+    "joint": 44.0
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 84.8,
+    "fpr": 1.1,
+    "detected": 78.1,
+    "saved": 87.9,
+    "type": 76.7,
+    "entity": 45.3,
+    "joint": 44.0
+   },
+   "no LLM": {
+    "ad_f1": 84.8,
+    "fpr": 1.1,
+    "detected": 78.1,
+    "saved": 87.9,
+    "type": 76.7,
+    "entity": 54.9,
+    "joint": 53.5
+   },
+   "ren fused": {
+    "ad_f1": 84.8,
+    "fpr": 1.1,
+    "detected": 78.1,
+    "saved": 87.9,
+    "type": 77.4,
+    "entity": 65.5,
+    "joint": 64.8
+   },
+   "ren+stat_type": {
+    "ad_f1": 84.8,
+    "fpr": 1.1,
+    "detected": 78.1,
+    "saved": 87.9,
+    "type": 76.7,
+    "entity": 65.5,
+    "joint": 64.1
+   }
+  },
+  "nezha k=all": {
+   "Nezha+router_type": {
+    "ad_f1": 88.8,
+    "fpr": 0.7,
+    "detected": 83.0,
+    "saved": 87.5,
+    "type": 81.6,
+    "entity": 49.5,
+    "joint": 48.1
+   },
+   "Nezha+stat_type": {
+    "ad_f1": 88.8,
+    "fpr": 0.7,
+    "detected": 83.0,
+    "saved": 87.5,
+    "type": 83.0,
+    "entity": 49.5,
+    "joint": 49.5
+   },
+   "no LLM": {
+    "ad_f1": 88.8,
+    "fpr": 0.7,
+    "detected": 83.0,
+    "saved": 87.5,
+    "type": 83.0,
+    "entity": 55.6,
+    "joint": 55.6
+   },
+   "ren fused": {
+    "ad_f1": 88.8,
+    "fpr": 0.7,
+    "detected": 83.0,
+    "saved": 87.5,
+    "type": 83.0,
+    "entity": 63.3,
+    "joint": 63.3
+   },
+   "ren+stat_type": {
+    "ad_f1": 88.8,
+    "fpr": 0.7,
+    "detected": 83.0,
+    "saved": 87.5,
+    "type": 83.0,
+    "entity": 63.3,
+    "joint": 63.3
+   }
+  }
+ }
+}

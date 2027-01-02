@@ -1,0 +1,232 @@
+{
+ "baseline": "Nezha (ESEC/FSE 2023)",
+ "selected_on": "aiops2022 held (window macro Entity@1, tie-break Entity@3)",
+ "config": {
+  "z_thr": 5.0,
+  "span_z_thr": 2.0,
+  "rare_log_p": 0.05,
+  "metric_weight": 1.0,
+  "trace_weight": 1.0,
+  "log_weight": 1.0,
+  "pair_weight": 1.0,
+  "caller_discount": 0.2,
+  "edge_mode": "callee",
+  "host_link_weight": 0.5
+ },
+ "held_sanity": {
+  "aiops2022": {
+   "n_windows": 339,
+   "n_injections": 113,
+   "window": {
+    "macro": {
+     "entity1": 43.1,
+     "entity3": 87.2,
+     "strict1": 43.1
+    },
+    "micro": {
+     "entity1": 37.8,
+     "entity3": 85.5,
+     "strict1": 37.8
+    }
+   },
+   "native_incident": {
+    "macro": {
+     "entity1": 44.6,
+     "entity3": 88.3,
+     "strict1": 44.6
+    },
+    "micro": {
+     "entity1": 39.8,
+     "entity3": 88.5,
+     "strict1": 39.8
+    }
+   }
+  },
+  "aiops2021": {
+   "n_windows": 231,
+   "n_injections": 78,
+   "window": {
+    "macro": {
+     "entity1": 76.9,
+     "entity3": 94.1,
+     "strict1": 76.9
+    },
+    "micro": {
+     "entity1": 63.6,
+     "entity3": 96.5,
+     "strict1": 63.6
+    }
+   },
+   "native_incident": {
+    "macro": {
+     "entity1": 90.6,
+     "entity3": 98.9,
+     "strict1": 90.6
+    },
+    "micro": {
+     "entity1": 78.2,
+     "entity3": 97.4,
+     "strict1": 78.2
+    }
+   }
+  },
+  "aiops2025": {
+   "n_windows": 431,
+   "n_injections": 182,
+   "window": {
+    "macro": {
+     "entity1": 43.4,
+     "entity3": 70.9,
+     "strict1": 35.1
+    },
+    "micro": {
+     "entity1": 51.5,
+     "entity3": 76.3,
+     "strict1": 34.8
+    }
+   },
+   "native_incident": {
+    "macro": {
+     "entity1": 45.7,
+     "entity3": 69.9,
+     "strict1": 37.8
+    },
+    "micro": {
+     "entity1": 59.3,
+     "entity3": 79.1,
+     "strict1": 36.8
+    }
+   }
+  },
+  "nezha": {
+   "n_windows": 95,
+   "n_injections": 32,
+   "window": {
+    "macro": {
+     "entity1": 49.8,
+     "entity3": 88.9,
+     "strict1": 49.8
+    },
+    "micro": {
+     "entity1": 51.6,
+     "entity3": 89.5,
+     "strict1": 51.6
+    }
+   },
+   "native_incident": {
+    "macro": {
+     "entity1": 47.5,
+     "entity3": 86.7,
+     "strict1": 47.5
+    },
+    "micro": {
+     "entity1": 50.0,
+     "entity3": 87.5,
+     "strict1": 50.0
+    }
+   }
+  }
+ },
+ "top5_grid_aiops2022": [
+  {
+   "config": {
+    "z_thr": 5.0,
+    "caller_discount": 0.2,
+    "edge_mode": "callee",
+    "log_weight": 1.0
+   },
+   "aiops2022_held": {
+    "macro": {
+     "entity1": 43.1,
+     "entity3": 87.2,
+     "strict1": 43.1
+    },
+    "micro": {
+     "entity1": 37.8,
+     "entity3": 85.5,
+     "strict1": 37.8
+    }
+   }
+  },
+  {
+   "config": {
+    "z_thr": 5.0,
+    "caller_discount": 0.4,
+    "edge_mode": "callee",
+    "log_weight": 1.0
+   },
+   "aiops2022_held": {
+    "macro": {
+     "entity1": 43.1,
+     "entity3": 87.2,
+     "strict1": 43.1
+    },
+    "micro": {
+     "entity1": 37.8,
+     "entity3": 85.5,
+     "strict1": 37.8
+    }
+   }
+  },
+  {
+   "config": {
+    "z_thr": 5.0,
+    "caller_discount": 0.6,
+    "edge_mode": "callee",
+    "log_weight": 1.0
+   },
+   "aiops2022_held": {
+    "macro": {
+     "entity1": 43.1,
+     "entity3": 87.2,
+     "strict1": 43.1
+    },
+    "micro": {
+     "entity1": 37.8,
+     "entity3": 85.5,
+     "strict1": 37.8
+    }
+   }
+  },
+  {
+   "config": {
+    "z_thr": 5.0,
+    "caller_discount": 0.2,
+    "edge_mode": "callee",
+    "log_weight": 2.0
+   },
+   "aiops2022_held": {
+    "macro": {
+     "entity1": 43.0,
+     "entity3": 86.9,
+     "strict1": 43.0
+    },
+    "micro": {
+     "entity1": 37.5,
+     "entity3": 85.3,
+     "strict1": 37.5
+    }
+   }
+  },
+  {
+   "config": {
+    "z_thr": 5.0,
+    "caller_discount": 0.4,
+    "edge_mode": "callee",
+    "log_weight": 2.0
+   },
+   "aiops2022_held": {
+    "macro": {
+     "entity1": 43.0,
+     "entity3": 86.9,
+     "strict1": 43.0
+    },
+    "micro": {
+     "entity1": 37.5,
+     "entity3": 85.3,
+     "strict1": 37.5
+    }
+   }
+  }
+ ]
+}

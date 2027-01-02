@@ -1,0 +1,116 @@
+{
+ "baseline": "Baseline 4: Training-free Few-Shot RAG + SOP Agent",
+ "model": "LLMs/Qwen3.5-9B",
+ "emb_model": "LLMs/Qwen3-Embedding-8B",
+ "selected_on": "aiops2022 held (25-22-k5-s0, 282 windows; macro Joint, tie-break E@1, Type)",
+ "winner": "phys_orig",
+ "config": {
+  "retriever": "phys",
+  "anonymize": false,
+  "top_m_examples": 3,
+  "thinking": false,
+  "max_tokens": 384,
+  "max_model_len": 16384,
+  "n_draws": 10,
+  "n_views": 8,
+  "stats_source_aiops2022": "results/lib/p2_hybrid_clean/metric_norm_stats.json"
+ },
+ "held_grid": {
+  "phys_orig": {
+   "retriever": "phys",
+   "anonymize": false,
+   "n_windows": 282,
+   "macro": {
+    "entity1": 69.2,
+    "entity3": 69.2,
+    "type": 60.0,
+    "joint": 46.5,
+    "strict1": 69.2
+   },
+   "unparseable_pct": 0.0,
+   "trunc_pct": 0.0,
+   "output_tokens_mean": 131.2,
+   "audit": {
+    "n_rows": 282,
+    "date_hits": 0,
+    "injection_log_hits": 0,
+    "router_leak_hits": 0,
+    "prompt_tokens_mean": 8902.2,
+    "prompt_tokens_p95": 9516.9,
+    "prompt_tokens_max": 9765
+   }
+  },
+  "phys_anon": {
+   "retriever": "phys",
+   "anonymize": true,
+   "n_windows": 282,
+   "macro": {
+    "entity1": 61.4,
+    "entity3": 61.4,
+    "type": 54.3,
+    "joint": 37.4,
+    "strict1": 61.4
+   },
+   "unparseable_pct": 0.0,
+   "trunc_pct": 0.0,
+   "output_tokens_mean": 132.9,
+   "audit": {
+    "n_rows": 282,
+    "date_hits": 0,
+    "injection_log_hits": 0,
+    "router_leak_hits": 0,
+    "prompt_tokens_mean": 8743.5,
+    "prompt_tokens_p95": 9369.2,
+    "prompt_tokens_max": 9631
+   }
+  },
+  "emb_orig": {
+   "retriever": "emb",
+   "anonymize": false,
+   "n_windows": 282,
+   "macro": {
+    "entity1": 65.7,
+    "entity3": 65.7,
+    "type": 57.4,
+    "joint": 42.3,
+    "strict1": 65.7
+   },
+   "unparseable_pct": 0.0,
+   "trunc_pct": 0.0,
+   "output_tokens_mean": 132.7,
+   "audit": {
+    "n_rows": 282,
+    "date_hits": 0,
+    "injection_log_hits": 0,
+    "router_leak_hits": 0,
+    "prompt_tokens_mean": 8822.5,
+    "prompt_tokens_p95": 9405.0,
+    "prompt_tokens_max": 9731
+   }
+  },
+  "emb_anon": {
+   "retriever": "emb",
+   "anonymize": true,
+   "n_windows": 282,
+   "macro": {
+    "entity1": 61.1,
+    "entity3": 61.1,
+    "type": 57.3,
+    "joint": 38.2,
+    "strict1": 61.1
+   },
+   "unparseable_pct": 0.0,
+   "trunc_pct": 0.0,
+   "output_tokens_mean": 130.3,
+   "audit": {
+    "n_rows": 282,
+    "date_hits": 0,
+    "injection_log_hits": 0,
+    "router_leak_hits": 0,
+    "prompt_tokens_mean": 8672.3,
+    "prompt_tokens_p95": 9259.5,
+    "prompt_tokens_max": 9580
+   }
+  }
+ }
+}

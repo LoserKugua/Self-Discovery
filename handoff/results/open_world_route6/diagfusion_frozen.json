@@ -1,0 +1,225 @@
+{
+ "baseline": "Baseline 2: DiagFusion / Eadro Relational-GAT",
+ "selected_on": "aiops2022 held (25-22-k5-s0; macro Joint, tie-break E@1, Type)",
+ "target_only_config": {
+  "hidden_dim": 64,
+  "num_layers": 2,
+  "dropout": 0.3,
+  "lr": 0.001,
+  "weight_decay": 0.001,
+  "epochs": 60,
+  "ft_epochs": 80,
+  "ft_backbone_lr_mult": 0.2,
+  "loc_loss_w": 1.0,
+  "type_loss_w": 1.0,
+  "ensemble_seeds": 3,
+  "det_epochs": 25,
+  "det_lr": 0.001
+ },
+ "pretrain_ft_config": {
+  "hidden_dim": 64,
+  "num_layers": 2,
+  "dropout": 0.3,
+  "lr": 0.001,
+  "weight_decay": 0.001,
+  "epochs": 60,
+  "ft_epochs": 80,
+  "ft_backbone_lr_mult": 0.2,
+  "loc_loss_w": 1.0,
+  "type_loss_w": 1.0,
+  "ensemble_seeds": 3,
+  "det_epochs": 25,
+  "det_lr": 0.001
+ },
+ "held_sanity": {
+  "k3-s0": {
+   "target_only": {
+    "entity1": 68.4,
+    "entity3": 86.1,
+    "type": 59.0,
+    "joint": 36.9,
+    "strict1": 68.4
+   },
+   "pretrain_ft": {
+    "entity1": 66.4,
+    "entity3": 85.1,
+    "type": 61.4,
+    "joint": 42.9,
+    "strict1": 66.4
+   }
+  },
+  "k5-s0": {
+   "target_only": {
+    "entity1": 66.4,
+    "entity3": 87.1,
+    "type": 65.7,
+    "joint": 46.6,
+    "strict1": 66.4
+   },
+   "pretrain_ft": {
+    "entity1": 68.5,
+    "entity3": 86.8,
+    "type": 62.3,
+    "joint": 43.9,
+    "strict1": 68.5
+   }
+  }
+ },
+ "top5_target_grid": [
+  {
+   "config": {
+    "hidden_dim": 64,
+    "num_layers": 2,
+    "dropout": 0.3,
+    "lr": 0.001
+   },
+   "held_k5": {
+    "entity1": 67.3,
+    "entity3": 88.2,
+    "type": 63.0,
+    "joint": 46.2,
+    "strict1": 67.3
+   }
+  },
+  {
+   "config": {
+    "hidden_dim": 64,
+    "num_layers": 1,
+    "dropout": 0.3,
+    "lr": 0.001
+   },
+   "held_k5": {
+    "entity1": 69.3,
+    "entity3": 88.9,
+    "type": 62.2,
+    "joint": 45.6,
+    "strict1": 69.3
+   }
+  },
+  {
+   "config": {
+    "hidden_dim": 128,
+    "num_layers": 2,
+    "dropout": 0.3,
+    "lr": 0.001
+   },
+   "held_k5": {
+    "entity1": 61.0,
+    "entity3": 85.9,
+    "type": 62.7,
+    "joint": 43.9,
+    "strict1": 61.0
+   }
+  },
+  {
+   "config": {
+    "hidden_dim": 128,
+    "num_layers": 1,
+    "dropout": 0.3,
+    "lr": 0.001
+   },
+   "held_k5": {
+    "entity1": 63.6,
+    "entity3": 85.2,
+    "type": 63.2,
+    "joint": 43.8,
+    "strict1": 63.6
+   }
+  },
+  {
+   "config": {
+    "hidden_dim": 64,
+    "num_layers": 2,
+    "dropout": 0.1,
+    "lr": 0.003
+   },
+   "held_k5": {
+    "entity1": 65.7,
+    "entity3": 85.8,
+    "type": 59.0,
+    "joint": 43.3,
+    "strict1": 65.7
+   }
+  }
+ ],
+ "top6_ft_grid": [
+  {
+   "config": {
+    "ft_backbone_lr_mult": 0.2,
+    "ft_epochs": 80
+   },
+   "held_k5": {
+    "entity1": 70.1,
+    "entity3": 87.1,
+    "type": 63.2,
+    "joint": 46.3,
+    "strict1": 70.1
+   }
+  },
+  {
+   "config": {
+    "ft_backbone_lr_mult": 0.5,
+    "ft_epochs": 40
+   },
+   "held_k5": {
+    "entity1": 70.6,
+    "entity3": 86.8,
+    "type": 62.2,
+    "joint": 45.9,
+    "strict1": 70.6
+   }
+  },
+  {
+   "config": {
+    "ft_backbone_lr_mult": 1.0,
+    "ft_epochs": 40
+   },
+   "held_k5": {
+    "entity1": 69.9,
+    "entity3": 85.4,
+    "type": 62.4,
+    "joint": 45.4,
+    "strict1": 69.9
+   }
+  },
+  {
+   "config": {
+    "ft_backbone_lr_mult": 0.5,
+    "ft_epochs": 80
+   },
+   "held_k5": {
+    "entity1": 70.4,
+    "entity3": 85.2,
+    "type": 62.0,
+    "joint": 45.2,
+    "strict1": 70.4
+   }
+  },
+  {
+   "config": {
+    "ft_backbone_lr_mult": 1.0,
+    "ft_epochs": 80
+   },
+   "held_k5": {
+    "entity1": 69.0,
+    "entity3": 84.6,
+    "type": 61.2,
+    "joint": 45.1,
+    "strict1": 69.0
+   }
+  },
+  {
+   "config": {
+    "ft_backbone_lr_mult": 0.2,
+    "ft_epochs": 40
+   },
+   "held_k5": {
+    "entity1": 69.1,
+    "entity3": 90.6,
+    "type": 60.7,
+    "joint": 42.8,
+    "strict1": 69.1
+   }
+  }
+ ]
+}
